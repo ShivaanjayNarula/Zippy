@@ -1,0 +1,175 @@
+/**
+ * Transfer benchmark (ROADMAP 4.5). Run with `npm run bench`; see docs/Benchmarks.md.
+ *
+ * Each run launches two fresh headless Chromium instances (sender and receiver),
+ * pairs them through the real signaling server, sends a random file, waits until
+ * the receiver has the whole file, downloads it, and compares SHA-256.
+ *
+ * Browser: see tests/support/browser.ts (installed Chrome by default).
+ *
+ * Env: BENCH_SIZES (MB, default "10,100,1024"), BENCH_RUNS (default 3; files of
+ * 1 GB or more run once), BENCH_LABEL (output file name, default "local"),
+ * BENCH_STALL_SECONDS (no progress for this long = stalled, default 60).
+ */
+import { chromium, test, type Browser, type BrowserServer, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import { join } from "node:path";
+import { performance } from "node:perf_hooks";
+import { randomFile, sha256OfStream, type TestFile } from "../tests/support/files";
+import { webrtcLaunchOptions } from "../tests/support/browser";
+import { pair, SharePage } from "../tests/support/sharePage";
+import { PeakMemory } from "./processMemory";
+
+const SIZES_MB = (process.env.BENCH_SIZES ?? "10,100,1024").split(",").map(Number);
+const RUNS = Number(process.env.BENCH_RUNS ?? 3);
+const LABEL = process.env.BENCH_LABEL ?? "local";
+const STALL_MS = Number(process.env.BENCH_STALL_SECONDS ?? 60) * 1000;
+const POLL_MS = 100;
+
+type Status = "ok" | "hash-mismatch" | "stalled" | "crashed" | "error";
+type RunResult = {
+  sizeMB: number;
+  run: number;
+  status: Status;
+  seconds?: number;
+  mbPerSecond?: number;
+  senderGrowthMiB: number;
+  receiverGrowthMiB: number;
+  lastProgress: number | null;
+  pageErrors: string[];
+  detail?: string;
+};
+
+type Side = { server: BrowserServer; browser: Browser; page: Page; memory: PeakMemory };
+
+async function openSide(baseURL: string, role: string, errors: string[], crashed: () => void): Promise<Side> {
+  const server = await chromium.launchServer(webrtcLaunchOptions);
+  const browser = await chromium.connect(server.wsEndpoint());
+  const context = await browser.newContext({ baseURL, acceptDownloads: true });
+  const page = await context.newPage();
+  page.on("pageerror", (e) => errors.push(`${role}: ${e.message}`));
+  page.on("crash", crashed);
+  return { server, browser, page, memory: new PeakMemory(server.process().pid!) };
+}
+
+async function runOnce(file: TestFile, sizeMB: number, run: number, baseURL: string): Promise<RunResult> {
+  const pageErrors: string[] = [];
+  let crashed = false;
+  const onCrash = () => (crashed = true);
+  const sender = await openSide(baseURL, "sender", pageErrors, onCrash);
+  const receiver = await openSide(baseURL, "receiver", pageErrors, onCrash);
+  const result: RunResult = { sizeMB, run, status: "error", senderGrowthMiB: 0, receiverGrowthMiB: 0, lastProgress: null, pageErrors };
+
+  try {
+    const senderPage = new SharePage(sender.page);
+    const receiverPage = new SharePage(receiver.page);
+    await Promise.all([senderPage.open(), receiverPage.open()]);
+    await pair(senderPage, receiverPage);
+    await senderPage.chooseFile(file.path);
+    await Promise.all([sender.memory.start(), receiver.memory.start()]);
+
+    const start = performance.now();
+    await senderPage.startUpload();
+
+    let lastChange = performance.now();
+    for (;;) {
+      if (crashed) {
+        result.status = "crashed";
+        return result;
+      }
+      if (await receiverPage.isReceived(file.name)) break;
+      const progress = await receiverPage.receiveProgress();
+      if (progress !== result.lastProgress) {
+        result.lastProgress = progress;
+        lastChange = performance.now();
+      } else if (performance.now() - lastChange > STALL_MS) {
+        result.status = "stalled";
+        return result;
+      }
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    }
+
+    const seconds = (performance.now() - start) / 1000;
+    result.seconds = Number(seconds.toFixed(2));
+    result.mbPerSecond = Number((sizeMB / seconds).toFixed(2));
+
+    const download = await receiverPage.download();
+    const received = await sha256OfStream(await download.createReadStream());
+    result.status = received === file.sha256 ? "ok" : "hash-mismatch";
+    return result;
+  } catch (error) {
+    result.status = crashed ? "crashed" : "error";
+    result.detail = String(error).split("\n")[0];
+    return result;
+  } finally {
+    sender.memory.stop();
+    receiver.memory.stop();
+    result.senderGrowthMiB = sender.memory.growthMiB;
+    result.receiverGrowthMiB = receiver.memory.growthMiB;
+    for (const side of [sender, receiver]) await side.server.close().catch(() => {});
+  }
+}
+
+const median = (values: number[]) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted.length ? sorted[Math.floor(sorted.length / 2)] : undefined;
+};
+
+function markdownTable(results: RunResult[]) {
+  const rows = SIZES_MB.map((sizeMB) => {
+    const runs = results.filter((r) => r.sizeMB === sizeMB);
+    const ok = runs.filter((r) => r.status === "ok");
+    const seconds = median(ok.map((r) => r.seconds!));
+    const statuses = Array.from(new Set(runs.filter((r) => r.status !== "ok").map((r) => r.status)));
+    const size = sizeMB >= 1024 ? `${sizeMB / 1024} GB` : `${sizeMB} MB`;
+    return [
+      size,
+      `${ok.length}/${runs.length}`,
+      seconds?.toFixed(1) ?? "—",
+      seconds ? (sizeMB / seconds).toFixed(1) : "—",
+      String(Math.max(...runs.map((r) => r.senderGrowthMiB))),
+      String(Math.max(...runs.map((r) => r.receiverGrowthMiB))),
+      statuses.join(", ") || "",
+    ];
+  });
+  const header = ["File", "Completed", "Time (s, median)", "MB/s", "Sender peak +MiB", "Receiver peak +MiB", "Failures"];
+  return [header, header.map(() => "---"), ...rows].map((r) => `| ${r.join(" | ")} |`).join("\n");
+}
+
+test("transfer benchmark", async ({ baseURL }, testInfo) => {
+  test.setTimeout(0); // Runs end on completion or on the stall detector, not on a test timeout.
+  const results: RunResult[] = [];
+
+  for (const sizeMB of SIZES_MB) {
+    const file = await randomFile(sizeMB);
+    const runs = sizeMB >= 1024 ? 1 : RUNS;
+    for (let run = 1; run <= runs; run++) {
+      const result = await runOnce(file, sizeMB, run, baseURL!);
+      console.log(JSON.stringify(result));
+      results.push(result);
+    }
+  }
+
+  const probe = await chromium.launch(webrtcLaunchOptions);
+  const environment = {
+    date: new Date().toISOString(),
+    label: LABEL,
+    commit: execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim(),
+    os: `${os.type()} ${os.release()} (${os.arch()})`,
+    cpu: os.cpus()[0]?.model,
+    memoryGiB: Math.round(os.totalmem() / 1024 ** 3),
+    node: process.version,
+    browser: `${webrtcLaunchOptions.channel} ${probe.version()}`,
+  };
+  await probe.close();
+
+  const table = markdownTable(results);
+  const dir = join(__dirname, "results");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, `${LABEL}.json`), JSON.stringify({ environment, results }, null, 2) + "\n");
+  writeFileSync(join(dir, `${LABEL}.md`), `${table}\n`);
+  await testInfo.attach("results", { body: table, contentType: "text/markdown" });
+  console.log(`\n${table}\n`);
+});

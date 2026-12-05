@@ -8,6 +8,10 @@
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
+# local benchmark output (committed baselines use a BENCH_LABEL)
+/bench/results/local.*
 
 # next.js
 /.next/

@@ -22,6 +22,7 @@ Read the relevant doc before changing behaviour, and **update it in the same PR*
 | [docs/Technical_Decisions.md](docs/Technical_Decisions.md) | ADRs. 001–012 describe today's code; 013+ are *Proposed* for the plan |
 | [docs/Database.md](docs/Database.md) | In-memory server and browser state (no DB) |
 | [docs/PRD.md](docs/PRD.md) | User stories, requirements, targets, release plan |
+| [docs/Benchmarks.md](docs/Benchmarks.md) | How transfer speed and memory are measured, and the results (baseline v0.1, later after Phase 1) |
 
 Each doc separates **current (v0.1)** from **planned** sections. When a PR implements something planned: move it into the "current" section, mark the ADR *Accepted* (and the old one *Superseded*), and tick the roadmap item. File links in docs use line anchors (`ShareCard.tsx#L120`); fix them when code moves.
 
@@ -52,7 +53,7 @@ These are review criteria for every PR, not nice-to-haves.
 - CPU-heavy work (hashing) runs in a Web Worker.
 - Heavy visual effects (`tsparticles`, `framer-motion` backgrounds) load lazily with `next/dynamic` and never block `/share`. Add a dependency only if nothing in the repo or platform already does the job, and check its bundle cost.
 - Clean up every listener, timer, worker and object URL in effect cleanup. No leaks on reconnect or unmount.
-- Performance claims need numbers: run the benchmark harness (ROADMAP 4.5) for transfer-engine changes and put before/after in the PR.
+- Performance claims need numbers: run `npm run bench` (ROADMAP 4.5) for transfer-engine changes and compare with the baseline in [docs/Benchmarks.md](docs/Benchmarks.md) in the PR.
 
 ## Layout
 
@@ -68,6 +69,9 @@ Client/   Next.js 14 App Router, React 18, TS strict, Tailwind, shadcn/ui (new-y
   app/Chat.tsx         Chat over the same data channel
   app/ShareLink.tsx    Share dialog with link + QR code; buildShareUrl() is the only place share URLs are made
   components/ui/       shadcn primitives + Aceternity-style effects (copied-in source); LoadingDots in dots.tsx
+  tests/support/       Playwright helpers shared by bench and E2E: SharePage (selectors), test files, browser settings
+  bench/               Transfer benchmark (Playwright); results in bench/results/
+  playwright.config.ts Starts server + production client; projects: bench (E2E is added in 4.2)
 Server/   Express + Socket.io 4 signaling server, one file: index.js (~110 lines), Dockerfile
 docs/     Project documentation (see above)
 ```
@@ -83,6 +87,7 @@ npm run dev
 npm run lint           # must report 0 errors (warnings are allowed for now)
 npm run typecheck      # tsc --noEmit
 npm run build          # also runs lint and fails on lint errors
+npm run bench          # transfer benchmark: builds + starts client and server, needs Google Chrome; see docs/Benchmarks.md
 
 # Server (http://localhost:8000)
 cd Server && npm install

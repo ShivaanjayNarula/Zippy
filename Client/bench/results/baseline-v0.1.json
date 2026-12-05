@@ -1,0 +1,105 @@
+{
+  "environment": {
+    "date": "2026-12-05T20:58:29.302Z",
+    "label": "baseline-v0.1",
+    "commit": "51562fa",
+    "os": "Darwin 24.6.0 (arm64)",
+    "cpu": "Apple M2",
+    "memoryGiB": 8,
+    "node": "v24.5.0",
+    "browser": "chrome 158.0.8127.108"
+  },
+  "results": [
+    {
+      "sizeMB": 10,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 21,
+      "receiverGrowthMiB": 138,
+      "lastProgress": 95,
+      "pageErrors": [
+        "receiver: en is not a function"
+      ],
+      "seconds": 1.9,
+      "mbPerSecond": 5.27
+    },
+    {
+      "sizeMB": 10,
+      "run": 2,
+      "status": "ok",
+      "senderGrowthMiB": 77,
+      "receiverGrowthMiB": 145,
+      "lastProgress": 96,
+      "pageErrors": [
+        "receiver: en is not a function"
+      ],
+      "seconds": 1.64,
+      "mbPerSecond": 6.11
+    },
+    {
+      "sizeMB": 10,
+      "run": 3,
+      "status": "ok",
+      "senderGrowthMiB": 77,
+      "receiverGrowthMiB": 181,
+      "lastProgress": 94,
+      "pageErrors": [
+        "receiver: en is not a function"
+      ],
+      "seconds": 1.63,
+      "mbPerSecond": 6.13
+    },
+    {
+      "sizeMB": 100,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 2,
+      "receiverGrowthMiB": 305,
+      "lastProgress": 97,
+      "pageErrors": [
+        "receiver: en is not a function"
+      ],
+      "seconds": 14.02,
+      "mbPerSecond": 7.13
+    },
+    {
+      "sizeMB": 100,
+      "run": 2,
+      "status": "ok",
+      "senderGrowthMiB": 35,
+      "receiverGrowthMiB": 321,
+      "lastProgress": 97,
+      "pageErrors": [
+        "receiver: en is not a function"
+      ],
+      "seconds": 15.02,
+      "mbPerSecond": 6.66
+    },
+    {
+      "sizeMB": 100,
+      "run": 3,
+      "status": "ok",
+      "senderGrowthMiB": 75,
+      "receiverGrowthMiB": 343,
+      "lastProgress": 97,
+      "pageErrors": [
+        "receiver: en is not a function"
+      ],
+      "seconds": 16.11,
+      "mbPerSecond": 6.21
+    },
+    {
+      "sizeMB": 1024,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 205,
+      "receiverGrowthMiB": 1379,
+      "lastProgress": 97,
+      "pageErrors": [
+        "receiver: en is not a function"
+      ],
+      "seconds": 208.3,
+      "mbPerSecond": 4.92
+    }
+  ]
+}

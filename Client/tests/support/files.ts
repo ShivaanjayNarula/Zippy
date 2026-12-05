@@ -1,0 +1,44 @@
+import { createHash, randomBytes } from "node:crypto";
+import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Readable } from "node:stream";
+
+const DIR = join(tmpdir(), "zippy-test-files");
+const BLOCK = 4 * 1024 * 1024;
+
+export type TestFile = { path: string; name: string; bytes: number; sha256: string };
+
+/**
+ * A file of random bytes, cached in the OS temp dir between runs
+ * (generating 1 GB every run would dominate the benchmark's wall time).
+ */
+export async function randomFile(megabytes: number): Promise<TestFile> {
+  mkdirSync(DIR, { recursive: true });
+  const name = `zippy-${megabytes}MB.bin`;
+  const path = join(DIR, name);
+  const hashPath = `${path}.sha256`;
+  const bytes = megabytes * 1024 * 1024;
+
+  if (existsSync(path) && existsSync(hashPath)) {
+    return { path, name, bytes, sha256: readFileSync(hashPath, "utf8").trim() };
+  }
+
+  const hash = createHash("sha256");
+  const out = createWriteStream(path);
+  for (let written = 0; written < bytes; written += BLOCK) {
+    const block = randomBytes(Math.min(BLOCK, bytes - written));
+    hash.update(block);
+    if (!out.write(block)) await new Promise((resolve) => out.once("drain", resolve));
+  }
+  await new Promise<void>((resolve, reject) => out.end((err?: Error | null) => (err ? reject(err) : resolve())));
+  const sha256 = hash.digest("hex");
+  writeFileSync(hashPath, sha256);
+  return { path, name, bytes, sha256 };
+}
+
+export async function sha256OfStream(stream: Readable): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const chunk of stream) hash.update(chunk as Buffer);
+  return hash.digest("hex");
+}
