@@ -1,0 +1,80 @@
+# Benchmarks
+
+How fast Zippy moves a file between two browsers, and how much memory that takes. These numbers back the performance work in [ROADMAP Phase 1](./ROADMAP.md#-phase-1-fix-the-transfer-engine) and the README table in [5.3](./ROADMAP.md#53-rewrite-the-readme).
+
+| Results | Code | Status |
+|---|---|---|
+| [Baseline v0.1](#baseline-v01) | `main` at `51562fa`, before any transfer-engine change | ✅ Recorded 2026-12-05 |
+| After Phase 1 | After [1.0–1.5](./ROADMAP.md#-phase-1-fix-the-transfer-engine) | ⏳ [ROADMAP 4.5](./ROADMAP.md#45-benchmarks) part B |
+
+---
+
+## What is measured
+
+For each file size, every run uses two **fresh** headless Chrome instances (a sender and a receiver). They pair through the real signaling server, exactly as two users would.
+
+| Metric | Definition |
+|---|---|
+| **Time** | From clicking upload on the sender until the receiver has the whole file: the download row shows the file name instead of "Receiving…". With today's code that's the moment the worker's Blob is ready |
+| **MB/s** | File size ÷ time. "MB" here is MiB (1 MB = 1 048 576 bytes) |
+| **Sender / receiver peak +MiB** | Peak resident memory (RSS) of that browser's whole process tree during the transfer, minus its idle RSS just before the transfer. Sampled every 250 ms with `ps` |
+| **Completed** | The downloaded file's SHA-256 equals the original's. A run is marked *stalled* if receive progress doesn't change for 60 s, or *crashed* if a page crashes |
+
+Time and MB/s are medians across runs; memory is the worst run. Files are random bytes, so nothing compresses.
+
+## How to run
+
+```bash
+cd Server && npm ci          # once: the benchmark starts the real server
+cd ../Client && npm ci
+npm run bench                # 10 MB ×3, 100 MB ×3, 1 GB ×1 — about 8 minutes on an M2
+```
+
+- Needs **Google Chrome** installed (see Troubleshooting). Ports **3000** and **8000** must be free. Stop `npm run dev`, because Playwright would reuse a running dev server and the numbers would be meaningless.
+- Playwright builds and starts a **production** client (`next build && next start`) and the server (`node index.js`), from [playwright.config.ts](../Client/playwright.config.ts).
+- Results go to `Client/bench/results/<label>.json` (every run, plus environment) and `<label>.md` (the table).
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `BENCH_LABEL` | `local` | Output file name. `local.*` is git-ignored; use a real label (e.g. `after-phase-1`) for results you commit |
+| `BENCH_SIZES` | `10,100,1024` | File sizes in MB |
+| `BENCH_RUNS` | `3` | Runs per size; sizes ≥ 1 GB run once |
+| `BENCH_STALL_SECONDS` | `60` | No progress for this long counts as stalled |
+| `PW_CHANNEL` | `chrome` | Browser channel, e.g. `chromium` for Playwright's bundled build |
+
+Code: [bench/transfer.bench.ts](../Client/bench/transfer.bench.ts), with helpers in [tests/support/](../Client/tests/support/) that the E2E tests ([4.2](./ROADMAP.md#42-end-to-end-tests-playwright)) will reuse.
+
+To compare fairly, run before and after **on the same machine**, on power, with other heavy apps closed.
+
+## Troubleshooting
+
+**Every run is `stalled` and the page logs `Error: Connection failed`.** ICE couldn't connect the two local browsers. Two causes were found while building this harness:
+
+1. **macOS firewall.** It can be set to "Block incoming connections" for Playwright's bundled `chrome-headless-shell` (check with `/usr/libexec/ApplicationFirewall/socketfilterfw --listapps`). Incoming UDP is then dropped, and WebRTC between two local browsers fails. Loopback isn't affected, but Chrome doesn't use loopback for WebRTC. That's why the default channel is the installed Google Chrome, which is normally allowed.
+2. **mDNS host candidates.** Chrome hides local IPs behind random `*.local` names, which two separate browsers here can't resolve. The harness turns this off with `--disable-features=WebRtcHideLocalIpsWithMdns` ([tests/support/browser.ts](../Client/tests/support/browser.ts)).
+
+Neither affects real users on a LAN; both are test-environment settings.
+
+---
+
+## Baseline v0.1
+
+Today's transfer engine: JSON-encoded chunks, no backpressure, the whole file kept in receiver memory ([Architecture §6](./Architecture.md#6-file-transfer-pipeline)).
+
+| File | Completed | Time (s, median) | MB/s | Sender peak +MiB | Receiver peak +MiB |
+|---|---|---|---|---|---|
+| 10 MB | 3/3 | 1.6 | 6.1 | 77 | 181 |
+| 100 MB | 3/3 | 15.0 | 6.7 | 75 | 343 |
+| 1 GB | 1/1 | 208.3 | 4.9 | 205 | 1 379 |
+
+Environment: Apple M2, 8 GB RAM, macOS (Darwin 24.6.0), Node 24.5.0, Chrome 158.0.8127.108 (headless), both browsers on the same machine. Raw data: [bench/results/baseline-v0.1.json](../Client/bench/results/baseline-v0.1.json).
+
+### What the baseline shows
+
+- **Throughput is about 5–7 MB/s, even between two browsers on the same machine**, so the network isn't the limit. The JSON encoding is: 3–4× more bytes on the wire, plus `Array.from` + `stringify` on the sender and `parse` on the receiver for every 16 KiB chunk. → [1.1](./ROADMAP.md#11-send-raw-bytes-not-json)
+- **Receiver memory grows with the file:** about +1.35 GiB for a 1 GiB file, because every chunk is kept and then copied into one Blob. On a phone, or for larger files, this is where tabs crash. → [1.3](./ROADMAP.md#13-stream-received-files-to-disk)
+- **Throughput drops for large files** (6.7 → 4.9 MB/s from 100 MB to 1 GB), consistent with growing memory pressure on the receiver.
+- **Sender memory stays moderate here** (+205 MiB at 1 GB), most likely because the sender is CPU-bound on encoding and can't outrun the channel. Once [1.1](./ROADMAP.md#11-send-raw-bytes-not-json) removes the encoding, the sender will be much faster than the channel, and with no backpressure its queue (and memory) would grow. So [1.2](./ROADMAP.md#12-backpressure) must land right after 1.1.
+- **Every run logged `TypeError: … is not a function` on the receiver.** That's bug B1 ([#31](https://github.com/ShivaanjayNarula/Zippy/issues/31)). The transfer still completes.
+- **The receiver's progress bar stops at 92–97%**, never 100%. That's the worker's 16 000 vs 16 384 chunk-size mismatch, fixed in [1.3](./ROADMAP.md#13-stream-received-files-to-disk).
+- **Pairing takes ~5 s before the transfer can start**: the caller waits for ICE gathering, with dead TURN servers and no STUN, because of `trickle: false`. Not part of the timed window, but users feel it. → [1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice)

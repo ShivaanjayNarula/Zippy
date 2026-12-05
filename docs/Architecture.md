@@ -65,7 +65,10 @@ Zippy/
 │   │   ├── truncate.ts         truncateString helper
 │   │   └── Navbar, Footer, ThemeButton, ThemeProvider
 │   ├── components/ui/          shadcn/ui primitives, Aceternity-style visual effects, LoadingDots
-│   └── lib/utils.ts            cn() class-name helper
+│   ├── lib/utils.ts            cn() class-name helper
+│   ├── tests/support/          Playwright helpers shared by the benchmark and E2E tests
+│   ├── bench/                  Transfer benchmark (ROADMAP 4.5), results in bench/results/
+│   └── playwright.config.ts    Starts the server and a production client for Playwright
 ├── Server/                     Socket.io signaling server, deployed via Docker (Render.com)
 │   ├── index.js                Whole server (~110 lines)
 │   └── Dockerfile

@@ -71,7 +71,7 @@ These are not in the original plan but are real defects in today's code. They ar
 
 | ID | Bug | Where | Fix | Issue |
 |---|---|---|---|---|
-| B1 | `const [setname] = useState()` takes the state **value** (undefined), so `setname(data.fileName)` throws a `TypeError` whenever a file-info message arrives | [ShareCard.tsx:48](../Client/app/ShareCard.tsx#L48), [:261](../Client/app/ShareCard.tsx#L261) | Delete the unused state and the call; `fileNameState` already holds the name | [#31](https://github.com/ShivaanjayNarula/Zippy/issues/31) |
+| B1 | `const [setname] = useState()` takes the state **value** (undefined), so `setname(data.fileName)` throws a `TypeError` whenever a file-info message arrives. The benchmark shows it on every transfer; the transfer still completes | [ShareCard.tsx:48](../Client/app/ShareCard.tsx#L48), [:261](../Client/app/ShareCard.tsx#L261) | Delete the unused state and the call; `fileNameState` already holds the name | [#31](https://github.com/ShivaanjayNarula/Zippy/issues/31) |
 | B2 | Duplicate listeners: `callAccepted` is added on every Connect click; `Chat` adds a `data` listener on every `peerState` change and never removes it | [ShareCard.tsx:162](../Client/app/ShareCard.tsx#L162), [Chat.tsx:32-43](../Client/app/Chat.tsx#L32-L43) | Done as part of [1.0](#10-one-peer-module-shared-by-caller-and-callee), not separately: one dispatcher, listeners removed in effect cleanup | fixed by [#1](https://github.com/ShivaanjayNarula/Zippy/issues/1) |
 | B3 | Pressing Enter anywhere clicks Send, including in the token input. Throws if the chat isn't mounted (`btnRef.current` is null) | [Chat.tsx:45-56](../Client/app/Chat.tsx#L45-L56) | Handle Enter in the chat input's `onKeyDown` only | [#32](https://github.com/ShivaanjayNarula/Zippy/issues/32) |
 | B4 | Callee toasts "Successful connection" when it *sends* its answer, before the channel is open | [ShareCard.tsx:194-203](../Client/app/ShareCard.tsx#L194-L203) | Move success handling to `peer.on("connect")` on both sides | [#33](https://github.com/ShivaanjayNarula/Zippy/issues/33) |
@@ -301,6 +301,8 @@ Guards for the no-duplication and performance rules:
 
 ### 4.5 Benchmarks
 `tooling` `docs` · Issue [#24](https://github.com/ShivaanjayNarula/Zippy/issues/24)
+
+**Status: part A done.** The harness is `Client/bench/` (`npm run bench`) and the baseline is in [Benchmarks.md](./Benchmarks.md). Part B (after Phase 1) is still to do, so the issue stays open.
 
 Measure transfer speed and peak memory for 10 MB, 100 MB and 1 GB files **before** Phase 1 (part A, on today's code) and **after** (part B). Keep the harness in the repo (Playwright-driven, so it's repeatable) and put the table in the README, e.g. "4× faster, constant memory for multi-GB files".
 
