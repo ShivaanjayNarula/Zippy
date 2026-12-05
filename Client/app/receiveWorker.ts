@@ -1,10 +1,9 @@
 let chunks:any = [];
 let startTime:any;
 let fileSize;
-let chunkSize = 16000;
+const chunkSize = 16000;
 let currentChunk = 0;
 let totalChunks:any;
-let currentProgress = 0;
 let prevProgress = 0;
 
 self.addEventListener("message", (event) => {

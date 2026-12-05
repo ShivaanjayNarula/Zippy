@@ -260,8 +260,6 @@ const ShareCard = () => {
       setfileNameState(data.fileName);
       setname(data.fileName);
     } else if (data.done) {
-      const parsed = data;
-      const fileSize = parsed.fileSize;
       workerRef.current?.postMessage("download");
     } else {
       setdownloadFile("sjdf");

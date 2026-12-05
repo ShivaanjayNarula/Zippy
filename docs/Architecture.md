@@ -36,7 +36,7 @@ flowchart LR
 |---|---|
 | Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L32-L34)) |
 | Discovery / signaling | Socket.io server, in-memory maps ([index.js](../Server/index.js#L36-L105)) |
-| File transfer | WebRTC data channel via `simple-peer` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L272-L330)) |
+| File transfer | WebRTC data channel via `simple-peer` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L270-L328)) |
 | File reassembly | Dedicated Web Worker ([receiveWorker.ts](../Client/app/receiveWorker.ts)) |
 | Chat | Same WebRTC data channel ([Chat.tsx](../Client/app/Chat.tsx)) |
 | Persistence | None. See [Database.md](./Database.md) |
@@ -47,6 +47,7 @@ flowchart LR
 Zippy/
 ├── README.md                   Project README (still says "z1ppie" / Node 14; rewrite in ROADMAP 5.3)
 ├── CLAUDE.md                   Guide for Claude Code / contributors working in this repo
+├── .github/workflows/ci.yml    CI: client lint, type-check, build; server install + syntax check
 ├── .gitignore                  Root ignore file (.DS_Store, .idea/, .env*, node_modules/ …)
 ├── Client/                     Next.js 14 (App Router) frontend, deployed to Vercel
 │   ├── app/
