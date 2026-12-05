@@ -45,7 +45,6 @@ const ShareCard = () => {
   const [fileNameState, setfileNameState] = useState<any>();
   const [fileSending, setfileSending] = useState(false);
   const [fileReceiving, setfileReceiving] = useState(false);
-  const [setname] = useState<any>();
   const searchParams = useSearchParams();
 
   const [showContent, setShowContent] = useState(false);
@@ -258,7 +257,6 @@ const ShareCard = () => {
         fileSize: data.fileSize,
       });
       setfileNameState(data.fileName);
-      setname(data.fileName);
     } else if (data.done) {
       workerRef.current?.postMessage("download");
     } else {
