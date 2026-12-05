@@ -1,0 +1,252 @@
+# Events
+
+Zippy has four event layers. This document lists every event in each, with the code that emits and handles it.
+
+| Layer | Transport | Between |
+|---|---|---|
+| [1. Socket.io](#1-socketio-events) | WebSocket | Browser ↔ signaling server |
+| [2. simple-peer](#2-simple-peer-events) | In-process EventEmitter | `simple-peer` → app code |
+| [3. Data channel messages](#3-data-channel-messages) | WebRTC data channel | Browser ↔ browser |
+| [4. Web Worker messages](#4-web-worker-messages) | `postMessage` | `ShareCard` ↔ `w.ts` |
+| [5. DOM / UI events](#5-dom--ui-events) | Browser | User → app |
+| [6. Planned events (v2)](#6-planned-events-v2) | all of the above | Target design from [ROADMAP.md](./ROADMAP.md) |
+
+Sections 1–5 describe the code **as it is today (v0.1)**. Section 6 is the plan; move parts of it into sections 1–5 as PRs implement them.
+
+Payload types are in [API.md](./API.md).
+
+---
+
+## 1. Socket.io events
+
+### Catalogue
+
+| Event | Direction | Emitted in | Handled in | Used by client? |
+|---|---|---|---|---|
+| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:64](../Client/app/ShareCard.tsx#L64) | ✅ |
+| `details` | C → S | [ShareCard.tsx:66](../Client/app/ShareCard.tsx#L66) | [index.js:53](../Server/index.js#L53) | ✅ |
+| `send-signal` | C → S | [ShareCard.tsx:141](../Client/app/ShareCard.tsx#L141) | [index.js:65](../Server/index.js#L65) | ✅ |
+| `signaling` | S → C | [index.js:69](../Server/index.js#L69) | [ShareCard.tsx:91](../Client/app/ShareCard.tsx#L91) | ✅ |
+| `accept-signal` | C → S | [ShareCard.tsx:195](../Client/app/ShareCard.tsx#L195) | [index.js:76](../Server/index.js#L76) | ✅ |
+| `callAccepted` | S → C | [index.js:81](../Server/index.js#L81) | [ShareCard.tsx:162](../Client/app/ShareCard.tsx#L162) | ✅ |
+| `disconnect` | built-in, server | socket.io | [index.js:87](../Server/index.js#L87) | ✅ |
+| `joinRoom` | C → S | none | [index.js:42](../Server/index.js#L42) | ❌ dead code |
+| `ack` | S → C | [index.js:45](../Server/index.js#L45) | none | ❌ dead code |
+| `message` | C → S | none | [index.js:48](../Server/index.js#L48) | ❌ dead code |
+| `roomMsg` | S → C (room) | [index.js:50](../Server/index.js#L50) | none | ❌ dead code |
+
+### Server-side effects
+
+| Event received | Reads | Writes | Emits |
+|---|---|---|---|
+| `details` | none | `userIdMap[socketId] = uniqueId`, `uniqueIdMap[uniqueId] = socketId` | none (logs the whole map) |
+| `send-signal` | `uniqueIdMap[to]` | none | `signaling` → target socket |
+| `accept-signal` | `uniqueIdMap[to]` | none | `callAccepted` → target socket |
+| `disconnect` | `userIdMap[socket.id]` | deletes both entries | none (logs both maps) |
+| `joinRoom` | none | `userRoomMap[socket.id] = n`; `socket.join(n)` | `ack` → sender |
+| `message` | `userRoomMap[socket.id]` | none | `roomMsg` → room |
+
+### Client listener lifecycle
+
+| Listener | Registered | Removed |
+|---|---|---|
+| `connect` | `ShareCard` mount (`addUserToSocketDB`) | `socket.off()` on unmount, only if a peer existed |
+| `signaling` | `ShareCard` mount | same |
+| `callAccepted` | each `callUser()` call | never individually. Repeated connect attempts add duplicate listeners ([ROADMAP B2](./ROADMAP.md#bugs-found-in-code-review)) |
+
+---
+
+## 2. simple-peer events
+
+Both peers are created with `trickle: false`, so `signal` fires once per side.
+
+| Event | Caller (`callUser`) | Callee (`acceptUser`) |
+|---|---|---|
+| `signal` | Emit `send-signal` with the offer | Emit `accept-signal` with the answer; mark connected; toast success\* |
+| `data` | Parse JSON; dispatch file messages | Same |
+| `close` | Reset partner, connection, upload state; toast "<id> disconnected"; `setpeerState(undefined)` | Same |
+| `error` | `console.log(err)` | Same |
+| `connect` | not listened | not listened |
+
+\* The callee reports success when it *sends* its answer, before the data channel is open. Listening for `connect` would be more accurate.
+
+`Chat` adds its own `data` listener to `peerState` whenever `peerState` changes. It is never removed.
+
+---
+
+## 3. Data channel messages
+
+All messages are JSON strings. A file transfer looks like this:
+
+```mermaid
+sequenceDiagram
+    participant S as Sender (ShareCard)
+    participant R as Receiver (ShareCard)
+    participant W as Receiver Worker (w.ts)
+
+    S->>R: {info:true, fileName, fileSize, fileType}
+    R->>W: {status:"fileInfo", fileSize}
+    loop for each 16 KiB slice
+        S->>R: {chunk:number[], progress}
+        R->>W: number[]
+        W-->>R: {progress} (only when the whole-percent value changes)
+    end
+    S->>R: {done:true, fileName, fileSize, fileType}
+    R->>W: "download"
+    W-->>R: {blob, timeTaken}
+    Note over R: toast "File received successfully"<br/>Download button → saveAs(blob, fileName)
+```
+
+| Message key | Receiver dispatch (in order) | UI effect on receiver |
+|---|---|---|
+| `chunk` | 1st | `fileReceiving = true`; progress bar |
+| `done` | 2nd | toast success; worker builds Blob |
+| `info` | 3rd | Records `fileName`; tells worker `fileSize` |
+| `text` (chat) | handled by `Chat` | Appends bubble on the left |
+
+Sender-side UI events during upload: `fileSending` true on the first slice, `fileUploadProgress` updated each slice, then 100%, and a "Sended file successfully" toast at the end.
+
+---
+
+## 4. Web Worker messages
+
+Worker: [Client/app/w.ts](../Client/app/w.ts), created on `ShareCard` mount and terminated on unmount.
+
+### Main → Worker
+
+| Message | When | Worker effect |
+|---|---|---|
+| `{ status: "fileInfo", fileSize }` | on `info` | Sets `totalChunks = ceil(fileSize / 16000)` |
+| `number[]` (a chunk) | on each `chunk` | Pushes `new Uint8Array(chunk)`; increments counter; posts progress if the whole percent changed |
+| `"download"` | on `done` | Builds `Blob(chunks, "application/octet-stream")`; posts it; resets `chunks` and the counter |
+
+### Worker → Main
+
+| Message | Main-thread effect |
+|---|---|
+| `{ progress: number }` | `setfileDownloadProgress(progress)` |
+| `{ blob: Blob, timeTaken: number }` | `setdownloadFile(blob)`, progress → 0, `fileReceiving = false`. `timeTaken` is ignored |
+
+Notes:
+- The worker divides by 16 000 while the sender slices 16 384 bytes, so progress peaks around 97–98% instead of 100%.
+- `startTime` and `prevProgress` are never reset, so `timeTaken` and progress throttling are wrong for every file after the first.
+- Both are fixed when the worker is replaced by streaming to disk ([ROADMAP 1.3](./ROADMAP.md#13-stream-received-files-to-disk)).
+
+---
+
+## 5. DOM / UI events
+
+| Trigger | Component | Action |
+|---|---|---|
+| Click copy icon | `ShareCard` | Copy own token; toast "Copied" |
+| Click share icon | `ShareLink` | Open dialog with link and QR code |
+| Click link icon in dialog | `ShareLink` | Copy share URL; toast "Link Copied" |
+| Type in "Peer's Token" | `ShareCard` | `setpartnerId` |
+| Click **Connect** | `ShareCard` | Validate length is 10, then `callUser()` |
+| Click "Click here to connect to …" | `ShareCard` footer | `acceptUser()` |
+| Click **Terminate** | `ShareCard` | `peerRef.current.destroy()` → `close` on both sides |
+| Click **Select File** | `FUButton` | Opens hidden `<input type="file">` |
+| File chosen | `FUButton` | `setfileUpload(e.target.files)` |
+| Click upload icon | `FU` | `handleWebRTCUpload()` |
+| Click download icon | `FD` | `saveAs(blob, fileName)` |
+| `Enter` key (anywhere on the page) | `Chat` | Clicks Send |
+| `⌘K` / `Ctrl+K` | `Chat` | Focuses chat input |
+| Theme toggle | `ThemeButton` | Switches light/dark |
+| App load | `Toaster` (layout) | Shows "backend hosted on Render free plan" notice |
+
+### Toast inventory (react-hot-toast unless noted)
+
+| Message | Type | Trigger |
+|---|---|---|
+| 📌 Important Notice: backend on Render… | shadcn toast | Every page load |
+| Copied / Link Copied | success | Copy actions |
+| Invalid token entered. | error | Connect with a token whose length isn't 10 |
+| Successful connection with <id> | success | Caller: `callAccepted`. Callee: own `signal` |
+| <id> disconnected | error | Peer `close` |
+| Sended file successfully | success | Last chunk written |
+| File received successfully | success | `done` received |
+
+---
+
+## 6. Planned events (v2)
+
+> **Planned, not implemented.** Payloads are in [API.md §7](./API.md#7-planned-protocol-v2); rationale in [Technical_Decisions.md](./Technical_Decisions.md#proposed-decisions-improvement-plan).
+
+### 6.1 Pairing with trickle ICE ([ROADMAP 1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice), [2.4](./ROADMAP.md#24-validate-inputs-and-report-errors))
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Browser B (caller)
+    participant S as Signaling server
+    participant A as Browser A (callee)
+
+    A->>S: GET /ice-servers
+    B->>S: GET /ice-servers
+    B->>S: signal {to: A, data: offer}
+    S->>A: signal {from: B, data: offer}
+    Note over A: show "Accept connection from B"
+    loop trickle
+        B->>S: signal {to: A, data: candidate}
+        S->>A: signal {from: B, data: candidate}
+        Note over A: queued until Accept
+    end
+    A->>A: click Accept → new Peer, signal(offer), then queued candidates
+    A->>S: signal {to: B, data: answer}
+    S->>B: signal {from: A, data: answer}
+    A-->>B: candidates both ways (trickle)
+    B-->>A: data channel open → peer "connect" on both sides
+    A->>B: hello {v:2}
+    B->>A: hello {v:2}
+```
+
+If `to` isn't registered, the server replies `error {code: "PEER_NOT_FOUND"}` right away and the caller's spinner stops. If the callee never accepts, the caller gives up after ~30 s.
+
+### 6.2 File transfer ([ROADMAP 1.1–1.4](./ROADMAP.md#-phase-1-fix-the-transfer-engine))
+
+```mermaid
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+    participant D as Receiver disk (FSA / StreamSaver)
+
+    S->>R: file-offer {fileId, name, size, mime}
+    Note over R: user clicks Accept → showSaveFilePicker()
+    R->>S: file-accept {fileId, offset: 0}
+    loop until offset = size
+        S->>R: 0x02 data frame (≤ 16 KiB)
+        Note over S: write() returned false → wait for drain
+        R->>D: write(bytes) + update hash
+        R-->>S: ack {fileId, bytes} (every ~1 MiB)
+    end
+    S->>R: file-end {fileId, sha256}
+    R->>D: close()
+    Note over R: compare hashes → "verified ✓" or error
+    R->>S: file-verified {fileId, ok}
+```
+
+Progress on both sides comes from bytes counted (sender) and bytes written (receiver); speed and ETA ([3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining)) are smoothed over ~2 s.
+
+### 6.3 Pause, cancel and resume after a dropped connection ([ROADMAP 3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection))
+
+| Event | Sender | Receiver |
+|---|---|---|
+| `pause` (either side) | Stops reading the file | Keeps the file open |
+| `resume` (either side) | Continues from the current offset | — |
+| `cancel` (either side) | Stops; moves to the next queued file | Aborts the writable (no partial file left where possible) |
+| Peer `close` mid-transfer | Keeps the `File` and last acked offset | Keeps the open writable and bytes written |
+| Re-paired with the same peer | Re-sends `file-offer` with the same `fileId` | Replies `file-accept {fileId, offset: <bytes written>}` |
+
+Resume only works while both tabs stay open.
+
+### 6.4 New and changed UI events
+
+| Trigger | Action | Item |
+|---|---|---|
+| Incoming `file-offer` | Show file name, size, Accept / Decline | 1.3 |
+| Accept file | Open save picker (or StreamSaver), send `file-accept` | 1.3 |
+| Drop files or a folder on the card | Add to the send queue | 3.1 |
+| Pause / Resume / Cancel buttons | Send the control message | 3.2 |
+| `file-verified` / local hash check | Show "verified ✓" or an error | 1.4 |
+| Socket `error` | Toast with a readable message per `code`; stop spinners | 2.4 |
+| Enter in the chat input only | Send chat | B3 |

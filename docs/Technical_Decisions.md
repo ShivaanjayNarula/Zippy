@@ -1,0 +1,385 @@
+# Technical Decisions
+
+Architecture Decision Records (ADRs) for Zippy.
+
+- **ADR-001 to ADR-012** describe the code as it is today (v0.1). The project didn't record decisions as it went, so these were **reconstructed from the code**.
+- **ADR-013 onwards** are **proposed** decisions for the improvement plan in [ROADMAP.md](./ROADMAP.md). When the PR that implements one is merged, change its status to *Accepted* and mark the ADR it replaces as *Superseded*.
+
+Last updated: 2026-12-05.
+
+| ADR | Decision | Status |
+|---|---|---|
+| [001](#adr-001-webrtc-data-channels-for-file-transfer) | WebRTC data channels for file transfer | Accepted |
+| [002](#adr-002-simple-peer-as-the-webrtc-wrapper) | `simple-peer` as the WebRTC wrapper | Accepted (watch) |
+| [003](#adr-003-socketio-for-signaling) | Socket.io for signaling | Accepted |
+| [004](#adr-004-client-generated-nanoid-tokens-as-identity) | Client-generated nanoid tokens as identity | To be replaced by [019](#adr-019-server-issued-short-room-codes) + [018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs) |
+| [005](#adr-005-json-encoded-chunks-on-the-data-channel) | JSON-encoded chunks on the data channel | To be replaced by [013](#adr-013-binary-frames-with-a-typed-control-envelope) |
+| [006](#adr-006-non-trickle-ice) | Non-trickle ICE | To be replaced by [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) |
+| [007](#adr-007-web-worker-for-chunk-reassembly) | Web Worker for chunk reassembly | To be replaced by [015](#adr-015-stream-received-files-to-disk) |
+| [008](#adr-008-in-memory-server-state-no-database) | In-memory server state, no database | Accepted |
+| [009](#adr-009-hard-coded-public-turn-servers) | Hard-coded public TURN servers | To be replaced by [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) |
+| [010](#adr-010-nextjs-app-router-with-shadcnui-and-aceternity-components) | Next.js App Router with shadcn/ui and Aceternity components | Accepted |
+| [011](#adr-011-split-deployment-vercel--render-docker) | Split deployment: Vercel + Render (Docker) | Accepted |
+| [012](#adr-012-explicit-accept-before-connecting) | Explicit accept before connecting | Accepted |
+| [013](#adr-013-binary-frames-with-a-typed-control-envelope) | Binary frames with a typed control envelope | **Proposed** (ROADMAP 1.1) |
+| [014](#adr-014-sender-backpressure) | Sender backpressure | **Proposed** (1.2) |
+| [015](#adr-015-stream-received-files-to-disk) | Stream received files to disk | **Proposed** (1.3) |
+| [016](#adr-016-incremental-sha-256-integrity-check) | Incremental SHA-256 integrity check | **Proposed** (1.4) |
+| [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) | ICE configuration from the server, and trickle ICE | **Proposed** (1.5) |
+| [018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs) | Server hardening: TypeScript, validation, rate limits, structured logs | **Proposed** (2.1–2.7) |
+| [019](#adr-019-server-issued-short-room-codes) | Server-issued short room codes | **Proposed** (3.4) |
+| [020](#adr-020-testing-and-ci-stack) | Testing and CI stack | **Proposed** (4.1–4.3) |
+| [021](#adr-021-runtime-and-framework-versions) | Runtime and framework versions | **Proposed** (5.4) |
+
+---
+
+## Current decisions (v0.1)
+
+### ADR-001: WebRTC data channels for file transfer
+
+**Context.** The product promise is fast sharing without storing files on a server ([PRD G2](./PRD.md#4-goals-and-non-goals)).
+
+**Decision.** Transfer bytes over a WebRTC `RTCDataChannel` directly between the two browsers.
+
+**Consequences.**
+- ➕ No storage or bandwidth cost for file bytes. Encrypted in transit (DTLS) by default. LAN transfers can be very fast.
+- ➕ The server stays tiny (~110 lines).
+- ➖ Connectivity depends on NAT traversal. Strict networks need TURN ([ADR-009](#adr-009-hard-coded-public-turn-servers), [ADR-017](#adr-017-ice-configuration-from-the-server-and-trickle-ice)).
+- ➖ Both people must be online at the same time. No asynchronous "send and forget".
+
+---
+
+### ADR-002: `simple-peer` as the WebRTC wrapper
+
+**Context.** The raw `RTCPeerConnection` API needs offer/answer, ICE, and data channel setup code.
+
+**Decision.** Use `simple-peer` 9.11, which gives one `Peer` object with `signal` / `data` / `close` / `error` events and stream-style `write`.
+
+**Consequences.**
+- ➕ About 20 lines per side to establish a connection.
+- ➖ The library has had no release since 2022. It also brings Node-style stream and `Buffer` polyfills into the browser bundle.
+- ➖ It hides `bufferedAmount` behind stream buffering, which makes backpressure ([ADR-014](#adr-014-sender-backpressure)) less obvious.
+- ➖ Received strings can arrive as `Buffer`s, so the receiver can't tell text from binary by type. [ADR-013](#adr-013-binary-frames-with-a-typed-control-envelope) works around this with a type byte.
+- **Watch:** keep it through Phase 1 (less churn). Re-evaluate in [ROADMAP 5.4](./ROADMAP.md#54-upgrade-dependencies); if it blocks backpressure tuning or resume, replace it with a thin wrapper over `RTCPeerConnection` (~200 lines).
+
+---
+
+### ADR-003: Socket.io for signaling
+
+**Context.** WebRTC peers need a channel to exchange the offer and answer before they can talk directly.
+
+**Decision.** Run an Express + Socket.io 4 server that relays `send-signal` → `signaling` and `accept-signal` → `callAccepted` ([Events.md](./Events.md#1-socketio-events)).
+
+**Alternatives considered (implicitly).** Plain `ws` (less code to ship, but no reconnection or rooms). Firebase or Supabase realtime (no server to run, but vendor lock-in). Manual copy-paste of SDP (no server at all, but poor UX).
+
+**Consequences.**
+- ➕ Automatic reconnection, polling fallback, and room support built in.
+- ➖ Clients must use a matching `socket.io-client` (client 4.8 / server 4.7, compatible).
+- ➖ A long-running stateful process doesn't fit serverless platforms, which led to [ADR-011](#adr-011-split-deployment-vercel--render-docker).
+
+---
+
+### ADR-004: Client-generated nanoid tokens as identity
+
+**Context.** Users need a short handle to find each other, with no accounts.
+
+**Decision.** Each browser generates `nanoid(10)` on page load ([SP.tsx](../Client/app/SP.tsx#L32-L34)) and registers it with `details`. The client checks only that a token is 10 characters long.
+
+**Consequences.**
+- ➕ No server round-trip to get an identity. Easy to put in a URL or QR code.
+- ➕ 64¹⁰ ≈ 1.15 × 10¹⁸ possible tokens, so random collisions are negligible.
+- ➖ **The server trusts the client.** It accepts any token and any `socketId` in the payload, so one client can take over another's token. Fixed by [ROADMAP 2.4](./ROADMAP.md#24-validate-inputs-and-report-errors).
+- ➖ 10 random characters are hard to read aloud or type on a phone. Addressed by [ADR-019](#adr-019-server-issued-short-room-codes).
+
+---
+
+### ADR-005: JSON-encoded chunks on the data channel
+
+**Context.** One channel carries file metadata, file bytes, and chat.
+
+**Decision.** Every message is `JSON.stringify`'d. File bytes are sent as `Array.from(Uint8Array)`, a JSON array of numbers, in 16 KiB slices. Receivers tell message kinds apart by which key is present (`chunk`, `done`, `info`, `text`).
+
+**Consequences.**
+- ➕ One uniform message format that is easy to debug.
+- ➖ **Size overhead of about 3–4×.** A byte like `200` becomes `"200,"` (4 bytes).
+- ➖ CPU cost of `stringify` and `parse` on the main thread for every chunk.
+- ➖ Dispatch by key is fragile, and the protocol has no version.
+- **Replaced by** [ADR-013](#adr-013-binary-frames-with-a-typed-control-envelope).
+
+---
+
+### ADR-006: Non-trickle ICE
+
+**Context.** Trickle ICE needs the signaling path to carry many candidate messages after the offer.
+
+**Decision.** Create peers with `trickle: false`, so each side sends one signal containing all candidates.
+
+**Consequences.**
+- ➕ Signaling is exactly one offer and one answer, which keeps the server relay and the client UI simple.
+- ➖ Connection setup waits for ICE gathering to finish. That can add seconds, especially while unreachable TURN servers (such as `numb.viagenie.ca`) time out.
+- **Replaced by** [ADR-017](#adr-017-ice-configuration-from-the-server-and-trickle-ice).
+
+---
+
+### ADR-007: Web Worker for chunk reassembly
+
+**Context.** Receiving thousands of chunks and building a large Blob can freeze the UI.
+
+**Decision.** Collect the chunks and build the Blob in a dedicated worker ([w.ts](../Client/app/w.ts)). The worker posts progress only when the whole-percent value changes.
+
+**Consequences.**
+- ➕ Fewer React re-renders (at most ~100 progress updates per file); allocation happens off the main thread.
+- ➖ The main thread still parses every JSON chunk, so the gain is partial while [ADR-005](#adr-005-json-encoded-chunks-on-the-data-channel) stands.
+- ➖ The whole file sits in worker memory, then in a Blob. No streaming.
+- **Replaced by** [ADR-015](#adr-015-stream-received-files-to-disk). A worker stays useful for hashing ([ADR-016](#adr-016-incremental-sha-256-integrity-check)).
+
+---
+
+### ADR-008: In-memory server state, no database
+
+**Context.** The server only needs to know which token belongs to which connected socket.
+
+**Decision.** Use two process-local `Map`s (`uniqueIdMap`, `userIdMap`). See [Database.md](./Database.md).
+
+**Consequences.**
+- ➕ No infrastructure, nothing to secure at rest, and restarts are harmless.
+- ➖ Limited to a single instance. Scaling out requires Redis plus the Socket.io adapter.
+- ➖ No metrics or history.
+- The improvement plan keeps this decision. Room codes ([ADR-019](#adr-019-server-issued-short-room-codes)) and rate-limit counters ([ADR-018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs)) are also in memory.
+
+---
+
+### ADR-009: Hard-coded public TURN servers
+
+**Context.** Peers behind symmetric NAT or strict firewalls can't connect directly.
+
+**Decision.** The caller's `Peer` config lists two free public TURN servers with credentials in the source ([ShareCard.tsx:120-137](../Client/app/ShareCard.tsx#L120-L137)). The callee uses `simple-peer`'s defaults.
+
+**Consequences.**
+- ➕ Zero cost.
+- ➖ Free public relays are unreliable. `numb.viagenie.ca` no longer works, and the `openrelayproject` demo credentials can stop at any time. The UI works around this by telling users to "connect to the same network".
+- ➖ No explicit STUN server, and the configuration differs between caller and callee.
+- **Replaced by** [ADR-017](#adr-017-ice-configuration-from-the-server-and-trickle-ice).
+
+---
+
+### ADR-010: Next.js App Router with shadcn/ui and Aceternity components
+
+**Context.** A small team wants a polished landing page and a single interactive page, deployed easily.
+
+**Decision.** Next.js 14 App Router with TypeScript and Tailwind. shadcn/ui (Radix-based, `new-york` style) for form controls, dialogs, and toasts. Aceternity-style animated components (sparkles, beams, shooting stars, typewriter) for visual flair.
+
+**Consequences.**
+- ➕ Zero-config Vercel deploys and good looks for little effort. Components are copied into the repo, so they are fully editable.
+- ➖ The share page is fully client-rendered (`"use client"`, browser-only APIs), so the App Router's server features bring little benefit there.
+- ➖ The `tsparticles` and `framer-motion` effects add bundle weight to a utility page.
+- ➖ Two toast systems coexist: shadcn (the load notice) and react-hot-toast (everything else).
+- ➖ `eslint.ignoreDuringBuilds: true` lets lint errors ship. Fixed by [ROADMAP 4.3](./ROADMAP.md#43-github-actions-ci).
+- Version upgrade: [ADR-021](#adr-021-runtime-and-framework-versions).
+
+---
+
+### ADR-011: Split deployment: Vercel + Render (Docker)
+
+**Context.** Vercel serverless functions can't hold long-lived WebSocket connections.
+
+**Decision.** Deploy the client to Vercel and the signaling server separately as a Docker container (`node:lts-alpine`, port 8000) on Render's free plan. The client finds the server through `NEXT_PUBLIC_SOCKET_SERVER_URL`.
+
+**Consequences.**
+- ➕ Each part runs on a platform that suits it, and both are free.
+- ➖ Render's free plan sleeps when idle, causing a multi-second cold start. A toast warns users on every page load.
+- ➖ Two deploys must stay in sync: CORS origins in the server, and the server URL in the client env.
+- ➖ The container runs `nodemon` (a dev tool) as its start command. Fixed by [ROADMAP 2.7](./ROADMAP.md#27-health-check-graceful-shutdown-production-start).
+- `node:lts-alpine` is a moving tag; pin a major version ([ADR-021](#adr-021-runtime-and-framework-versions)).
+
+---
+
+### ADR-012: Explicit accept before connecting
+
+**Context.** Anyone who learns a token could try to connect.
+
+**Decision.** An incoming `signaling` event only shows a "Click here to connect to <token>" button. The callee's peer is created only after the click.
+
+**Consequences.**
+- ➕ Consent is required, and unknown requests can be ignored.
+- ➖ There is no explicit "Decline". Ignored requests leave the caller waiting until the timeout added in [ROADMAP 2.4](./ROADMAP.md#24-validate-inputs-and-report-errors).
+- Kept by the improvement plan. With short room codes ([ADR-019](#adr-019-server-issued-short-room-codes)), which are easier to guess, explicit accept matters more.
+
+---
+
+## Proposed decisions (improvement plan)
+
+### ADR-013: Binary frames with a typed control envelope
+
+**Status.** Proposed · [ROADMAP 1.1](./ROADMAP.md#11-send-raw-bytes-not-json) · replaces [ADR-005](#adr-005-json-encoded-chunks-on-the-data-channel)
+
+**Context.** JSON number arrays make the wire 3–4× bigger and cost CPU on both sides. Receivers dispatch on whichever key is truthy. `simple-peer` may deliver text messages as `Buffer`s, so the receiver can't rely on `typeof data === "string"`.
+
+**Decision.**
+- Every data channel message is binary and starts with a **1-byte frame type**:
+  - `0x01` **control**: the rest is UTF-8 JSON `{ v: 2, type, ... }`
+  - `0x02` **data**: the rest is raw file bytes for the file currently being sent
+- Frames stay ≤ 16 KiB (header included) at first, the size that works between all browsers. Try 64 KiB in benchmarks.
+- Data frames carry no file id or offset: the data channel is ordered and reliable, and only one file is in flight at a time. Offsets come from counting bytes, and `ack` control messages confirm them ([ADR-015](#adr-015-stream-received-files-to-disk)).
+- Control message types are listed in [API.md §7](./API.md#7-planned-protocol-v2).
+
+**Consequences.**
+- ➕ Wire size ≈ file size. No per-chunk JSON work.
+- ➕ One explicit, versioned protocol for files and chat; unknown types can be ignored safely.
+- ➖ Breaking change: v0.1 and v2 clients can't talk to each other. Acceptable, because both peers load the same deployed client. `v` lets us detect a mismatch and show an error.
+- ➖ Copying each chunk into a frame with a header costs one 16 KiB copy per frame, which is negligible.
+
+**Alternatives.** Separate data channels for control and data (no header needed, but two channels to manage and order between them is lost). Strings for control and `ArrayBuffer` for data (breaks because of the `Buffer` conversion above).
+
+---
+
+### ADR-014: Sender backpressure
+
+**Status.** Proposed · [ROADMAP 1.2](./ROADMAP.md#12-backpressure)
+
+**Context.** The send loop ignores how much is queued. `simple-peer` is a Node-style stream: `write()` returns `false` when its buffer is full, and internally it holds writes while the channel's `bufferedAmount` is above 64 KiB. Today the return value is ignored, so the stream's buffer grows without limit and the file is effectively loaded into memory.
+
+**Decision.**
+1. **First:** honour stream backpressure. When `peer.write(frame)` returns `false`, stop reading the file and wait for `drain`.
+2. **If benchmarks show a throughput cap** (64 KiB in flight is small for fast or high-latency links): manage the `RTCDataChannel` directly, with `bufferedAmountLowThreshold` ≈ 1 MiB and pausing above a high-water mark of ≈ 4–8 MiB, resuming on `bufferedamountlow`. This needs `simple-peer`'s private `_channel`, or dropping `simple-peer` ([ADR-002](#adr-002-simple-peer-as-the-webrtc-wrapper)).
+- Read the file with `blob.slice(a, b).arrayBuffer()` (or `file.stream()`), not a new `FileReader` per chunk.
+
+**Consequences.**
+- ➕ Sender memory is bounded no matter the file size.
+- ➖ Option 2 depends on a private field, or a library swap.
+
+---
+
+### ADR-015: Stream received files to disk
+
+**Status.** Proposed · [ROADMAP 1.3](./ROADMAP.md#13-stream-received-files-to-disk) · replaces [ADR-007](#adr-007-web-worker-for-chunk-reassembly)
+
+**Context.** The receiver holds every chunk in memory and then builds one Blob, so memory use equals file size.
+
+**Decision.** Choose a sink when the receiver accepts a file:
+
+| Order | Sink | Browsers | Notes |
+|---|---|---|---|
+| 1 | File System Access API: `showSaveFilePicker()` → `FileSystemWritableFileStream` | Chromium desktop | Needs a user click (transient activation) |
+| 2 | StreamSaver.js (service worker turns a stream into a download) | Firefox, Safari, Chromium mobile | Self-host `mitm.html` and `sw.js`; don't use the default page on GitHub Pages |
+| 3 | In-memory Blob | Anything else | Only below a size cap (e.g. 500 MB); warn above it |
+
+- Because the save picker needs a user click, the protocol gains a **receiver accept step**: sender sends `file-offer`; receiver clicks Accept (opening the picker); receiver replies `file-accept`; only then does the sender stream data. This also gives the receiver a real way to decline a file.
+- The receiver confirms progress with `ack { fileId, bytes }` after data is written (every ~1 MiB). The sender uses it for resume ([ROADMAP 3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)), and both sides use it for progress.
+- Writes happen in order on the main thread (FSA writable) or into a `WritableStream` (StreamSaver). The writer's own backpressure must not be ignored: if disk writes fall behind, stop acking, which stops the sender.
+
+**Consequences.**
+- ➕ Constant memory for multi-GB files.
+- ➕ The accept step makes multi-file queues and pause/resume straightforward.
+- ➖ One more click for the receiver per file or batch ([ROADMAP 3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue) allows accept-all).
+- ➖ StreamSaver depends on a service worker; coordinate with the PWA service worker ([ROADMAP 3.6](./ROADMAP.md#36-pwa-optional)).
+
+---
+
+### ADR-016: Incremental SHA-256 integrity check
+
+**Status.** Proposed · [ROADMAP 1.4](./ROADMAP.md#14-sha-256-integrity-check)
+
+**Context.** Nothing confirms the received file matches the original. WebRTC data channels are reliable, but bugs in chunking, resume or disk writes would go unnoticed.
+
+**Decision.**
+- Both sides hash incrementally as bytes pass through, using a streaming SHA-256 (`hash-wasm` or similar) in a Web Worker. `crypto.subtle.digest` needs the whole input at once, so it can't be used for large files.
+- The sender puts the hex digest in `file-end { fileId, sha256 }`. The receiver compares it with its own digest and shows **verified ✓** or an error.
+- **Differs from the original plan**, which put the hash in the up-front metadata. That would mean reading the whole file twice and delaying the start of every large transfer.
+- On resume, the sender re-hashes from the start of the file while streaming the remainder (hash state can't be serialised by every library). Measure the cost.
+
+**Consequences.**
+- ➕ End-to-end proof of correctness, and a cheap assertion for E2E tests ([ROADMAP 4.2](./ROADMAP.md#42-end-to-end-tests-playwright)).
+- ➖ Adds a WASM dependency and some CPU. Target < 10% throughput loss.
+
+---
+
+### ADR-017: ICE configuration from the server, and trickle ICE
+
+**Status.** Proposed · [ROADMAP 1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) · replaces [ADR-006](#adr-006-non-trickle-ice), [ADR-009](#adr-009-hard-coded-public-turn-servers)
+
+**Context.** No STUN server, dead or demo TURN servers, config only on the caller, and slow non-trickle setup.
+
+**Decision.**
+- **STUN:** `stun:stun.l.google.com:19302` on both sides.
+- **TURN:** configured on the server from env (`TURN_URLS`, plus either `TURN_SECRET` for coturn `use-auth-secret` or static `TURN_USERNAME`/`TURN_CREDENTIAL`). The server gives clients short-lived credentials (`GET /ice-servers` or a socket event), so no long-lived secret ends up in the client bundle. Any `NEXT_PUBLIC_*` variable is public. Hosting: self-hosted coturn (also used by docker compose, [ROADMAP 4.4](./ROADMAP.md#44-docker-compose)) or Metered's free tier.
+- **Trickle:** `trickle: true` on both peers. Signaling then has to:
+  - relay any number of signal messages per side;
+  - tell an offer (`data.type === "offer"`) apart from candidates and renegotiation messages, so only the offer shows the incoming-connection prompt;
+  - **queue** candidates that reach the callee before the user clicks Accept, and feed them to the peer after it's created.
+
+**Consequences.**
+- ➕ Faster setup (connect on the first working candidate), working cross-network transfers, no secrets in the repo.
+- ➖ The signaling protocol and client state get a little more complex (see [API.md §7](./API.md#7-planned-protocol-v2)).
+- ➖ Running TURN costs bandwidth; track relay usage ([PRD §7](./PRD.md#7-success-metrics)).
+
+---
+
+### ADR-018: Server hardening: TypeScript, validation, rate limits, structured logs
+
+**Status.** Proposed · [ROADMAP 2.1–2.7](./ROADMAP.md#-phase-2-harden-the-server)
+
+**Decision.**
+- **TypeScript**, strict mode, compiled with `tsc` (or bundled with `tsup`) to `dist/`; run with `node dist/index.js`. Event payload types shared with the client.
+- **Validation:** every incoming payload checked at the boundary (`zod`, or hand-written guards). Bad input → `error` event with a stable `code`; never a silent drop.
+- **Identity:** a socket's token is bound to `socket.id` on the server; the payload's `socketId` is ignored.
+- **CORS:** `CORS_ORIGINS` env, comma-separated, shared by Express and Socket.io.
+- **Rate limiting:** in-memory token buckets per IP (connections) and per socket (signaling events).
+- **Logging:** `pino` JSON logs. Never log SDP, ICE candidates or tokens at `info`.
+- **Operations:** `GET /health`; graceful shutdown on `SIGTERM`/`SIGINT`.
+- **Dead code:** remove the unused room feature (`joinRoom`, `message`, `userRoomMap`) instead of patching its leak.
+
+**Consequences.**
+- ➕ Predictable failures the UI can show; abuse is bounded; safe logs; container-friendly.
+- ➖ A build step for the server, and slightly more code.
+
+---
+
+### ADR-019: Server-issued short room codes
+
+**Status.** Proposed · [ROADMAP 3.4](./ROADMAP.md#34-short-room-codes) · replaces most of [ADR-004](#adr-004-client-generated-nanoid-tokens-as-identity)
+
+**Context.** 10-character random tokens are hard to read aloud or type on a phone.
+
+**Decision.**
+- The server issues a code like `ZIP-4821` when a client registers, unique among live sessions, and expires it after a TTL (e.g. 10 minutes without use, or on disconnect).
+- **Code space:** 4 digits give only 10 000 codes, which is easy to enumerate. Prefer 4–6 characters from an unambiguous alphabet (Crockford base32: no I, L, O, U), e.g. 4 chars ≈ 1 M codes, 6 chars ≈ 1 G. Decide in the issue; the display format stays `ZIP-XXXX`.
+- Lookups are rate-limited per socket and IP ([ADR-018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs)); explicit accept ([ADR-012](#adr-012-explicit-accept-before-connecting)) remains required.
+- The share link and QR code encode the room code.
+
+**Consequences.**
+- ➕ Easy to say and type; no client-chosen identities.
+- ➖ The server becomes the source of identity (one round-trip before a code shows).
+- ➖ Short codes are guessable by design; abuse protection depends on rate limits and consent.
+
+---
+
+### ADR-020: Testing and CI stack
+
+**Status.** Proposed · [ROADMAP 4.1–4.3](./ROADMAP.md#-phase-4-engineering-quality)
+
+**Decision.**
+- **Vitest** for unit tests in both packages (frame codec, chunking, hashing, speed/ETA, truncate) and for server integration tests with `socket.io-client` against a server on a random port.
+- **Playwright** for end-to-end tests: two browser contexts pair and transfer a generated file; the test compares SHA-256 of sent and received bytes. The benchmark harness ([ROADMAP 4.5](./ROADMAP.md#45-benchmarks)) reuses this setup.
+- **GitHub Actions** on every PR: lint → type-check → unit → build → E2E, on the Node version from [ADR-021](#adr-021-runtime-and-framework-versions), with npm caching.
+
+**Consequences.**
+- ➕ Regressions in the transfer engine are caught automatically; hashes make E2E assertions exact.
+- ➖ E2E in CI needs both servers started and Chromium installed (adds a few minutes per run).
+
+---
+
+### ADR-021: Runtime and framework versions
+
+**Status.** Proposed · [ROADMAP 5.4](./ROADMAP.md#54-upgrade-dependencies)
+
+**Context.** The README says Node v14. The plan says Next 14 → 15 and Node 20+. As of December 2026, Node 20 is end-of-life (April 2026) and Next.js 16 has been released (late 2025).
+
+**Decision.**
+- **Node:** 22 LTS minimum, **24 LTS** in Docker (`node:24-alpine`, pinned major) and CI. Add `engines` and `.nvmrc`.
+- **Next.js:** upgrade to 15 as planned, or straight to 16; decide at upgrade time after reading both upgrade guides. Both mean **React 19** and matching versions of Radix, framer-motion, `next-themes` and `@types/react`.
+- Use the official codemods (`npx @next/codemod`) and upgrade in its own PR, with no feature changes mixed in.
+
+**Consequences.**
+- ➕ Supported runtimes and current security fixes.
+- ➖ React 19 peer-dependency churn across the UI libraries.

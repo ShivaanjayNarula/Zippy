@@ -1,0 +1,306 @@
+# API Reference
+
+Zippy has no REST API to speak of. Its interfaces are:
+
+1. [HTTP endpoints](#1-http-endpoints) on the signaling server (one health-style route)
+2. [Socket.io API](#2-socketio-api): the signaling protocol
+3. [Data channel protocol](#3-webrtc-data-channel-protocol): messages exchanged directly between peers
+4. [Client routes](#4-client-routes) and the [client context API](#5-client-context-api-usesocket)
+
+Sections 1–6 describe the code **as it is today (v0.1)**. [Section 7](#7-planned-protocol-v2) is the **planned v2 protocol** from the improvement plan ([ROADMAP.md](./ROADMAP.md)). When a PR implements part of section 7, move that part into sections 1–6 and delete what it replaces.
+
+Event-by-event timing and sequencing is in [Events.md](./Events.md).
+
+---
+
+## 1. HTTP endpoints
+
+Base URL: the value of `NEXT_PUBLIC_SOCKET_SERVER_URL` (local default `http://localhost:8000`).
+
+### `GET /`
+
+Liveness check.
+
+| | |
+|---|---|
+| Auth | None |
+| Response | `200 text/html`, body `hello from server` |
+
+```bash
+curl http://localhost:8000/
+# hello from server
+```
+
+### `GET|POST /socket.io/*`
+
+Socket.io's own transport endpoint (polling plus WebSocket upgrade). Clients don't call it directly; `socket.io-client` uses it.
+
+### CORS
+
+Allowed origins (with `credentials: true`) for both Express and Socket.io:
+
+```
+http://localhost:3000
+https://zippy-iota.vercel.app
+"*"   ← literal string, does not act as a wildcard
+```
+
+The list is hard-coded in [index.js](../Server/index.js#L10-L15). [ROADMAP 2.3](./ROADMAP.md#23-cors-allowlist-from-env) moves it to the `CORS_ORIGINS` env var.
+
+---
+
+## 2. Socket.io API
+
+Namespace `/`, Socket.io v4. There is no authentication; any client that can connect can use every event.
+
+### Identifiers
+
+| Name | Type | Source | Meaning |
+|---|---|---|---|
+| `socketId` | `string` | Socket.io | One per connection; changes on reconnect |
+| `uniqueId` / token | `string`, 10 chars, alphabet `A–Z a–z 0–9 _ -` | `nanoid(10)` in the browser | The user-facing "My Token". Stable for the life of the page |
+
+### Client → Server
+
+#### `details`
+
+Registers the caller's token so other peers can reach it. The client sends it on every `connect` event.
+
+```ts
+socket.emit("details", {
+  socketId: string,  // socket.id of the sender
+  uniqueId: string,  // 10-char token
+});
+```
+
+- Server effect: `userIdMap.set(socketId, uniqueId)` and `uniqueIdMap.set(uniqueId, socketId)`.
+- No acknowledgement or reply.
+- ⚠️ The server trusts the `socketId` in the payload instead of using `socket.id`.
+
+#### `send-signal`
+
+Caller → callee: delivers the WebRTC offer.
+
+```ts
+socket.emit("send-signal", {
+  from: string,        // caller's token
+  to: string,          // callee's token
+  signalData: SignalData, // simple-peer signal (SDP offer with ICE candidates, trickle disabled)
+});
+```
+
+- Server effect: looks up `uniqueIdMap.get(to)` and emits [`signaling`](#signaling) to that socket.
+- If `to` is unknown, nothing is delivered and the caller gets no error. The caller's spinner keeps spinning.
+
+#### `accept-signal`
+
+Callee → caller: delivers the WebRTC answer.
+
+```ts
+socket.emit("accept-signal", {
+  to: string,             // caller's token
+  signalData: SignalData, // SDP answer
+});
+```
+
+- Server effect: emits [`callAccepted`](#callaccepted) to the socket that owns `to`.
+
+#### `joinRoom` *(unused by the client)*
+
+```ts
+socket.emit("joinRoom", roomNumber: number | string);
+```
+
+Joins Socket.io room `Number(roomNumber)`, records it in `userRoomMap`, and replies with [`ack`](#ack-unused-by-the-client).
+
+#### `message` *(unused by the client)*
+
+```ts
+socket.emit("message", messageContent: any);
+```
+
+Broadcasts `messageContent` as [`roomMsg`](#roommsg-unused-by-the-client) to everyone in the sender's room, including the sender.
+
+### Server → Client
+
+#### `signaling`
+
+Incoming connection request (offer).
+
+```ts
+socket.on("signaling", (data: {
+  from: string;           // caller's token
+  to: string;             // your token
+  signalData: SignalData; // offer
+}) => { ... });
+```
+
+Client behaviour: stores `data`, sets the partner token to `data.from`, and shows the "Click here to connect to …" button.
+
+#### `callAccepted`
+
+The callee has answered.
+
+```ts
+socket.on("callAccepted", (data: {
+  to: string;             // your token
+  signalData: SignalData; // answer
+}) => { ... });
+```
+
+Client behaviour: `peer.signal(data.signalData)`, then marks the connection as established and publishes the peer through `setpeerState`.
+
+#### `ack` *(unused by the client)*
+
+```ts
+socket.on("ack", (msg: string) => {}); // "You have joined room <n>"
+```
+
+#### `roomMsg` *(unused by the client)*
+
+```ts
+socket.on("roomMsg", (messageContent: any) => {});
+```
+
+### Built-in events used
+
+| Event | Side | Use |
+|---|---|---|
+| `connection` | server | Registers per-socket handlers |
+| `connect` | client | Triggers `details` registration |
+| `disconnect` | server | Deletes the socket's entries from `userIdMap` and `uniqueIdMap` |
+
+---
+
+## 3. WebRTC data channel protocol
+
+After signaling, peers exchange **JSON strings** over a single `simple-peer` data channel. Both `peer.write()` and `peer.send()` are used, and both send one message per call. Every receiver handler runs `JSON.parse` on every message and dispatches by shape:
+
+| Message | Shape | Sent by | Handled by |
+|---|---|---|---|
+| File info | `{ info: true, fileName: string, fileSize: number, fileType: string }` | `handleWebRTCUpload` (first iteration) | `ShareCard`: starts worker, records file name |
+| File chunk | `{ chunk: number[], progress: number }` (≤ 16 384 bytes as numbers 0–255; `progress` 0–100) | `handleWebRTCUpload` | `ShareCard`: forwards `chunk` to the worker |
+| File done | `{ done: true, fileName: string, fileSize: number, fileType: string }` | `handleWebRTCUpload` (after last chunk) | `ShareCard`: tells the worker to build the Blob |
+| Chat | `{ type: "messages", text: string, sender: "other" }` | `Chat.handleSendMessage` | `Chat`: appends to the message list |
+
+Order of a transfer: `info` → `chunk` × ⌈size / 16384⌉ → `done`.
+
+Receivers dispatch on which keys are truthy: `chunk`, then `done`, then `info` in `ShareCard`, and `text` in `Chat`. A message matching none of these is ignored.
+
+---
+
+## 4. Client routes
+
+| Route | File | Description |
+|---|---|---|
+| `/` | [app/page.tsx](../Client/app/page.tsx) | Landing page with links to `/share` and GitHub |
+| `/share` | [app/share/page.tsx](../Client/app/share/page.tsx) | Sharing UI |
+| `/share?code=<token>` | same | Pre-fills "Peer's Token" with `<token>`. The user still clicks **Connect** |
+
+Share links and QR codes have the form `https://zippy-two.vercel.app/share?code=<token>` ([ShareLink.tsx](../Client/app/ShareLink.tsx)).
+
+---
+
+## 5. Client context API (`useSocket`)
+
+Defined in [SP.tsx](../Client/app/SP.tsx). Available only inside `<SP>`, which wraps the `/share` route.
+
+```ts
+const {
+  socket,        // Socket.io client, created once per mount with io(NEXT_PUBLIC_SOCKET_SERVER_URL)
+  userId,        // string: this browser's 10-char token
+  SocketId,      // initialised to the socket object; not used by any consumer
+  setSocketId,
+  peerState,     // active simple-peer instance, or undefined
+  setpeerState,
+} = useSocket();
+```
+
+---
+
+## 6. Error handling summary
+
+| Situation | Current behaviour |
+|---|---|
+| Token entered isn't 10 chars | Toast "Invalid token entered." with no network call |
+| Token is 10 chars but not registered | Offer silently dropped; spinner never stops |
+| Callee never accepts | Spinner never stops; no timeout |
+| Peer disconnects or Terminate clicked | `close` event: toast "<token> disconnected", state reset |
+| Peer error (ICE failure etc.) | `console.log(err)` only |
+| Server asleep (Render cold start) | Socket connects late; token shows loading dots until `connect` |
+
+Planned replacements for these behaviours are the error codes in [§7.2](#72-socketio-v2).
+
+---
+
+## 7. Planned protocol (v2)
+
+> **Planned, not implemented.** Target design for Phases 1–3 of [ROADMAP.md](./ROADMAP.md). Rationale is in the proposed ADRs ([ADR-013](./Technical_Decisions.md#adr-013-binary-frames-with-a-typed-control-envelope) to [ADR-019](./Technical_Decisions.md#adr-019-server-issued-short-room-codes)). Details may change in the PR that implements them; update this section in that PR.
+
+### 7.1 HTTP (v2)
+
+| Endpoint | Item | Response |
+|---|---|---|
+| `GET /health` | [2.7](./ROADMAP.md#27-health-check-graceful-shutdown-production-start) | `200 {"status":"ok","uptime":<s>,"connections":<n>}` |
+| `GET /ice-servers` | [1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) | `200 {"iceServers":[{urls:"stun:stun.l.google.com:19302"},{urls:[...], username, credential}], "ttl":<s>}`. TURN credentials are short-lived (coturn `use-auth-secret`) |
+
+`GET /` may stay as a plain liveness route. CORS origins come from `CORS_ORIGINS`.
+
+### 7.2 Socket.io (v2)
+
+The client (Vercel) and server (Render) deploy separately, so **the server must accept both the v0.1 and v2 event names for one release**, and be deployed before the client.
+
+**Client → Server**
+
+| Event | Payload | Item | Notes |
+|---|---|---|---|
+| `details` | `{ uniqueId, secret }` | [2.4](./ROADMAP.md#24-validate-inputs-and-report-errors) | `socketId` is ignored; the server uses `socket.id`. `secret` is a random value generated once per page. A token owned by another live socket is refused with `TOKEN_TAKEN`, **unless the secret matches** (the same page reconnecting before the server noticed the old socket drop). Replaced by `register` in 3.4 |
+| `register` | `{}` | [3.4](./ROADMAP.md#34-short-room-codes) | Server replies `registered` with a short code |
+| `signal` | `{ to: string, data: SignalData }` | [1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) | Replaces `send-signal` and `accept-signal`. With trickle ICE each side sends many: the offer or answer plus candidates |
+
+**Server → Client**
+
+| Event | Payload | Notes |
+|---|---|---|
+| `registered` | `{ code: "ZIP-XXXX", expiresAt: number }` | Room code for this socket |
+| `signal` | `{ from: string, data: SignalData }` | Replaces `signaling` and `callAccepted`. The client shows the incoming-connection prompt only when `data.type === "offer"`; it queues other messages for that peer until the user accepts |
+| `error` | `{ code: ErrorCode, message: string, event?: string }` | Sent instead of failing silently |
+
+**Error codes**
+
+| Code | When |
+|---|---|
+| `INVALID_PAYLOAD` | Payload missing fields or wrong types |
+| `PEER_NOT_FOUND` | `to` is not a registered, connected token or code |
+| `TOKEN_TAKEN` | `details` with a token owned by another live socket |
+| `CODE_EXPIRED` | Room code no longer valid |
+| `RATE_LIMITED` | Over the per-socket or per-IP limit |
+
+The room events (`joinRoom`, `message`, `ack`, `roomMsg`) are removed ([2.2](./ROADMAP.md#22-fix-the-userroommap-leak)).
+
+### 7.3 Data channel (v2)
+
+**Frames** ([ADR-013](./Technical_Decisions.md#adr-013-binary-frames-with-a-typed-control-envelope)). Every message is binary. Total frame size ≤ 16 KiB at first.
+
+| Byte 0 | Rest of the frame |
+|---|---|
+| `0x01` control | UTF-8 JSON `{ v: 2, type: string, ... }` |
+| `0x02` data | Raw bytes of the file currently being sent |
+
+**Control messages**
+
+| `type` | Fields | Direction | Item |
+|---|---|---|---|
+| `hello` | `v`, `features: string[]` | both, on `connect` | 1.1. Mismatched `v` → show "please reload" |
+| `chat` | `text` | both | 1.1 |
+| `file-offer` | `fileId`, `name`, `size`, `mime`, `relativePath?`, `batchId?` | sender → receiver | 1.3, 3.1 |
+| `file-accept` | `fileId`, `offset` (0, or the resume point) | receiver → sender | 1.3, 3.2 |
+| `file-reject` | `fileId` | receiver → sender | 1.3 |
+| `ack` | `fileId`, `bytes` (written to disk so far) | receiver → sender, every ~1 MiB | 1.3, 3.2 |
+| `pause` / `resume` / `cancel` | `fileId` | either side | 3.2 |
+| `file-end` | `fileId`, `sha256` (hex) | sender → receiver | 1.3, 1.4 |
+| `file-verified` | `fileId`, `ok: boolean` | receiver → sender | 1.4 |
+
+Data frames after a `file-accept` belong to that `fileId`, in order, starting at `offset`. Only one file is in flight at a time; a queue ([3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue)) sends the next `file-offer` after `file-end`.
+
+Sequence diagrams: [Events.md §6](./Events.md#6-planned-events-v2).
