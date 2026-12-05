@@ -1,0 +1,195 @@
+# Product Requirements Document: Zippy
+
+| | |
+|---|---|
+| Product | Zippy: peer-to-peer file sharing in the browser |
+| Status | v0.1 live (client on Vercel, signaling server on Render). Improvement plan in progress, see [ROADMAP.md](./ROADMAP.md) |
+| Repo | https://github.com/ShivaanjayNarula/Zippy |
+| Last updated | 2026-12-05 |
+
+---
+
+## 1. Summary
+
+Zippy lets two people send a file directly from one browser to another without uploading it to a cloud service. Each visitor gets a short token. One person enters the other's token (or opens their link or QR code), the other accepts, and a direct WebRTC connection opens for file transfer and text chat. There is no install, no sign-up, and no server-side storage.
+
+## 2. Problem
+
+Moving a file between two nearby devices is still awkward:
+- Cloud drives and messaging apps upload the file to a third party, are slow for large files, and often require accounts on both ends.
+- AirDrop and Nearby Share are tied to one platform.
+- Email and chat apps cap attachment sizes.
+
+Users want something that works in any modern browser, needs no account, and keeps the file off other people's servers.
+
+## 3. Target users
+
+| Persona | Need |
+|---|---|
+| **Cross-platform user** | Phone ↔ laptop transfer between iOS, Android, Windows, macOS and Linux |
+| **Student / developer on a shared network** | Quick handoff of a file to a classmate or teammate in the same room |
+| **Privacy-conscious user** | Wants no copy of the file stored on a server |
+
+## 4. Goals and non-goals
+
+### Goals
+- G1. Send a file from browser A to browser B in under 30 seconds from opening the site, for a first-time user.
+- G2. Keep file bytes off Zippy's servers.
+- G3. Work on desktop and mobile browsers with no install and no account.
+- G4. Let users pair by token, link, or QR code.
+
+### Non-goals (for now)
+- Cloud storage, or links that work after the sender leaves
+- User accounts and contacts
+- Group or multi-recipient transfers
+- Native apps
+
+## 5. User stories
+
+| ID | As a… | I want to… | So that… | Status |
+|---|---|---|---|---|
+| US-1 | visitor | get a token as soon as I open the share page | others can reach me | ✅ Shipped |
+| US-2 | sender | copy my token, or share it as a link or QR code | my peer can connect without typing | ✅ Shipped |
+| US-3 | receiver | open a link and have the token pre-filled | pairing is one click | ✅ Shipped (`/share?code=`) |
+| US-4 | user | explicitly accept an incoming connection | strangers can't connect without my consent | ✅ Shipped |
+| US-5 | user | pick a file and send it with progress shown | I know it's working | ✅ Shipped |
+| US-6 | receiver | see receive progress and download the file | I get the file with its original name | ✅ Shipped (the file has no MIME type) |
+| US-7 | user | chat with my peer while connected | we can coordinate | ✅ Shipped |
+| US-8 | user | end the connection | I control the session | ✅ Shipped (Terminate) |
+| US-9 | user | switch light/dark theme | I can read the page comfortably | ✅ Shipped |
+| US-10 | user | send several files or a folder at once | I don't repeat the flow per file | ⏳ Planned ([3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue)) |
+| US-11 | user | drag and drop files | sending is faster | ⏳ Planned ([3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue)) |
+| US-12 | user | pause, resume or cancel an in-progress transfer | I can stop a mistake or free up bandwidth | ⏳ Planned ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) |
+| US-13 | user | see a clear error when a token is wrong or the peer is offline | I'm not left with a spinner | ⏳ Planned ([2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)) |
+| US-14 | user | send to someone on another network | location doesn't matter | ⚠️ Partial: depends on TURN, fixed by [1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) |
+| US-15 | receiver | send and receive multi-GB files without the tab crashing | big videos and archives work | ⏳ Planned ([1.1–1.3](./ROADMAP.md#-phase-1-fix-the-transfer-engine)) |
+| US-16 | receiver | see that the file arrived intact ("verified ✓") | I can trust the copy | ⏳ Planned ([1.4](./ROADMAP.md#14-sha-256-integrity-check)) |
+| US-17 | receiver | accept or decline each incoming file, and choose where it's saved | I stay in control of my disk | ⏳ Planned ([1.3](./ROADMAP.md#13-stream-received-files-to-disk)) |
+| US-18 | user | have a transfer continue after a brief network drop | I don't restart a 2 GB file at 90% | ⏳ Planned ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) |
+| US-19 | user | pair with a short code like `ZIP-4821` | I can read it aloud or type it on a phone | ⏳ Planned ([3.4](./ROADMAP.md#34-short-room-codes)) |
+| US-20 | user | see speed and time remaining | I know how long to wait | ⏳ Planned ([3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining)) |
+| US-21 | phone user | install Zippy on my home screen | it feels like an app | ⏳ Planned, optional ([3.6](./ROADMAP.md#36-pwa-optional)) |
+
+## 6. Functional requirements
+
+### 6.1 Identity and pairing
+- FR-1. On `/share`, generate a random 10-character token per page load and register it with the signaling server.
+- FR-2. Show the token with **Copy** and **Share** (link + QR) actions. Disable both until the socket has connected.
+- FR-3. Accept a peer token by text input or `?code=` URL parameter.
+- FR-4. Reject tokens that aren't exactly 10 characters before any network call.
+- FR-5. On an incoming request, show the caller's token and require an explicit click to accept.
+- FR-6. Show connection status ("No connection" / "Connected to <token>").
+- FR-7. Provide **Terminate**, which closes the peer on both sides.
+
+### 6.2 File transfer
+- FR-8. Let the user pick one file at a time via a file picker.
+- FR-9. Send the file over the peer connection in 16 KiB chunks, preceded by metadata (name, size, type) and followed by a completion message.
+- FR-10. Show upload progress to the sender and download progress to the receiver.
+- FR-11. On completion, show a success toast on both sides. The receiver saves the file under the original name.
+- FR-12. Never send file contents through the signaling server.
+
+### 6.3 Chat
+- FR-13. Show a chat panel only while a peer connection exists.
+- FR-14. Send messages with the button or Enter. ⌘K / Ctrl+K focuses the input.
+- FR-15. Show own messages on the right (blue) and peer messages on the left.
+
+### 6.4 General
+- FR-16. Landing page with a tagline, a link to `/share`, and a GitHub link.
+- FR-17. Warn on load that the backend may cold-start (Render free tier).
+- FR-18. Dark theme by default, with a toggle.
+
+### 6.5 Planned requirements (improvement plan)
+
+These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) items ship. When an item ships, fold its requirement into §6.1–6.4.
+
+| ID | Requirement | Replaces | Item |
+|---|---|---|---|
+| FR-19 | Send file bytes as binary frames; JSON only for control messages | FR-9 encoding | 1.1 |
+| FR-20 | Sender never queues more than a few MiB in memory, regardless of file size | — | 1.2 |
+| FR-21 | Receiver accepts or declines each file (or a whole batch) before any bytes are sent, and picks a save location where the browser allows | — | 1.3 |
+| FR-22 | Receiver writes to disk as data arrives; memory stays roughly constant for multi-GB files | FR-11 save step | 1.3 |
+| FR-23 | Both sides compute SHA-256; receiver shows "verified ✓" or an error | — | 1.4 |
+| FR-24 | Peers use STUN, plus TURN as a fallback with short-lived credentials from the server; both sides use the same config | — | 1.5 |
+| FR-25 | Signaling errors (unknown peer, bad input, rate limit) reach the user within 1 s; a request the callee ignores times out after ~30 s | — | 2.4 |
+| FR-26 | Several files or a folder can be queued; each has its own progress and verification | FR-8 | 3.1 |
+| FR-27 | Pause, resume and cancel from either side; resume from the last confirmed byte after a dropped connection while both tabs stay open | — | 3.2 |
+| FR-28 | Share link and QR code use the current site's origin and the room code | FR-2 link | 3.3 |
+| FR-29 | Server issues short room codes `ZIP-XXXX`, unique among live sessions, with a TTL | FR-1, FR-4 | 3.4 |
+| FR-30 | Progress shows transfer speed and time remaining | FR-10 | 3.5 |
+| FR-31 | Installable as a PWA (optional) | — | 3.6 |
+
+## 7. Success metrics
+
+> Zippy doesn't collect analytics today, so these metrics are targets to instrument. A privacy-preserving approach is proposed in [Database.md](./Database.md#4b-anonymous-transfer-metrics-postgresql).
+
+| Metric | Definition | Target |
+|---|---|---|
+| Pairing success rate | `peer_connected` / `signal_sent` | ≥ 90% on the same network |
+| Transfer completion rate | `transfer_completed` / `transfer_started` | ≥ 95% |
+| Time to first transfer | Page load → first `transfer_completed` | p50 < 30 s |
+| Throughput (LAN) | bytes / duration | ≥ 5 MB/s |
+| TURN reliance | share of sessions with `ice_type = relay` | Tracked (cost driver) |
+
+## 8. Non-functional requirements
+
+| Area | Requirement | Current state | After the plan |
+|---|---|---|---|
+| Privacy | No file or chat content on the server | ✅ Met | ✅ Kept; also no SDP or tokens in logs (2.6) |
+| Security | Explicit consent before connecting; DTLS-encrypted data channel | ✅ Met (WebRTC default) | ✅ Kept, plus per-file accept (1.3) |
+| Security | Server must not allow token impersonation | ❌ Server trusts client-sent socket id | ✅ Bound to `socket.id` (2.4) |
+| Security | Abuse limits on signaling | ❌ None | ✅ Rate limits, CORS allowlist from env (2.3, 2.5) |
+| Performance | UI stays responsive during large transfers | ⚠️ Partial: reassembly runs in a worker, JSON parsing runs on the main thread | ✅ No per-chunk JSON; hashing in a worker |
+| Performance | Throughput on a LAN | Unmeasured; JSON adds 3–4× | Target ≥ 3× the v0.1 baseline, measured in 4.5 |
+| Capacity | Large files | ⚠️ Limited by receiver RAM (whole file in memory) and JSON overhead | ✅ Multi-GB with roughly constant memory (1.2, 1.3) |
+| Integrity | Received file equals sent file | Unchecked | ✅ SHA-256 verified (1.4) |
+| Availability | Signaling server reachable within 5 s | ⚠️ Free-tier cold starts can take longer | `/health` for uptime checks (2.7) |
+| Compatibility | Latest Chrome, Edge, Firefox, Safari (desktop + mobile) | Assumed; not tested | Chromium and Firefox covered by E2E (4.2); Safari tested manually |
+| Accessibility | Keyboard reachable, labelled controls | ⚠️ Global Enter handler; several labels share `htmlFor="name"` | Enter handler fixed (B3); labels fixed with the 3.x UI work |
+| Quality | Automated checks on every change | ❌ None; lint disabled in builds | ✅ CI: lint, type-check, unit, E2E (4.3) |
+| Maintainability | No duplicated logic; no unused code or dependencies | ❌ Duplicated peer handlers, 7 unused UI files, 2 toast systems | ✅ One peer module (1.0), dead code removed (5.5), `knip` + `jscpd` in CI (4.3) |
+| Performance | Small first-load JS on `/share`; no per-chunk React re-renders | ⚠️ Landing-page effects loaded eagerly; progress state on the whole card | ✅ Lazy effects, throttled progress component (5.6), bundle report on every PR (4.3) |
+
+## 9. UX flow
+
+```
+Landing "/" ──"Start sharing files"──► /share
+                                          │
+              ┌───────────────────────────┴────────────────────────────┐
+              │ Person A                                    Person B   │
+              │ sees My Token ──share link / QR / copy──►  opens link  │
+              │                                            or pastes   │
+              │                                            → Connect   │
+              │ "Click here to connect to <B>" ◄── request             │
+              │ click → connected ◄────────────────────────► connected │
+              │ Chat panel appears on both sides                       │
+              │ Select File → Upload ──── chunks ────► Download ready  │
+              │ Terminate (either side) → both reset                   │
+              └────────────────────────────────────────────────────────┘
+```
+
+## 10. Risks and open questions
+
+| # | Risk / question | Notes |
+|---|---|---|
+| R1 | Public TURN relays may stop working | Cross-network transfers would then fail. Decide whether to pay for TURN (Twilio, Metered, self-hosted coturn) |
+| R2 | Large files crash low-memory mobile browsers | Needs streaming to disk (see roadmap) |
+| R3 | Share link domain (`zippy-two`) differs from the CORS-allowed domain (`zippy-iota`) | Pick one canonical domain |
+| Q1 | Should tokens persist across reloads? | Better for repeat pairs, but tokens become linkable |
+| Q2 | Is "same network only" the intended positioning, or a TURN workaround? | Affects marketing copy and infrastructure spend |
+| Q3 | Should a receiver be able to auto-accept from a known peer? | Convenience vs consent |
+| R4 | File System Access API is Chromium-only | Firefox and Safari use the StreamSaver fallback, which needs a service worker and self-hosted helper files ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)) |
+| R5 | TURN relaying costs bandwidth | Track how many sessions relay ([§7](#7-success-metrics)); cap or rate-limit if costs grow |
+| R6 | Short room codes are guessable | Rate-limit lookups, expire codes, keep explicit accept ([ADR-019](./Technical_Decisions.md#adr-019-server-issued-short-room-codes)) |
+| R7 | The v2 data channel protocol is not compatible with v0.1 | Both peers load the same deployed client; `hello {v}` detects a stale tab. The server must accept old and new socket events for one release ([API.md §7.2](./API.md#72-socketio-v2)) |
+| Q4 | Which domain is canonical for the live demo: `zippy-iota` or `zippy-two`? | Needed for 3.3 and the README (5.3) |
+| Q5 | Next 15 (as planned) or straight to Next 16? | Decide in [5.4](./ROADMAP.md#54-upgrade-dependencies) |
+
+## 11. Release plan
+
+| Release | Contents | User-visible result |
+|---|---|---|
+| v0.1.x | Repo hygiene, renames and dead-code removal (5.1, 5.2, 5.5), one peer module (1.0), CI skeleton (4.3), baseline benchmark (4.5 A), bug fixes B1–B4 | Fewer crashes and stuck states |
+| v0.2 | Phase 1 (1.1–1.5), benchmark after (4.5 B) | Faster transfers, multi-GB files, "verified ✓", cross-network connections |
+| v0.3 | Phase 2 (2.1–2.7), tests (4.1, 4.2), dependency upgrade (5.4), bundle and render performance (5.6) | Clear error messages; a safer server |
+| v0.4 | Phase 3 (3.1–3.6) | Multi-file and folder queue, pause/resume, room codes, speed and ETA, installable app |
+| v1.0 | docker compose (4.4), README rewrite (5.3) | Public-ready project with demo, diagram and benchmarks |

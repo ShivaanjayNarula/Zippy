@@ -1,0 +1,320 @@
+# Architecture
+
+Zippy is a browser-to-browser (P2P) file sharing app. A small Node.js signaling server introduces two browsers to each other; after that, files and chat messages travel directly between the browsers over a WebRTC data channel and never pass through the server.
+
+Sections 1–8 describe the code **as it is today (v0.1)**. [Section 9](#9-target-architecture-after-the-improvement-plan) describes where the improvement plan in [ROADMAP.md](./ROADMAP.md) takes it. Last updated: 2026-12-05.
+
+## 1. System overview
+
+```mermaid
+flowchart LR
+    subgraph BrowserA["Browser A (sender or receiver)"]
+        UIA["Next.js UI<br/>/share"]
+        PA["simple-peer<br/>RTCPeerConnection"]
+        WA["Web Worker<br/>(w.ts)"]
+    end
+
+    subgraph BrowserB["Browser B"]
+        UIB["Next.js UI<br/>/share"]
+        PB["simple-peer<br/>RTCPeerConnection"]
+        WB["Web Worker<br/>(w.ts)"]
+    end
+
+    S["Signaling server<br/>Express + Socket.io<br/>(Server/index.js)"]
+    T["STUN / TURN servers<br/>(public, hard-coded)"]
+
+    UIA <-- "Socket.io (WebSocket)<br/>details, send-signal, accept-signal" --> S
+    UIB <-- "Socket.io (WebSocket)" --> S
+    PA <-. "WebRTC data channel<br/>file chunks + chat (JSON)" .-> PB
+    PA -. "ICE" .- T
+    PB -. "ICE" .- T
+    PA --> WA
+    PB --> WB
+```
+
+| Concern | Where it happens |
+|---|---|
+| Identity (token) | Generated in the browser with `nanoid(10)` ([SP.tsx](../Client/app/SP.tsx#L32-L34)) |
+| Discovery / signaling | Socket.io server, in-memory maps ([index.js](../Server/index.js#L36-L105)) |
+| File transfer | WebRTC data channel via `simple-peer` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L272-L330)) |
+| File reassembly | Dedicated Web Worker ([w.ts](../Client/app/w.ts)) |
+| Chat | Same WebRTC data channel ([Chat.tsx](../Client/app/Chat.tsx)) |
+| Persistence | None. See [Database.md](./Database.md) |
+
+## 2. Repository layout
+
+```
+Zippy/
+├── README.md                   Project README (still says "z1ppie" / Node 14; rewrite in ROADMAP 5.3)
+├── CLAUDE.md                   Guide for Claude Code / contributors working in this repo
+├── DS_Store                    Committed by mistake (removed in ROADMAP 5.1)
+├── Client/                     Next.js 14 (App Router) frontend, deployed to Vercel
+│   ├── app/
+│   │   ├── layout.tsx          Root layout: ThemeProvider, Navbar, shadcn Toaster (Render cold-start notice)
+│   │   ├── page.tsx            Landing page "/"
+│   │   ├── share/page.tsx      "/share" route: wraps Share in <SP> (socket provider) + Suspense
+│   │   ├── SP.tsx              Socket context provider: socket.io client, userId, shared peer
+│   │   ├── Share.tsx           Share page layout: ShareCard + Chat + background effects
+│   │   ├── ShareCard.tsx       Core logic: signaling, peer setup, file send/receive
+│   │   ├── Chat.tsx            Text chat over the data channel
+│   │   ├── FU.tsx / FUButton.tsx / FD.tsx   File upload row, file picker, file download row
+│   │   ├── ShareLink.tsx       Share dialog: link + QR code
+│   │   ├── w.ts                Web Worker: collects received chunks into a Blob
+│   │   ├── f.ts                truncateString helper
+│   │   └── Navbar, Footer, ThemeButton, ThemeProvider
+│   ├── components/ui/          shadcn/ui primitives + Aceternity-style visual effects
+│   ├── hooks/use-toast.ts      shadcn toast store
+│   └── lib/utils.ts            cn() class-name helper
+├── Server/                     Socket.io signaling server, deployed via Docker (Render.com)
+│   ├── index.js                Whole server (~110 lines)
+│   ├── Dockerfile
+│   └── .git/                   Stale nested repo, not a submodule (removed in ROADMAP 5.1)
+└── docs/                       This documentation
+```
+
+## 3. Frontend (Client)
+
+**Stack:** Next.js 14.2 (App Router), React 18, TypeScript (strict), Tailwind CSS 3, shadcn/ui (`new-york` style), Radix primitives, framer-motion and tsparticles for effects, `next-themes` (dark by default).
+
+### Component tree for `/share`
+
+```
+RootLayout (ThemeProvider, Navbar, shadcn Toaster)
+└── share/page.tsx
+    └── <Suspense>                    required because ShareCard calls useSearchParams()
+        └── <SP>                      SocketContext: { socket, userId, peerState, setpeerState, ... }
+            ├── <Share>
+            │   ├── <ShareCard>       token display, connect, accept, upload, download
+            │   │   ├── <ShareLink>   link + QR dialog
+            │   │   ├── <FileUploadBtn> / <FileUpload>
+            │   │   └── <FileDownload>
+            │   ├── <Chat>            rendered only when peerState is set
+            │   └── ShootingStars / StarsBackground
+            └── <Toaster>             react-hot-toast (used for connection and file toasts)
+```
+
+### State ownership
+
+- **`SP` (context)** owns the long-lived objects: one Socket.io connection per page load (`useMemo`), the user's 10-character token, and `peerState`, the active `simple-peer` instance shared with `Chat`.
+- **`ShareCard`** owns everything else in local `useState`: partner token, connection flags, selected file, upload/download progress, and the received Blob. It also owns the Web Worker (`workerRef`) and the peer (`peerRef`).
+- Nothing is stored in `localStorage`, cookies or the URL except the optional `?code=` query parameter used to pre-fill the partner token.
+
+### Web Worker
+
+`ShareCard` starts `new Worker(new URL("./w.ts", import.meta.url))` on mount. The main thread forwards each received chunk to the worker. The worker keeps the chunks in an array, reports whole-percent progress, and when it gets the `"download"` message it builds one `Blob` and posts it back. This keeps per-chunk `Uint8Array` allocation off the UI thread. JSON parsing still runs on the main thread. See [Events.md](./Events.md#4-web-worker-messages).
+
+## 4. Backend (Server)
+
+**Stack:** Node.js (`node:lts-alpine` in Docker), Express 4, Socket.io 4.7, `cors`, `dotenv`.
+
+The server has one HTTP route (`GET /`) and one Socket.io namespace (`/`). It does three things:
+
+1. **Registry:** maps each browser's token (`uniqueId`) to its current `socket.id` (`details` event).
+2. **Relay:** forwards a WebRTC offer (`send-signal` → `signaling`) and answer (`accept-signal` → `callAccepted`) to the socket that owns the target token.
+3. **Cleanup:** removes registry entries on `disconnect`.
+
+It never sees file contents or chat messages. It does see SDP offers and answers, and it currently logs them with `console.log`.
+
+The `joinRoom` / `message` / `roomMsg` / `ack` handlers implement room broadcast, but the client never uses them. See [Events.md](./Events.md).
+
+## 5. Connection lifecycle
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Browser B (caller)
+    participant S as Signaling server
+    participant A as Browser A (callee)
+
+    A->>S: connect, then emit details {socketId, uniqueId: tokenA}
+    B->>S: connect, then emit details {socketId, uniqueId: tokenB}
+    Note over A,B: A shares tokenA by copy, link (/share?code=tokenA) or QR
+    B->>B: new Peer({initiator:true, trickle:false})
+    B->>S: send-signal {from: tokenB, to: tokenA, signalData: offer}
+    S->>A: signaling {from: tokenB, to: tokenA, signalData: offer}
+    A->>A: show "Click here to connect to tokenB"
+    A->>A: new Peer({initiator:false, trickle:false}).signal(offer)
+    A->>S: accept-signal {to: tokenB, signalData: answer}
+    S->>B: callAccepted {to: tokenB, signalData: answer}
+    B->>B: peer.signal(answer)
+    B-->>A: WebRTC data channel open (ICE via STUN/TURN)
+    B->>A: {info} then {chunk} × N then {done}
+    A-->>B: chat {type:"messages", text}
+```
+
+`trickle: false` means each side sends a single signal message that already contains all ICE candidates. That is why one offer and one answer are enough.
+
+## 6. File transfer pipeline
+
+```
+Sender                                                   Receiver
+──────                                                   ────────
+File.slice(offset, offset+16KiB)                         peer.on("data")
+  → FileReader.readAsArrayBuffer                           → JSON.parse
+  → Uint8Array → Array.from (number[])                     → {info}  → worker.postMessage({status:"fileInfo", fileSize})
+  → JSON.stringify({chunk, progress})                      → {chunk} → worker.postMessage(number[])
+  → peer.write(...)                                        → {done}  → worker.postMessage("download")
+  (repeat until offset ≥ size)                           worker: chunks.push(new Uint8Array(...))
+  → peer.write({done:true, ...})                           → on "download": new Blob(chunks) → postMessage({blob})
+                                                         main: setdownloadFile(blob) → user clicks → file-saver saveAs()
+```
+
+What this design implies:
+- The whole file is held in memory on the receiver until the user saves it, so the practical file-size limit depends on browser memory.
+- Encoding bytes as a JSON array of numbers makes each chunk about 3–4× larger on the wire.
+- The sender loop does not check `bufferedAmount` for backpressure. `simple-peer`'s stream buffers queued writes in memory instead.
+- Nothing checks that the received bytes match the original.
+
+All four are addressed by [Phase 1 of the roadmap](./ROADMAP.md#-phase-1-fix-the-transfer-engine); the new pipeline is in [§9.2](#92-transfer-pipeline).
+
+## 7. Deployment topology
+
+| Part | Host | Evidence in repo |
+|---|---|---|
+| Client | Vercel | CORS origin `https://zippy-iota.vercel.app`; share links use `https://zippy-two.vercel.app` (mismatch, see [ROADMAP 3.3](./ROADMAP.md#33-qr-code-and-share-link-fixes)) |
+| Server | Render.com free plan, Docker | Toast text in [toaster.tsx](../Client/components/ui/toaster.tsx#L23-L27); [Dockerfile](../Server/Dockerfile) exposes 8000 |
+| STUN/TURN | Public relays hard-coded in client | [ShareCard.tsx](../Client/app/ShareCard.tsx#L120-L137) |
+
+Render's free plan sleeps idle services, so the first socket connection after idle can take several seconds. The app warns about this with a toast on load.
+
+### Configuration
+
+| Variable | Side | Default | Purpose |
+|---|---|---|---|
+| `NEXT_PUBLIC_SOCKET_SERVER_URL` | Client (build-time) | none (becomes the string `"undefined"`) | Socket.io server URL, e.g. `http://localhost:8000` |
+| `PORT` | Server | `8000` | HTTP/Socket.io listen port |
+| `NODE_ENV` | Server | none | Only passed to `dotenv`'s `silent` option |
+
+CORS origins are hard-coded in [index.js](../Server/index.js#L10-L15). The `"*"` entry has no effect because, in an array, `cors` matches each entry as a literal string.
+
+## 8. Scaling and limits
+
+- **Single server instance only.** The token→socket registry is a process-local `Map`. A second instance would not see tokens registered on the first. Scaling out would need a shared store (e.g. Redis with `@socket.io/redis-adapter`) and sticky sessions.
+- **Server load is small.** Each connection costs one WebSocket and two short relay messages, because file bytes never touch the server.
+- **TURN dependency.** When a direct path fails (symmetric NAT, strict firewalls), transfers need a TURN relay. The hard-coded public relays may be unavailable, which is why the UI tells users to be on the same network.
+- **One peer at a time** per page, one file at a time per transfer.
+
+## 9. Target architecture (after the improvement plan)
+
+> **Planned, not implemented.** This is where [ROADMAP.md](./ROADMAP.md) Phases 1–5 lead. Decisions are in the proposed ADRs ([ADR-013](./Technical_Decisions.md#adr-013-binary-frames-with-a-typed-control-envelope) onwards). Update sections 1–8 as each PR lands, and shrink this section.
+
+### 9.1 System overview
+
+```mermaid
+flowchart LR
+    subgraph Sender["Sender browser"]
+        SUI["UI: queue, pause/resume,<br/>speed + ETA"]
+        SP2["Peer (simple-peer)<br/>backpressure"]
+        SH["Hash worker<br/>incremental SHA-256"]
+    end
+
+    subgraph Receiver["Receiver browser"]
+        RUI["UI: accept file,<br/>verified ✓"]
+        RP["Peer (simple-peer)"]
+        RH["Hash worker"]
+        DISK[("Disk<br/>File System Access API<br/>or StreamSaver")]
+    end
+
+    SIG["Signaling server (TypeScript)<br/>Express + Socket.io<br/>validation · rate limits · pino<br/>/health · /ice-servers · room codes"]
+    STUN["STUN<br/>stun.l.google.com:19302"]
+    TURN["TURN (coturn or Metered)<br/>fallback relay"]
+
+    SUI <-- "Socket.io: register, signal (trickle), error" --> SIG
+    RUI <-- "Socket.io" --> SIG
+    SP2 <-. "WebRTC data channel<br/>binary frames: 0x01 control JSON, 0x02 file bytes" .-> RP
+    SP2 -. "ICE" .- STUN
+    RP -. "ICE" .- STUN
+    SP2 -. "relay only if direct fails" .- TURN
+    RP -. "relay only if direct fails" .- TURN
+    SIG -. "short-lived TURN credentials" .- TURN
+    SP2 --> SH
+    RP --> RH
+    RP --> DISK
+```
+
+What changes compared with §1:
+
+| Concern | v0.1 | Target | Roadmap |
+|---|---|---|---|
+| Wire format | JSON number arrays | Binary frames with a 1-byte type; typed JSON control envelope | 1.1 |
+| Flow control | None | Wait for `drain` / `bufferedamountlow` | 1.2 |
+| Receiver storage | All chunks in worker memory, one Blob | Streamed to disk as it arrives | 1.3 |
+| Integrity | None | Incremental SHA-256, checked at the end | 1.4 |
+| ICE | Demo TURN on caller only, no STUN, non-trickle | STUN + TURN from server env on both sides, trickle | 1.5 |
+| Identity | Client-chosen 10-char token, trusted blindly | Server-bound to `socket.id`; later server-issued `ZIP-XXXX` codes | 2.4, 3.4 |
+| Server | ~110 lines of JS, `console.log` of SDP | TypeScript, validated inputs, error events, rate limits, pino, `/health`, graceful shutdown | 2.1–2.7 |
+| Transfers | One file, no control | Queue of files/folders, pause/resume/cancel, resume after drop | 3.1, 3.2 |
+
+### 9.2 Transfer pipeline
+
+```
+Sender                                                  Receiver
+──────                                                  ────────
+file-offer {fileId, name, size, mime} ────────────────► show Accept / Decline
+                                                        click Accept → showSaveFilePicker() / StreamSaver
+                                      ◄──────────────── file-accept {fileId, offset}
+loop:
+  blob.slice(o, o+chunk).arrayBuffer()
+  hash.update(bytes)                   (hash worker)
+  frame = [0x02 | bytes]
+  if !peer.write(frame) → await "drain"  ─── 0x02 ────► writable.write(bytes); hash.update(bytes)
+                                      ◄──────────────── ack {fileId, bytes}   (every ~1 MiB)
+file-end {fileId, sha256} ────────────────────────────► writable.close(); compare hashes
+                                      ◄──────────────── file-verified {fileId, ok}
+```
+
+Memory on both sides stays bounded by the buffers (a few MiB), not the file size.
+
+### 9.3 Code layout after the plan
+
+```
+Zippy/
+├── README.md                     rewritten: demo, diagram, benchmarks, GIF, setup (5.3)
+├── CLAUDE.md
+├── .gitignore                    root ignore file (5.1)
+├── .nvmrc                        Node 24 LTS (5.4)
+├── docker-compose.yml            client + server + coturn (4.4)
+├── .github/workflows/ci.yml      lint, type-check, unit, build, E2E (4.3)
+├── Client/
+│   ├── app/
+│   │   ├── SocketProvider.tsx    was SP.tsx (5.2)
+│   │   ├── FileUpload.tsx        was FU.tsx
+│   │   ├── FileUploadButton.tsx  was FUButton.tsx
+│   │   ├── FileDownload.tsx      was FD.tsx
+│   │   ├── receiveWorker.ts      was w.ts (later replaced by the disk sink + hash worker)
+│   │   └── truncate.ts           was f.ts
+│   ├── lib/transfer/             frame codec, sender, receiver, sinks, hashing, speed/ETA (Phase 1, 3)
+│   ├── tests/ and e2e/           Vitest unit tests, Playwright E2E + benchmark harness (4.1, 4.2, 4.5)
+│   └── public/                   PWA manifest, icons, StreamSaver mitm/sw files (1.3, 3.6)
+├── Server/
+│   ├── src/                      TypeScript: index, config, signaling, validation, rate limit, logger (2.x)
+│   ├── test/                     Vitest + socket.io-client integration tests (4.1)
+│   └── Dockerfile                node:24-alpine, runs dist/ with node
+└── docs/
+```
+
+`lib/transfer/` and `src/` module names are suggestions; the PRs that create them decide.
+
+### 9.4 Configuration after the plan
+
+| Variable | Side | Purpose | Roadmap |
+|---|---|---|---|
+| `NEXT_PUBLIC_SOCKET_SERVER_URL` | Client | Signaling server URL | (exists) |
+| `PORT` | Server | Listen port, default 8000 | (exists) |
+| `CORS_ORIGINS` | Server | Comma-separated allowed origins | 2.3 |
+| `LOG_LEVEL` | Server | pino level, default `info` | 2.6 |
+| `TURN_URLS` | Server | Comma-separated `turn:`/`turns:` URLs | 1.5 |
+| `TURN_SECRET` | Server | coturn `static-auth-secret`, used to mint short-lived credentials | 1.5 |
+| `TURN_USERNAME`, `TURN_CREDENTIAL` | Server | Static credentials, if a provider gives those instead | 1.5 |
+| `RATE_LIMIT_*` | Server | Limits per IP / per socket | 2.5 |
+
+No TURN secret lives in the client. `NEXT_PUBLIC_*` values are compiled into the public bundle.
+
+### 9.5 Local stack with docker compose (4.4)
+
+```
+docker compose up
+ ├── client   Next.js            :3000
+ ├── server   signaling (TS)     :8000   CORS_ORIGINS=http://localhost:3000, TURN_* → coturn
+ └── coturn   TURN/STUN          :3478 udp/tcp + relay port range (published; no host networking on macOS)
+```

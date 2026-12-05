@@ -1,0 +1,185 @@
+# Database
+
+**Zippy has no database.** It has no persistent storage on the server or the client, no ORM, and no migrations. This is intentional for a P2P tool: files go directly between browsers, and the server only needs to know who is online right now.
+
+This document covers:
+1. The in-memory state that stands in for a database on the server
+2. Transient state held in the browser
+3. Consequences of this design
+4. A proposed schema, if persistence is ever added
+5. In-memory state planned by the improvement plan ([ROADMAP.md](./ROADMAP.md)). The plan adds **no database**; [ADR-008](./Technical_Decisions.md#adr-008-in-memory-server-state-no-database) still holds
+
+Last updated: 2026-12-05.
+
+---
+
+## 1. Server in-memory state
+
+Defined in [Server/index.js](../Server/index.js#L36-L39). All three are JavaScript `Map`s in the Node process.
+
+### `uniqueIdMap`: token → socket (the main registry)
+
+| Key | Value | Example |
+|---|---|---|
+| `uniqueId: string` (10-char nanoid token) | `socketId: string` | `"V1StGXR8_Z"` → `"x8WIv7-mJelg7on_ALbx"` |
+
+- **Written:** on `details`
+- **Read:** on `send-signal` and `accept-signal`, to route offers and answers
+- **Deleted:** on `disconnect` (via `userIdMap` lookup)
+
+### `userIdMap`: socket → token (reverse index)
+
+| Key | Value |
+|---|---|
+| `socketId: string` | `uniqueId: string` |
+
+- **Written:** on `details`
+- **Read / deleted:** on `disconnect`, to find which token to remove from `uniqueIdMap`
+
+### `userRoomMap`: socket → room number (unused)
+
+| Key | Value |
+|---|---|
+| `socketId: string` | `number` |
+
+- **Written:** on `joinRoom`, which the client never sends
+- **Read:** on `message`
+- **Deleted:** never. Entries leak if the room feature is ever used
+- **Plan:** delete the whole room feature, map included ([ROADMAP 2.2](./ROADMAP.md#22-fix-the-userroommap-leak))
+
+### Lifecycle of a registry entry
+
+```
+page load ──► socket "connect" ──► emit "details" ──► INSERT both maps
+                                                         │
+                         peers look up the token ◄───────┤ (send-signal / accept-signal)
+                                                         │
+tab closed / network drop ──► "disconnect" ──────────────► DELETE both maps
+```
+
+On a Socket.io reconnect the client fires `connect` again and re-sends `details` with the **same token** and a **new socket id**, so the entry is updated in place. The `disconnect` for the old socket then deletes the token from `uniqueIdMap`. If the reconnect registration arrives before that delete, the token becomes unreachable until the next reconnect.
+
+### Integrity rules
+
+| Rule | Enforced today? | Planned |
+|---|---|---|
+| Token is unique | No. A second registration with the same token overwrites the first | Refuse with `TOKEN_TAKEN`, except for the same page reconnecting, proven by a per-page `secret` ([2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)) |
+| Token belongs to the socket that registered it | No. The server trusts `socketId` from the payload | Use `socket.id` ([2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)) |
+| Both maps stay consistent | Mostly. Can drift in the reconnect race above | On disconnect, delete the token only if it still points to this socket |
+| Size bound / TTL | No. Bounded only by live connections | Room codes get a TTL ([3.4](./ROADMAP.md#34-short-room-codes)); connections per IP are rate-limited ([2.5](./ROADMAP.md#25-rate-limiting)) |
+
+---
+
+## 2. Browser state
+
+All browser state is in React component memory and disappears on refresh.
+
+| Data | Owner | Lifetime |
+|---|---|---|
+| Own token (`userId`) | `SP` context, `useMemo(() => nanoid(10))` | Until the page reloads. Reloading gives a new token |
+| Partner token, connection flags | `ShareCard` `useState` | Page |
+| Active peer | `SP.peerState` and `ShareCard.peerRef` | Until `close` |
+| Selected file (`FileList`) | `ShareCard.fileUpload` | Until a new file is picked or the peer closes |
+| Received chunks | Worker `chunks: Uint8Array[]` | Until `done`, then moved into a Blob. Replaced by streaming to disk in [1.3](./ROADMAP.md#13-stream-received-files-to-disk) |
+| Received file | `ShareCard.downloadFile` (`Blob`) | Until the next file or reload. Not freed explicitly |
+| Chat history | `Chat.messages` | Page |
+| Theme | `next-themes` (`localStorage` key `theme`) | Persistent. The only persisted value |
+
+---
+
+## 3. Consequences
+
+**Benefits**
+- Nothing to provision, back up, or secure, and no user data at rest.
+- Server restarts are close to harmless. Clients reconnect and re-register.
+- Privacy: file contents and chat are never stored, or even seen, by the server.
+
+**Limits**
+- **No horizontal scaling.** Two server instances have two separate registries, so a caller on instance A can't reach a callee on instance B. Fix: a shared registry (Redis) plus the Socket.io Redis adapter.
+- **A restart drops pending handshakes.** Any offer in flight is lost.
+- **No history or analytics.** Transfer counts, sizes, and success rates are not recorded anywhere (see [PRD.md](./PRD.md#7-success-metrics)).
+- **Tokens are not stable.** A user can't keep a token across reloads or devices.
+
+---
+
+## 4. Proposed schema (if persistence is added)
+
+> **Proposal only. Nothing here exists in the code.** Add this only when a roadmap item needs it (multi-instance scaling, stable identities, or metrics). See [ROADMAP.md](./ROADMAP.md).
+
+### 4a. Presence registry in Redis (for horizontal scaling)
+
+```
+HSET  zippy:token:{uniqueId}  socketId {socketId}  node {instanceId}  ts {epochMs}
+EXPIRE zippy:token:{uniqueId} 120          # refreshed by heartbeat
+HSET  zippy:socket:{socketId} uniqueId {uniqueId}
+```
+
+Use it together with `@socket.io/redis-adapter` so `io.to(socketId).emit(...)` works across instances.
+
+### 4b. Anonymous transfer metrics (PostgreSQL)
+
+Store no file names, contents, or IP addresses. Only aggregate-friendly facts:
+
+```sql
+CREATE TABLE transfer_event (
+  id            BIGSERIAL PRIMARY KEY,
+  occurred_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  event         TEXT        NOT NULL CHECK (event IN
+                  ('signal_sent','signal_accepted','peer_connected',
+                   'transfer_started','transfer_completed','transfer_failed')),
+  session_hash  TEXT        NOT NULL,      -- hash of (callerToken, calleeToken, day); not reversible to a token
+  size_bucket   TEXT,                      -- '<1MB','1-10MB','10-100MB','>100MB'
+  duration_ms   INTEGER,
+  ice_type      TEXT                       -- 'host','srflx','relay' (did TURN get used?)
+);
+
+CREATE INDEX ON transfer_event (occurred_at);
+CREATE INDEX ON transfer_event (event, occurred_at);
+```
+
+### 4c. Stable identities (only if accounts are introduced)
+
+```sql
+CREATE TABLE device (
+  id          UUID PRIMARY KEY,
+  token       CHAR(10) UNIQUE NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_seen   TIMESTAMPTZ
+);
+```
+
+The browser would keep `device.id` in `localStorage` and receive its token from the server instead of generating one, which also prevents token impersonation.
+
+---
+
+## 5. Planned in-memory state (improvement plan)
+
+> **Planned, not implemented.** Everything below stays in process or browser memory. Nothing is persisted.
+
+### 5a. Server
+
+| Structure | Key → value | Written | Deleted | Item |
+|---|---|---|---|---|
+| `tokenToSocket` (today `uniqueIdMap`) | token → `{ socketId, secretHash }` | `details`, using `socket.id` | `disconnect`, only if the entry still points to this socket | [2.4](./ROADMAP.md#24-validate-inputs-and-report-errors) |
+| `socketToToken` (today `userIdMap`) | `socket.id` → token | same | `disconnect` | 2.4 |
+| `codeToSocket` | `ZIP-XXXX` → `{ socketId, expiresAt }` | `register` | `disconnect`, or TTL sweep (e.g. every 60 s) | [3.4](./ROADMAP.md#34-short-room-codes) |
+| `socketToCode` | `socket.id` → code | `register` | `disconnect` | 3.4 |
+| Rate-limit buckets | IP or `socket.id` → `{ tokens, updatedAt }` | each connection / event | `disconnect` (socket), idle sweep (IP) | [2.5](./ROADMAP.md#25-rate-limiting) |
+| `userRoomMap` | — | — | Removed with the room feature | [2.2](./ROADMAP.md#22-fix-the-userroommap-leak) |
+
+Rule for every map: whatever `connection`/`register` adds, `disconnect` removes, and a test in [4.1](./ROADMAP.md#41-unit-and-integration-tests-vitest) checks that all maps are empty after every client disconnects.
+
+Each structure is still per process, so the single-instance limit in §3 still applies. If Zippy ever runs more than one instance, these maps move to Redis as in §4a.
+
+### 5b. Browser
+
+| Data | Owner | Lifetime | Item |
+|---|---|---|---|
+| Send queue: `{ fileId, File, relativePath, status }[]` | Sender | Page | [3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue) |
+| Per-file send state: `offset`, `ackedBytes`, hash state | Sender | Until `file-verified` or `cancel` | [1.2](./ROADMAP.md#12-backpressure), [1.4](./ROADMAP.md#14-sha-256-integrity-check), [3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection) |
+| Per-file receive state: open writable (FSA handle or StreamSaver stream), `bytesWritten`, hash state | Receiver | Until `file-end` + verify, or `cancel` | [1.3](./ROADMAP.md#13-stream-received-files-to-disk), 1.4, 3.2 |
+| Queued ICE candidates from a not-yet-accepted caller | Callee | Until Accept or timeout | [1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) |
+| Speed samples (last ~2 s) | Both | Per file | [3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining) |
+| PWA cache (app shell) | Service worker | Persistent, until the next deploy | [3.6](./ROADMAP.md#36-pwa-optional) |
+
+Resume after a dropped connection ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) relies on the sender's `File` and the receiver's open writable staying in page memory. Neither survives a reload, and IndexedDB would not help: a `File` from an `<input>` can't be reopened later without the user picking it again. So resume across reloads is out of scope.
