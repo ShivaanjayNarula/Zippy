@@ -336,7 +336,12 @@ const ShareCard = () => {
         </CardHeader>
         {}
         <CardContent className="mt-1">
-          <form>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!terminateCall) handleConnectionMaking();
+            }}
+          >
             <div className="grid w-full items-center gap-4">
               <div className="flex flex-col gap-y-1">
                 <Label htmlFor="name">My Token</Label>
