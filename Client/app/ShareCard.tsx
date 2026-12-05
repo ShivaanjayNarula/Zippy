@@ -115,6 +115,14 @@ const ShareCard = () => {
     };
   }, []);
 
+  // Both sides: the data channel is open, so the connection is real (B4).
+  const onPeerConnected = (peer: Peer.Instance) => {
+    setisLoading(false);
+    setcurrentConnection(true);
+    userDetails.setpeerState(peer);
+    toast.success(`Successful connection with ${partnerId}`);
+  };
+
   const callUser = () => {
     const peer = new Peer({
       initiator: true,
@@ -160,12 +168,10 @@ const ShareCard = () => {
 
     userDetails.socket.on("callAccepted", (data: any) => {
       peer.signal(data.signalData);
-      setisLoading(false);
-      setcurrentConnection(true);
       setterminateCall(true);
-      toast.success(`Successful connection with ${partnerId}`);
-      userDetails.setpeerState(peer);
     });
+
+    peer.on("connect", () => onPeerConnected(peer));
 
     peer.on("close", () => {
       setpartnerId("");
@@ -189,17 +195,16 @@ const ShareCard = () => {
     });
 
     peerRef.current = peer;
-    userDetails.setpeerState(peer);
     peer.on("signal", (data) => {
       userDetails.socket.emit("accept-signal", {
         signalData: data,
         to: partnerId,
       });
-      setcurrentConnection(true);
       setacceptCaller(false);
       setterminateCall(true);
-      toast.success(`Successful connection with ${partnerId}`);
     });
+
+    peer.on("connect", () => onPeerConnected(peer));
 
     peer.on("data", (data) => {
       const parsedData = JSON.parse(data);
@@ -404,7 +409,9 @@ const ShareCard = () => {
                   <div className=" border rounded-lg  px-3 py-2 text-sm h-10 w-full ease-in-out duration-500 transition-all select-none">
                     {currentConnection
                       ? `Connected to ${partnerId}`
-                      : "No connection"}
+                      : terminateCall
+                        ? `Connecting to ${partnerId}…`
+                        : "No connection"}
                   </div>
                   <>
                     {terminateCall ? (
