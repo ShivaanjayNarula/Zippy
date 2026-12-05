@@ -23,12 +23,12 @@ Payload types are in [API.md](./API.md).
 
 | Event | Direction | Emitted in | Handled in | Used by client? |
 |---|---|---|---|---|
-| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:64](../Client/app/ShareCard.tsx#L64) | ✅ |
-| `details` | C → S | [ShareCard.tsx:66](../Client/app/ShareCard.tsx#L66) | [index.js:53](../Server/index.js#L53) | ✅ |
-| `send-signal` | C → S | [ShareCard.tsx:141](../Client/app/ShareCard.tsx#L141) | [index.js:65](../Server/index.js#L65) | ✅ |
-| `signaling` | S → C | [index.js:69](../Server/index.js#L69) | [ShareCard.tsx:91](../Client/app/ShareCard.tsx#L91) | ✅ |
-| `accept-signal` | C → S | [ShareCard.tsx:195](../Client/app/ShareCard.tsx#L195) | [index.js:76](../Server/index.js#L76) | ✅ |
-| `callAccepted` | S → C | [index.js:81](../Server/index.js#L81) | [ShareCard.tsx:162](../Client/app/ShareCard.tsx#L162) | ✅ |
+| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:63](../Client/app/ShareCard.tsx#L63) | ✅ |
+| `details` | C → S | [ShareCard.tsx:65](../Client/app/ShareCard.tsx#L65) | [index.js:53](../Server/index.js#L53) | ✅ |
+| `send-signal` | C → S | [ShareCard.tsx:148](../Client/app/ShareCard.tsx#L148) | [index.js:65](../Server/index.js#L65) | ✅ |
+| `signaling` | S → C | [index.js:69](../Server/index.js#L69) | [ShareCard.tsx:90](../Client/app/ShareCard.tsx#L90) | ✅ |
+| `accept-signal` | C → S | [ShareCard.tsx:199](../Client/app/ShareCard.tsx#L199) | [index.js:76](../Server/index.js#L76) | ✅ |
+| `callAccepted` | S → C | [index.js:81](../Server/index.js#L81) | [ShareCard.tsx:169](../Client/app/ShareCard.tsx#L169) | ✅ |
 | `disconnect` | built-in, server | socket.io | [index.js:87](../Server/index.js#L87) | ✅ |
 | `joinRoom` | C → S | none | [index.js:42](../Server/index.js#L42) | ❌ dead code |
 | `ack` | S → C | [index.js:45](../Server/index.js#L45) | none | ❌ dead code |
@@ -62,13 +62,13 @@ Both peers are created with `trickle: false`, so `signal` fires once per side.
 
 | Event | Caller (`callUser`) | Callee (`acceptUser`) |
 |---|---|---|
-| `signal` | Emit `send-signal` with the offer | Emit `accept-signal` with the answer; mark connected; toast success\* |
+| `signal` | Emit `send-signal` with the offer | Emit `accept-signal` with the answer; hide the accept button; status shows "Connecting to …" |
 | `data` | Parse JSON; dispatch file messages | Same |
 | `close` | Reset partner, connection, upload state; toast "<id> disconnected"; `setpeerState(undefined)` | Same |
 | `error` | `console.log(err)` | Same |
-| `connect` | not listened | not listened |
+| `connect` | `onPeerConnected`: stop spinner, status "Connected to …", publish peer via `setpeerState`, toast success | Same |
 
-\* The callee reports success when it *sends* its answer, before the data channel is open. Listening for `connect` would be more accurate.
+Success is reported only on `connect`, when the data channel is open, on both sides (fixed in B4, [#33](https://github.com/ShivaanjayNarula/Zippy/issues/33)). Connection errors are still only logged; surfacing them is [ROADMAP 2.4](./ROADMAP.md#24-validate-inputs-and-report-errors).
 
 `Chat` adds its own `data` listener to `peerState` whenever `peerState` changes. It is never removed.
 
@@ -149,7 +149,8 @@ Notes:
 | File chosen | `FileUploadButton` | `setfileUpload(e.target.files)` |
 | Click upload icon | `FileUpload` | `handleWebRTCUpload()` |
 | Click download icon | `FileDownload` | `saveAs(blob, fileName)` |
-| `Enter` key (anywhere on the page) | `Chat` | Clicks Send |
+| `Enter` in the chat input | `Chat` | Sends the message (ignored while an IME is composing) |
+| `Enter` in "Peer's Token" | `ShareCard` form `onSubmit` | Same as **Connect** (no page reload); ignored while connected |
 | `⌘K` / `Ctrl+K` | `Chat` | Focuses chat input |
 | Theme toggle | `ThemeButton` | Switches light/dark |
 | App load | `AppToaster` (layout) | Shows the "backend hosted on Render free plan" notice once (fixed toast id) |
@@ -161,7 +162,7 @@ Notes:
 | 📌 The backend is hosted on Render's free plan… | default, 8 s | Every page load |
 | Copied / Link Copied | success | Copy actions |
 | Invalid token entered. | error | Connect with a token whose length isn't 10 |
-| Successful connection with <id> | success | Caller: `callAccepted`. Callee: own `signal` |
+| Successful connection with <id> | success | Both sides: peer `connect` (data channel open) |
 | <id> disconnected | error | Peer `close` |
 | Sended file successfully | success | Last chunk written |
 | File received successfully | success | `done` received |

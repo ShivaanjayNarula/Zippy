@@ -107,7 +107,7 @@ Use Node 22+ locally (Node 20 is end-of-life; Docker/CI move to 24 LTS in 5.4). 
 - `simple-peer` may hand text messages to `on("data")` as a `Buffer`. Don't tell control messages from file bytes by `typeof`; the v2 protocol uses a 1-byte frame type (ADR-013).
 - The current wire format JSON-encodes bytes (`Array.from(uint8)`), there is no backpressure, and the receiver holds the whole file in memory. That's Phase 1, not a style issue to fix in passing.
 - Peers use `trickle: false` and only the caller has ICE servers (dead/demo TURN). Phase 1.5.
-- Known bugs in the code today: `const [setname] = useState()` crashes on file-info (B1); duplicate socket and peer listeners (B2); a global Enter key handler in `Chat` (B3); the worker uses chunk size 16 000 vs the sender's 16 384.
+- Known bugs in the code today: duplicate socket and peer listeners (B2, fixed by ROADMAP 1.0); the worker uses chunk size 16 000 vs the sender's 16 384, so receive progress stops at ~95% (ROADMAP 1.3).
 - The server trusts the `socketId` sent by the client and logs full SDP (contains IPs). Never add logging of SDP, ICE candidates or tokens.
 - Client and server deploy separately: protocol changes must be backward compatible on the server for one release, and the server deploys first.
 - Toasts: `react-hot-toast` only, through the single `<AppToaster />` in the root layout. Don't mount another `<Toaster />`; it would show every toast twice.

@@ -36,7 +36,7 @@ flowchart LR
 |---|---|
 | Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L32-L34)) |
 | Discovery / signaling | Socket.io server, in-memory maps ([index.js](../Server/index.js#L36-L105)) |
-| File transfer | WebRTC data channel via `simple-peer` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L270-L328)) |
+| File transfer | WebRTC data channel via `simple-peer` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L273-L331)) |
 | File reassembly | Dedicated Web Worker ([receiveWorker.ts](../Client/app/receiveWorker.ts)) |
 | Chat | Same WebRTC data channel ([Chat.tsx](../Client/app/Chat.tsx)) |
 | Persistence | None. See [Database.md](./Database.md) |
@@ -175,7 +175,7 @@ All four are addressed by [Phase 1 of the roadmap](./ROADMAP.md#-phase-1-fix-the
 |---|---|---|
 | Client | Vercel | CORS origin `https://zippy-iota.vercel.app`; share links use `https://zippy-two.vercel.app` (mismatch, see [ROADMAP 3.3](./ROADMAP.md#33-qr-code-and-share-link-fixes)) |
 | Server | Render.com free plan, Docker | Toast text in [AppToaster.tsx](../Client/app/AppToaster.tsx); [Dockerfile](../Server/Dockerfile) exposes 8000 |
-| STUN/TURN | Public relays hard-coded in client | [ShareCard.tsx](../Client/app/ShareCard.tsx#L120-L137) |
+| STUN/TURN | Public relays hard-coded in client | [ShareCard.tsx](../Client/app/ShareCard.tsx#L127-L144) |
 
 Render's free plan sleeps idle services, so the first socket connection after idle can take several seconds. The app warns about this with a toast on load.
 

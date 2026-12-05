@@ -148,7 +148,7 @@ socket.on("callAccepted", (data: {
 }) => { ... });
 ```
 
-Client behaviour: `peer.signal(data.signalData)`, then marks the connection as established and publishes the peer through `setpeerState`.
+Client behaviour: `peer.signal(data.signalData)` and show the Terminate button. The connection is marked established, and the peer published through `setpeerState`, only on the peer's `connect` event.
 
 #### `ack` *(unused by the client)*
 
