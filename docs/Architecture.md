@@ -11,13 +11,13 @@ flowchart LR
     subgraph BrowserA["Browser A (sender or receiver)"]
         UIA["Next.js UI<br/>/share"]
         PA["simple-peer<br/>RTCPeerConnection"]
-        WA["Web Worker<br/>(w.ts)"]
+        WA["Web Worker<br/>(receiveWorker.ts)"]
     end
 
     subgraph BrowserB["Browser B"]
         UIB["Next.js UI<br/>/share"]
         PB["simple-peer<br/>RTCPeerConnection"]
-        WB["Web Worker<br/>(w.ts)"]
+        WB["Web Worker<br/>(receiveWorker.ts)"]
     end
 
     S["Signaling server<br/>Express + Socket.io<br/>(Server/index.js)"]
@@ -34,10 +34,10 @@ flowchart LR
 
 | Concern | Where it happens |
 |---|---|
-| Identity (token) | Generated in the browser with `nanoid(10)` ([SP.tsx](../Client/app/SP.tsx#L32-L34)) |
+| Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L32-L34)) |
 | Discovery / signaling | Socket.io server, in-memory maps ([index.js](../Server/index.js#L36-L105)) |
 | File transfer | WebRTC data channel via `simple-peer` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L272-L330)) |
-| File reassembly | Dedicated Web Worker ([w.ts](../Client/app/w.ts)) |
+| File reassembly | Dedicated Web Worker ([receiveWorker.ts](../Client/app/receiveWorker.ts)) |
 | Chat | Same WebRTC data channel ([Chat.tsx](../Client/app/Chat.tsx)) |
 | Persistence | None. See [Database.md](./Database.md) |
 
@@ -47,28 +47,27 @@ flowchart LR
 Zippy/
 ├── README.md                   Project README (still says "z1ppie" / Node 14; rewrite in ROADMAP 5.3)
 ├── CLAUDE.md                   Guide for Claude Code / contributors working in this repo
-├── DS_Store                    Committed by mistake (removed in ROADMAP 5.1)
+├── .gitignore                  Root ignore file (.DS_Store, .idea/, .env*, node_modules/ …)
 ├── Client/                     Next.js 14 (App Router) frontend, deployed to Vercel
 │   ├── app/
-│   │   ├── layout.tsx          Root layout: ThemeProvider, Navbar, shadcn Toaster (Render cold-start notice)
+│   │   ├── layout.tsx          Root layout: ThemeProvider, Navbar, AppToaster
 │   │   ├── page.tsx            Landing page "/"
-│   │   ├── share/page.tsx      "/share" route: wraps Share in <SP> (socket provider) + Suspense
-│   │   ├── SP.tsx              Socket context provider: socket.io client, userId, shared peer
+│   │   ├── share/page.tsx      "/share" route: wraps Share in <SocketProvider> + Suspense
+│   │   ├── SocketProvider.tsx  Socket context provider: socket.io client, userId, shared peer
+│   │   ├── AppToaster.tsx      The single react-hot-toast outlet + Render cold-start notice
 │   │   ├── Share.tsx           Share page layout: ShareCard + Chat + background effects
 │   │   ├── ShareCard.tsx       Core logic: signaling, peer setup, file send/receive
 │   │   ├── Chat.tsx            Text chat over the data channel
-│   │   ├── FU.tsx / FUButton.tsx / FD.tsx   File upload row, file picker, file download row
+│   │   ├── FileUpload.tsx / FileUploadButton.tsx / FileDownload.tsx   File upload row, file picker, file download row
 │   │   ├── ShareLink.tsx       Share dialog: link + QR code
-│   │   ├── w.ts                Web Worker: collects received chunks into a Blob
-│   │   ├── f.ts                truncateString helper
+│   │   ├── receiveWorker.ts    Web Worker: collects received chunks into a Blob
+│   │   ├── truncate.ts         truncateString helper
 │   │   └── Navbar, Footer, ThemeButton, ThemeProvider
-│   ├── components/ui/          shadcn/ui primitives + Aceternity-style visual effects
-│   ├── hooks/use-toast.ts      shadcn toast store
+│   ├── components/ui/          shadcn/ui primitives, Aceternity-style visual effects, LoadingDots
 │   └── lib/utils.ts            cn() class-name helper
 ├── Server/                     Socket.io signaling server, deployed via Docker (Render.com)
 │   ├── index.js                Whole server (~110 lines)
-│   ├── Dockerfile
-│   └── .git/                   Stale nested repo, not a submodule (removed in ROADMAP 5.1)
+│   └── Dockerfile
 └── docs/                       This documentation
 ```
 
@@ -79,10 +78,10 @@ Zippy/
 ### Component tree for `/share`
 
 ```
-RootLayout (ThemeProvider, Navbar, shadcn Toaster)
+RootLayout (ThemeProvider, Navbar, AppToaster: react-hot-toast outlet + cold-start notice)
 └── share/page.tsx
     └── <Suspense>                    required because ShareCard calls useSearchParams()
-        └── <SP>                      SocketContext: { socket, userId, peerState, setpeerState, ... }
+        └── <SocketProvider>          SocketContext: { socket, userId, peerState, setpeerState, ... }
             ├── <Share>
             │   ├── <ShareCard>       token display, connect, accept, upload, download
             │   │   ├── <ShareLink>   link + QR dialog
@@ -90,18 +89,17 @@ RootLayout (ThemeProvider, Navbar, shadcn Toaster)
             │   │   └── <FileDownload>
             │   ├── <Chat>            rendered only when peerState is set
             │   └── ShootingStars / StarsBackground
-            └── <Toaster>             react-hot-toast (used for connection and file toasts)
 ```
 
 ### State ownership
 
-- **`SP` (context)** owns the long-lived objects: one Socket.io connection per page load (`useMemo`), the user's 10-character token, and `peerState`, the active `simple-peer` instance shared with `Chat`.
+- **`SocketProvider` (context)** owns the long-lived objects: one Socket.io connection per page load (`useMemo`), the user's 10-character token, and `peerState`, the active `simple-peer` instance shared with `Chat`.
 - **`ShareCard`** owns everything else in local `useState`: partner token, connection flags, selected file, upload/download progress, and the received Blob. It also owns the Web Worker (`workerRef`) and the peer (`peerRef`).
 - Nothing is stored in `localStorage`, cookies or the URL except the optional `?code=` query parameter used to pre-fill the partner token.
 
 ### Web Worker
 
-`ShareCard` starts `new Worker(new URL("./w.ts", import.meta.url))` on mount. The main thread forwards each received chunk to the worker. The worker keeps the chunks in an array, reports whole-percent progress, and when it gets the `"download"` message it builds one `Blob` and posts it back. This keeps per-chunk `Uint8Array` allocation off the UI thread. JSON parsing still runs on the main thread. See [Events.md](./Events.md#4-web-worker-messages).
+`ShareCard` starts `new Worker(new URL("./receiveWorker.ts", import.meta.url))` on mount. The main thread forwards each received chunk to the worker. The worker keeps the chunks in an array, reports whole-percent progress, and when it gets the `"download"` message it builds one `Blob` and posts it back. This keeps per-chunk `Uint8Array` allocation off the UI thread. JSON parsing still runs on the main thread. See [Events.md](./Events.md#4-web-worker-messages).
 
 ## 4. Backend (Server)
 
@@ -172,7 +170,7 @@ All four are addressed by [Phase 1 of the roadmap](./ROADMAP.md#-phase-1-fix-the
 | Part | Host | Evidence in repo |
 |---|---|---|
 | Client | Vercel | CORS origin `https://zippy-iota.vercel.app`; share links use `https://zippy-two.vercel.app` (mismatch, see [ROADMAP 3.3](./ROADMAP.md#33-qr-code-and-share-link-fixes)) |
-| Server | Render.com free plan, Docker | Toast text in [toaster.tsx](../Client/components/ui/toaster.tsx#L23-L27); [Dockerfile](../Server/Dockerfile) exposes 8000 |
+| Server | Render.com free plan, Docker | Toast text in [AppToaster.tsx](../Client/app/AppToaster.tsx); [Dockerfile](../Server/Dockerfile) exposes 8000 |
 | STUN/TURN | Public relays hard-coded in client | [ShareCard.tsx](../Client/app/ShareCard.tsx#L120-L137) |
 
 Render's free plan sleeps idle services, so the first socket connection after idle can take several seconds. The app warns about this with a toast on load.

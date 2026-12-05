@@ -203,7 +203,7 @@ Share links and QR codes have the form `https://zippy-two.vercel.app/share?code=
 
 ## 5. Client context API (`useSocket`)
 
-Defined in [SP.tsx](../Client/app/SP.tsx). Available only inside `<SP>`, which wraps the `/share` route.
+Defined in [SocketProvider.tsx](../Client/app/SocketProvider.tsx). Available only inside `<SocketProvider>`, which wraps the `/share` route.
 
 ```ts
 const {

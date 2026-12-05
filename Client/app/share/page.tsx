@@ -1,22 +1,20 @@
 import Share from "../Share";
-import { SP } from "../SP";
+import { SocketProvider } from "../SocketProvider";
 import React, { Suspense } from "react";
-import { Toaster } from "react-hot-toast";
-import { Dots_v3 } from "@/components/ui/dotsv3";
+import { LoadingDots } from "@/components/ui/dots";
 
 const page = () => {
   return (
     <Suspense
       fallback={
         <div className="flex items-center justify-center min-h-screen">
-          <Dots_v3 ></Dots_v3>/
+          <LoadingDots dotClassName="size-4" />
         </div>
       }
     >
-      <SP>
-          <Share />
-          <Toaster />
-      </SP>
+      <SocketProvider>
+        <Share />
+      </SocketProvider>
     </Suspense>
   );
 };
