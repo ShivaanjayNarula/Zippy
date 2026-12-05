@@ -174,7 +174,7 @@ Last updated: 2026-12-05.
 - ➖ The share page is fully client-rendered (`"use client"`, browser-only APIs), so the App Router's server features bring little benefit there.
 - ➖ The `tsparticles` and `framer-motion` effects add bundle weight to a utility page.
 - Toasts use `react-hot-toast` only (the shadcn toast was removed in ROADMAP 5.5).
-- ➖ `eslint.ignoreDuringBuilds: true` lets lint errors ship. Fixed by [ROADMAP 4.3](./ROADMAP.md#43-github-actions-ci).
+- Lint used to be skipped during builds (`eslint.ignoreDuringBuilds: true`). Since [ROADMAP 4.3](./ROADMAP.md#43-github-actions-ci) it runs again, and CI blocks lint errors.
 - Version upgrade: [ADR-021](#adr-021-runtime-and-framework-versions).
 
 ---
@@ -356,7 +356,7 @@ Last updated: 2026-12-05.
 
 ### ADR-020: Testing and CI stack
 
-**Status.** Proposed · [ROADMAP 4.1–4.3](./ROADMAP.md#-phase-4-engineering-quality)
+**Status.** Partly accepted: the CI workflow (lint, type-check, build) exists; Vitest and Playwright are still proposed · [ROADMAP 4.1–4.3](./ROADMAP.md#-phase-4-engineering-quality)
 
 **Decision.**
 - **Vitest** for unit tests in both packages (frame codec, chunking, hashing, speed/ETA, truncate) and for server integration tests with `socket.io-client` against a server on a random port.

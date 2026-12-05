@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A newer push to the same branch or PR cancels the run in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  client:
+    name: Client (lint, type-check, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Client
+    env:
+      # Build-time value only; the app isn't run in CI.
+      NEXT_PUBLIC_SOCKET_SERVER_URL: http://localhost:8000
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Client/package-lock.json
+
+      - run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type-check
+        run: npm run typecheck
+
+      # Reuse Next's build cache between runs to speed up builds.
+      - uses: actions/cache@v4
+        with:
+          path: Client/.next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('Client/package-lock.json') }}-${{ hashFiles('Client/**/*.ts', 'Client/**/*.tsx', '!Client/node_modules/**') }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ hashFiles('Client/package-lock.json') }}-
+
+      - name: Build
+        # Lint already ran above; don't run it a second time inside the build.
+        run: npm run build -- --no-lint
+
+  server:
+    name: Server (install, syntax check)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Server
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Server/package-lock.json
+
+      - run: npm ci
+
+      - name: Syntax check
+        run: node --check index.js

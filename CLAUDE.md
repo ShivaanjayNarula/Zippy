@@ -80,9 +80,9 @@ Path alias: `@/*` → `Client/*`.
 # Client (http://localhost:3000)
 cd Client && npm install
 npm run dev
-npm run build          # ESLint is skipped during builds (next.config.mjs), so also run:
-npm run lint           # 45 errors already in the code (mostly unused vars, `any`); new code must add none. Cleared in 4.3
-npx tsc --noEmit
+npm run lint           # must report 0 errors (warnings are allowed for now)
+npm run typecheck      # tsc --noEmit
+npm run build          # also runs lint and fails on lint errors
 
 # Server (http://localhost:8000)
 cd Server && npm install
@@ -92,7 +92,7 @@ curl localhost:8000/   # "hello from server"
 
 Env: `Client/.env` (git-ignored) needs `NEXT_PUBLIC_SOCKET_SERVER_URL=http://localhost:8000`. The server reads `PORT` (default 8000). CORS origins are hard-coded in `Server/index.js` (moving to `CORS_ORIGINS`, ROADMAP 2.3).
 
-**No tests exist yet** (Vitest + Playwright are planned, 4.1/4.2). To check a change by hand: run both apps, open `/share` in two browser windows, connect one to the other's token, accept, send a file, and compare the downloaded file.
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every PR and on pushes to `main`: client `npm ci` → lint → type-check → build; server `npm ci` → `node --check`. Run the same commands locally before pushing. **No tests exist yet** (Vitest + Playwright are planned, 4.1/4.2). To check a change by hand: run both apps, open `/share` in two browser windows, connect one to the other's token, accept, send a file, and compare the downloaded file.
 
 Use Node 22+ locally (Node 20 is end-of-life; Docker/CI move to 24 LTS in 5.4). The README's "Node v14" is wrong.
 

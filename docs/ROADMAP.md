@@ -21,7 +21,7 @@ Last updated: 2026-12-05. Progress is tracked in [issue #34](https://github.com/
 | Docs | A PR that changes behaviour, protocol, events or config updates the matching doc in `docs/` **in the same PR** |
 | No duplication | Reuse before you write: search for an existing helper, component, type or constant first. Shared values (chunk size, frame types, ICE config, event names, error codes) live in one module. No `_v2` copies of components. Delete dead code instead of keeping it |
 | Optimised | No file bytes through JSON, no whole files in memory, bounded buffers. Per-chunk work stays out of React state (progress throttled to ≤ ~10 updates/s). Heavy effects load lazily. Transfer-engine PRs include before/after numbers from [4.5](#45-benchmarks) |
-| Done | Acceptance criteria below are met, CI is green (once [4.3](#43-github-actions-ci) lands), no new duplication or unused code (checked by CI), docs updated |
+| Done | Acceptance criteria below are met, CI is green, no new duplication or unused code (checked by CI), docs updated |
 
 ### Labels
 
@@ -281,7 +281,9 @@ Open two browser contexts, pair them, transfer a real file, compare SHA-256 of s
 ### 4.3 GitHub Actions CI
 `tooling` `infra` · Issue [#22](https://github.com/ShivaanjayNarula/Zippy/issues/22)
 
-Workflow on every PR: lint, type-check, unit tests, E2E. Start with lint + type-check + build (step 2 of the recommended order) and add test jobs when they exist. Re-enable lint during builds (`eslint.ignoreDuringBuilds: true` today).
+**Status: part 1 done** (step 2 of the recommended order). [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every PR and push to `main`: client `npm ci` → lint → type-check → build (Next build cache reused); server `npm ci` → `node --check`. Lint runs during builds again, the misspelled `no-explicit-any` rule in `.eslintrc.json` is fixed, and lint is at 0 errors. **Still to do:** test jobs (with 4.1/4.2) and the guards below. The issue stays open until they land.
+
+Workflow on every PR: lint, type-check, unit tests, E2E.
 
 Guards for the no-duplication and performance rules:
 - `knip`: fails on unused files, exports and dependencies.
