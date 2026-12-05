@@ -146,7 +146,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | Compatibility | Latest Chrome, Edge, Firefox, Safari (desktop + mobile) | Assumed; not tested | Chromium and Firefox covered by E2E (4.2); Safari tested manually |
 | Accessibility | Keyboard reachable, labelled controls | ⚠️ Global Enter handler; several labels share `htmlFor="name"` | Enter handler fixed (B3); labels fixed with the 3.x UI work |
 | Quality | Automated checks on every change | ❌ None; lint disabled in builds | ✅ CI: lint, type-check, unit, E2E (4.3) |
-| Maintainability | No duplicated logic; no unused code or dependencies | ❌ Duplicated peer handlers, 7 unused UI files, 2 toast systems | ✅ One peer module (1.0), dead code removed (5.5), `knip` + `jscpd` in CI (4.3) |
+| Maintainability | No duplicated logic; no unused code or dependencies | ⚠️ Unused files, unused deps and the second toast system removed (5.5); duplicated peer handlers remain until 1.0 | ✅ One peer module (1.0), dead code removed (5.5), `knip` + `jscpd` in CI (4.3) |
 | Performance | Small first-load JS on `/share`; no per-chunk React re-renders | ⚠️ Landing-page effects loaded eagerly; progress state on the whole card | ✅ Lazy effects, throttled progress component (5.6), bundle report on every PR (4.3) |
 
 ## 9. UX flow

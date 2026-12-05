@@ -14,16 +14,16 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Check, CopyIcon } from "lucide-react";
-import { useSocket } from "./SP";
+import { useSocket } from "./SocketProvider";
 import toast from "react-hot-toast";
 import { TailSpin } from "react-loader-spinner";
 import Peer from "simple-peer";
-import FileUpload from "./FU";
-import FileUploadBtn from "./FUButton";
-import FileDownload from "./FD";
+import FileUpload from "./FileUpload";
+import FileUploadBtn from "./FileUploadButton";
+import FileDownload from "./FileDownload";
 import ShareLink from "./ShareLink";
 import { useSearchParams } from "next/navigation";
-import { Dots_v3 } from "@/components/ui/dots";
+import { LoadingDots } from "@/components/ui/dots";
 import { EyeCatchingButton_v1 } from "@/components/ui/shimmerButton";
 
 const ShareCard = () => {
@@ -80,7 +80,7 @@ const ShareCard = () => {
   }
 
   useEffect(() => {
-    workerRef.current = new Worker(new URL("./w.ts", import.meta.url));
+    workerRef.current = new Worker(new URL("./receiveWorker.ts", import.meta.url));
 
     addUserToSocketDB();
 
@@ -346,7 +346,7 @@ const ShareCard = () => {
                 <Label htmlFor="name">My Token</Label>
                 <div className="flex flex-row justify-left items-center space-x-2">
                   <div className="flex border rounded-md px-3 py-2 text-sm h-10 w-full bg-muted">
-                    {showContent ? userId ? userId : <Dots_v3 /> : <Dots_v3 />}
+                    {showContent && userId ? userId : <LoadingDots />}
                   </div>
                   <Button
                     type="button"

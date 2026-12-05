@@ -2,7 +2,7 @@ import React from "react";
 import { Button } from "@/components/ui/button";
 import { Upload } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
-import { truncateString } from "./f";
+import { truncateString } from "./truncate";
 
 type fileUploadProps = {
   fileName: string;

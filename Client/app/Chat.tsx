@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SendHorizonal } from "lucide-react";
-import { useSocket } from "./SP";
+import { useSocket } from "./SocketProvider";
 
 const Chat = () => {
   const [messages, setMessages] = useState<any[]>([]);

@@ -7,7 +7,7 @@ Zippy has four event layers. This document lists every event in each, with the c
 | [1. Socket.io](#1-socketio-events) | WebSocket | Browser ↔ signaling server |
 | [2. simple-peer](#2-simple-peer-events) | In-process EventEmitter | `simple-peer` → app code |
 | [3. Data channel messages](#3-data-channel-messages) | WebRTC data channel | Browser ↔ browser |
-| [4. Web Worker messages](#4-web-worker-messages) | `postMessage` | `ShareCard` ↔ `w.ts` |
+| [4. Web Worker messages](#4-web-worker-messages) | `postMessage` | `ShareCard` ↔ `receiveWorker.ts` |
 | [5. DOM / UI events](#5-dom--ui-events) | Browser | User → app |
 | [6. Planned events (v2)](#6-planned-events-v2) | all of the above | Target design from [ROADMAP.md](./ROADMAP.md) |
 
@@ -82,7 +82,7 @@ All messages are JSON strings. A file transfer looks like this:
 sequenceDiagram
     participant S as Sender (ShareCard)
     participant R as Receiver (ShareCard)
-    participant W as Receiver Worker (w.ts)
+    participant W as Receiver Worker (receiveWorker.ts)
 
     S->>R: {info:true, fileName, fileSize, fileType}
     R->>W: {status:"fileInfo", fileSize}
@@ -110,7 +110,7 @@ Sender-side UI events during upload: `fileSending` true on the first slice, `fil
 
 ## 4. Web Worker messages
 
-Worker: [Client/app/w.ts](../Client/app/w.ts), created on `ShareCard` mount and terminated on unmount.
+Worker: [Client/app/receiveWorker.ts](../Client/app/receiveWorker.ts), created on `ShareCard` mount and terminated on unmount.
 
 ### Main → Worker
 
@@ -145,20 +145,20 @@ Notes:
 | Click **Connect** | `ShareCard` | Validate length is 10, then `callUser()` |
 | Click "Click here to connect to …" | `ShareCard` footer | `acceptUser()` |
 | Click **Terminate** | `ShareCard` | `peerRef.current.destroy()` → `close` on both sides |
-| Click **Select File** | `FUButton` | Opens hidden `<input type="file">` |
-| File chosen | `FUButton` | `setfileUpload(e.target.files)` |
-| Click upload icon | `FU` | `handleWebRTCUpload()` |
-| Click download icon | `FD` | `saveAs(blob, fileName)` |
+| Click **Select File** | `FileUploadButton` | Opens hidden `<input type="file">` |
+| File chosen | `FileUploadButton` | `setfileUpload(e.target.files)` |
+| Click upload icon | `FileUpload` | `handleWebRTCUpload()` |
+| Click download icon | `FileDownload` | `saveAs(blob, fileName)` |
 | `Enter` key (anywhere on the page) | `Chat` | Clicks Send |
 | `⌘K` / `Ctrl+K` | `Chat` | Focuses chat input |
 | Theme toggle | `ThemeButton` | Switches light/dark |
-| App load | `Toaster` (layout) | Shows "backend hosted on Render free plan" notice |
+| App load | `AppToaster` (layout) | Shows the "backend hosted on Render free plan" notice once (fixed toast id) |
 
-### Toast inventory (react-hot-toast unless noted)
+### Toast inventory (all react-hot-toast)
 
 | Message | Type | Trigger |
 |---|---|---|
-| 📌 Important Notice: backend on Render… | shadcn toast | Every page load |
+| 📌 The backend is hosted on Render's free plan… | default, 8 s | Every page load |
 | Copied / Link Copied | success | Copy actions |
 | Invalid token entered. | error | Connect with a token whose length isn't 10 |
 | Successful connection with <id> | success | Caller: `callAccepted`. Callee: own `signal` |

@@ -15,12 +15,17 @@ import { QRCodeSVG } from "qrcode.react";
 import toast from "react-hot-toast";
 import { useTheme } from "next-themes";
 
+// Single source for share links. ROADMAP 3.3 (#16) switches this to window.location.origin.
+const SHARE_BASE_URL = "https://zippy-two.vercel.app";
+
+const buildShareUrl = (code: string) =>
+  `${SHARE_BASE_URL}/share?code=${encodeURIComponent(code)}`;
+
 const ShareLink = ({ userCode }: { userCode: string }) => {
   const { theme } = useTheme();
+  const shareUrl = buildShareUrl(userCode);
   const handleCopyClick = () => {
-    navigator.clipboard.writeText(
-      `https://zippy-two.vercel.app/share?code=${userCode}`
-    );
+    navigator.clipboard.writeText(shareUrl);
     toast.success("Link Copied");
   };
   return (
@@ -45,7 +50,7 @@ const ShareLink = ({ userCode }: { userCode: string }) => {
             <div className="flex flex-col w-full gap-y-2 justify-center items-center">
               <div className="flex justify-center border rounded-md w-fit p-2">
                 <QRCodeSVG
-                  value={`https://zippy-two.vercel.app/share?code=${userCode}`}
+                  value={shareUrl}
                   size={128}
                   bgColor={theme === "dark" ? "#000000" : "#ffffff"}
                   fgColor={theme === "dark" ? "#ffffff" : "#000000"}
@@ -56,7 +61,7 @@ const ShareLink = ({ userCode }: { userCode: string }) => {
               <div className="flex w-full justify-center gap-x-1">
                 <Input
                   id="link"
-                  defaultValue={`https://zippy-two.vercel.app/share?code=${userCode}`}
+                  value={shareUrl}
                   readOnly
                 />
                 <Button

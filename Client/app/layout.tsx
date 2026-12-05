@@ -3,7 +3,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "./ThemeProvider";
 import Navbar from "./Navbar";
-import { Toaster } from "@/components/ui/toaster";
+import { AppToaster } from "./AppToaster";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -35,7 +35,7 @@ export default function RootLayout({
           <Navbar />
           {children}
         </ThemeProvider>
-        <Toaster showOnLoad={true} />
+        <AppToaster />
       </body>
     </html>
   );

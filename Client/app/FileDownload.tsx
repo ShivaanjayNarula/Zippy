@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Download } from "lucide-react";
 import { saveAs } from "file-saver";
 import { Progress } from "@/components/ui/progress";
-import { truncateString } from "./f";
+import { truncateString } from "./truncate";
 
 type fileDownloadProps = {
   fileReceivingStatus: boolean;

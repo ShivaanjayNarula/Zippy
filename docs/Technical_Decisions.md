@@ -83,7 +83,7 @@ Last updated: 2026-12-05.
 
 **Context.** Users need a short handle to find each other, with no accounts.
 
-**Decision.** Each browser generates `nanoid(10)` on page load ([SP.tsx](../Client/app/SP.tsx#L32-L34)) and registers it with `details`. The client checks only that a token is 10 characters long.
+**Decision.** Each browser generates `nanoid(10)` on page load ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L32-L34)) and registers it with `details`. The client checks only that a token is 10 characters long.
 
 **Consequences.**
 - ➕ No server round-trip to get an identity. Easy to put in a URL or QR code.
@@ -125,7 +125,7 @@ Last updated: 2026-12-05.
 
 **Context.** Receiving thousands of chunks and building a large Blob can freeze the UI.
 
-**Decision.** Collect the chunks and build the Blob in a dedicated worker ([w.ts](../Client/app/w.ts)). The worker posts progress only when the whole-percent value changes.
+**Decision.** Collect the chunks and build the Blob in a dedicated worker ([receiveWorker.ts](../Client/app/receiveWorker.ts)). The worker posts progress only when the whole-percent value changes.
 
 **Consequences.**
 - ➕ Fewer React re-renders (at most ~100 progress updates per file); allocation happens off the main thread.
@@ -173,7 +173,7 @@ Last updated: 2026-12-05.
 - ➕ Zero-config Vercel deploys and good looks for little effort. Components are copied into the repo, so they are fully editable.
 - ➖ The share page is fully client-rendered (`"use client"`, browser-only APIs), so the App Router's server features bring little benefit there.
 - ➖ The `tsparticles` and `framer-motion` effects add bundle weight to a utility page.
-- ➖ Two toast systems coexist: shadcn (the load notice) and react-hot-toast (everything else).
+- Toasts use `react-hot-toast` only (the shadcn toast was removed in ROADMAP 5.5).
 - ➖ `eslint.ignoreDuringBuilds: true` lets lint errors ship. Fixed by [ROADMAP 4.3](./ROADMAP.md#43-github-actions-ci).
 - Version upgrade: [ADR-021](#adr-021-runtime-and-framework-versions).
 

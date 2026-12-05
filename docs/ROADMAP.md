@@ -39,7 +39,7 @@ The phases are grouped by theme, not by the order they should be done in. Some i
 
 | Step | Items | Why this position |
 |---|---|---|
-| 1 | [5.1](#51-repo-hygiene), [5.2](#52-rename-files), [5.5](#55-remove-dead-and-duplicate-code) | Phase 1 rewrites `ShareCard.tsx`, `w.ts` and friends. Renaming and deleting dead code first avoids conflicts between open PRs and means later PRs never touch code that's about to be deleted |
+| 1 | [5.1](#51-repo-hygiene), [5.2](#52-rename-files), [5.5](#55-remove-dead-and-duplicate-code) | ✅ Done. Phase 1 rewrites `ShareCard.tsx`, `receiveWorker.ts` and friends. Renaming and deleting dead code first avoids conflicts between open PRs and means later PRs never touch code that's about to be deleted |
 | 2 | [4.3](#43-github-actions-ci) (lint + type-check + build only) | Every later PR gets checked automatically. Test jobs are added when [4.1](#41-unit-and-integration-tests-vitest)/[4.2](#42-end-to-end-tests-playwright) land |
 | 3 | [4.5](#45-benchmarks) part A: benchmark harness + **baseline numbers on today's code** | The "before" numbers must be measured before Phase 1 changes the transfer engine. Afterwards they can't be recovered |
 | 4 | [B1, B3, B4](#bugs-found-in-code-review) (B2 is fixed by 1.0) | Small fixes to real bugs; makes Phase 1 testing less noisy |
@@ -122,7 +122,7 @@ The send loop writes chunks as fast as the file can be read. On large files the 
 ### 1.3 Stream received files to disk
 `perf` `client` · Depends on 1.1, 1.2 · ADR: [ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk) · Issue [#4](https://github.com/ShivaanjayNarula/Zippy/issues/4)
 
-`w.ts` keeps every chunk in an array and builds one Blob at the end, so a 4 GB file needs about 4 GB of RAM.
+`receiveWorker.ts` keeps every chunk in an array and builds one Blob at the end, so a 4 GB file needs about 4 GB of RAM.
 
 - Write chunks to disk as they arrive: File System Access API (`showSaveFilePicker`) where supported, **StreamSaver.js** as the fallback, an in-memory Blob only as a last resort (and only for files under a size cap).
 - `showSaveFilePicker` needs a user click, so the receiver must **accept the incoming file** before the sender starts. This adds a `file-offer` → `file-accept` step to the protocol, which Phase 3 (queue, pause/resume) also needs.
@@ -235,7 +235,7 @@ Select several files, a whole folder (`webkitdirectory`), or drag and drop. Tran
 ### 3.3 QR code and share-link fixes
 `bug` `feature` `client` · Issue [#16](https://github.com/ShivaanjayNarula/Zippy/issues/16)
 
-The QR code already exists. Remaining work: build the link from `window.location.origin` instead of the hard-coded `zippy-two.vercel.app` (CORS allows `zippy-iota`); show the QR code larger on the main card on desktop; with [3.4](#34-short-room-codes), encode the short code.
+The QR code already exists. Remaining work: make `buildShareUrl` in `ShareLink.tsx` use `window.location.origin` instead of the hard-coded `SHARE_BASE_URL` (`zippy-two.vercel.app`, while CORS allows `zippy-iota`); it is the only place the URL is built; show the QR code larger on the main card on desktop; with [3.4](#34-short-room-codes), encode the short code.
 
 **Acceptance:** scanning the QR with a phone opens the right deployment with the code pre-filled.
 
@@ -311,12 +311,16 @@ Measure transfer speed and peak memory for 10 MB, 100 MB and 1 GB files **before
 ### 5.1 Repo hygiene
 `tooling` · Issue [#25](https://github.com/ShivaanjayNarula/Zippy/issues/25)
 
+**Status: ✅ Done** (with 5.2 and 5.5 in one PR). The nested repo's 2 local commits were saved as a git bundle outside the project before removal.
+
 - Delete the committed `DS_Store` file and the untracked `.DS_Store`.
 - Add a root `.gitignore` (`.DS_Store`, `.idea/`, `.env*`, `node_modules/`).
 - Remove the stale nested `Server/.git` repository (git commands run inside `Server/` currently hit that repo, not the main one).
 
 ### 5.2 Rename files
 `tooling` `client` · Issue [#26](https://github.com/ShivaanjayNarula/Zippy/issues/26)
+
+**Status: ✅ Done.** `SP` is now exported as `SocketProvider`. Moving non-route components out of `app/` is left for later.
 
 | Now | After |
 |---|---|
@@ -347,19 +351,21 @@ The root README still says "z1ppie", lists Node v14, and repeats the Client and 
 ### 5.5 Remove dead and duplicate code
 `tooling` `perf` `client` `server` · Issue [#29](https://github.com/ShivaanjayNarula/Zippy/issues/29)
 
-Measured on today's code:
+**Status: ✅ Done** for the client rows below; the last three rows are done by the items named.
+
+Found before the change:
 
 | What | Status |
 |---|---|
-| `components/ui/compare.tsx`, `cover.tsx`, `indieCard.tsx`, `hover-border-gradient.tsx`, `dropdown-menu.tsx`, `dots2.tsx`, `shimmerButton2.tsx` | Imported nowhere in the app. Delete |
-| `Dots_v3` | Defined twice (`dots.tsx`, `dotsv3.tsx`), differing only in dot size. Keep one with a `size` prop |
-| `@tabler/icons-react`, `@radix-ui/react-dropdown-menu` | Only used by the unused files above. Remove from `package.json` |
-| Share URL in `ShareLink.tsx` | Hard-coded three times. One `buildShareUrl(code)` helper (also part of 3.3) |
+| `components/ui/compare.tsx`, `cover.tsx`, `indieCard.tsx`, `hover-border-gradient.tsx`, `dropdown-menu.tsx`, `dots2.tsx`, `shimmerButton2.tsx` | ✅ Deleted, together with the unused `assets/routline.png` and the 63-line commented-out config at the top of `tailwind.config.ts` |
+| `Dots_v3` | ✅ One `LoadingDots` in `dots.tsx` with a `dotClassName` prop. Also dropped an unused `framer-motion` import, and fixes the `/share` loading fallback (it rendered a stray `/` and zero-size dots) |
+| `@tabler/icons-react`, `@radix-ui/react-dropdown-menu` | ✅ Removed from `package.json`, with `@radix-ui/react-toast` |
+| Share URL in `ShareLink.tsx` | ✅ One `buildShareUrl(code)` helper, computed once per render. Its base URL changes in 3.3 |
 | Server room feature (`joinRoom`, `message`, `userRoomMap`) | Dead. Removed by 2.2 |
 | `file-saver`, the receive worker's Blob assembly | Replaced by 1.3; delete in that PR |
-| Two toast systems (shadcn `Toaster` + `react-hot-toast`) | Keep `react-hot-toast`; show the cold-start notice with it and delete the shadcn toast files |
+| Two toast systems (shadcn `Toaster` + `react-hot-toast`) | ✅ `AppToaster` (in the root layout) is the only toast outlet and shows the cold-start notice; shadcn `toast.tsx`, `toaster.tsx` and `hooks/use-toast.ts` deleted |
 
-**Acceptance:** `knip` reports no unused files or dependencies; build and manual smoke test pass.
+**Acceptance:** `knip` reports no unused files or dependencies; build and manual smoke test pass. (Checked with an import scan; `knip` itself is added to CI in 4.3.)
 
 ### 5.6 Bundle and render performance
 `perf` `client` · Issue [#30](https://github.com/ShivaanjayNarula/Zippy/issues/30)
