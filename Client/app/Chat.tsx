@@ -8,7 +8,6 @@ const Chat = () => {
   const [messages, setMessages] = useState<any[]>([]);
   const [newMessage, setNewMessage] = useState<any>("");
   const inputRef = useRef<any>();
-  const btnRef = useRef<any>();
   const Socket = useSocket();
 
   const handleSendMessage = () => {
@@ -46,9 +45,7 @@ const Chat = () => {
     const down = (e: KeyboardEvent) => {
       if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
-        inputRef.current.focus();
-      } else if (e.key === "Enter") {
-        btnRef.current.click();
+        inputRef.current?.focus(); // The chat isn't mounted until a peer connects.
       }
     };
     document.addEventListener("keydown", down);
@@ -89,6 +86,13 @@ const Chat = () => {
                   type="text"
                   value={newMessage}
                   onChange={(e) => setNewMessage(e.target.value)}
+                  onKeyDown={(e) => {
+                    // Enter sends; ignore it while an IME is composing text.
+                    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      handleSendMessage();
+                    }
+                  }}
                   ref={inputRef}
                   placeholder={`Send a message`}
                 />
@@ -97,7 +101,6 @@ const Chat = () => {
                 <Button
                   className="p-3"
                   onClick={handleSendMessage}
-                  ref={btnRef}
                 >
                   <SendHorizonal size={14} />
                 </Button>

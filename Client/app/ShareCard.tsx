@@ -45,7 +45,6 @@ const ShareCard = () => {
   const [fileNameState, setfileNameState] = useState<any>();
   const [fileSending, setfileSending] = useState(false);
   const [fileReceiving, setfileReceiving] = useState(false);
-  const [setname] = useState<any>();
   const searchParams = useSearchParams();
 
   const [showContent, setShowContent] = useState(false);
@@ -116,6 +115,14 @@ const ShareCard = () => {
     };
   }, []);
 
+  // Both sides: the data channel is open, so the connection is real (B4).
+  const onPeerConnected = (peer: Peer.Instance) => {
+    setisLoading(false);
+    setcurrentConnection(true);
+    userDetails.setpeerState(peer);
+    toast.success(`Successful connection with ${partnerId}`);
+  };
+
   const callUser = () => {
     const peer = new Peer({
       initiator: true,
@@ -161,12 +168,10 @@ const ShareCard = () => {
 
     userDetails.socket.on("callAccepted", (data: any) => {
       peer.signal(data.signalData);
-      setisLoading(false);
-      setcurrentConnection(true);
       setterminateCall(true);
-      toast.success(`Successful connection with ${partnerId}`);
-      userDetails.setpeerState(peer);
     });
+
+    peer.on("connect", () => onPeerConnected(peer));
 
     peer.on("close", () => {
       setpartnerId("");
@@ -190,17 +195,16 @@ const ShareCard = () => {
     });
 
     peerRef.current = peer;
-    userDetails.setpeerState(peer);
     peer.on("signal", (data) => {
       userDetails.socket.emit("accept-signal", {
         signalData: data,
         to: partnerId,
       });
-      setcurrentConnection(true);
       setacceptCaller(false);
       setterminateCall(true);
-      toast.success(`Successful connection with ${partnerId}`);
     });
+
+    peer.on("connect", () => onPeerConnected(peer));
 
     peer.on("data", (data) => {
       const parsedData = JSON.parse(data);
@@ -258,7 +262,6 @@ const ShareCard = () => {
         fileSize: data.fileSize,
       });
       setfileNameState(data.fileName);
-      setname(data.fileName);
     } else if (data.done) {
       workerRef.current?.postMessage("download");
     } else {
@@ -338,7 +341,12 @@ const ShareCard = () => {
         </CardHeader>
         {}
         <CardContent className="mt-1">
-          <form>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!terminateCall) handleConnectionMaking();
+            }}
+          >
             <div className="grid w-full items-center gap-4">
               <div className="flex flex-col gap-y-1">
                 <Label htmlFor="name">My Token</Label>
@@ -401,7 +409,9 @@ const ShareCard = () => {
                   <div className=" border rounded-lg  px-3 py-2 text-sm h-10 w-full ease-in-out duration-500 transition-all select-none">
                     {currentConnection
                       ? `Connected to ${partnerId}`
-                      : "No connection"}
+                      : terminateCall
+                        ? `Connecting to ${partnerId}…`
+                        : "No connection"}
                   </div>
                   <>
                     {terminateCall ? (
