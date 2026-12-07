@@ -69,7 +69,7 @@ Users want something that works in any modern browser, needs no account, and kee
 | US-19 | user | pair with a short code like `ZIP-7K4Q` | I can read it aloud or type it on a phone | ⏳ Planned ([3.4](./ROADMAP.md#34-short-room-codes)) |
 | US-20 | user | see speed and time remaining | I know how long to wait | ⏳ Planned ([3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining)) |
 | US-21 | phone user | install Zippy on my home screen | it feels like an app | ⏳ Planned, optional ([3.6](./ROADMAP.md#36-pwa-optional)) |
-| US-22 | privacy-conscious user | see a safety code that matches my peer's | I know nobody sits between us | ⏳ Planned ([3.8](./ROADMAP.md#38-safety-code)) |
+| US-22 | privacy-conscious user | see a safety code that matches my peer's | I can detect someone sitting between us | ⏳ Planned ([3.8](./ROADMAP.md#38-safety-code)) |
 | US-23 | phone user | keep my screen awake, and be warned before closing, during a transfer | a long transfer doesn't die halfway | ⏳ Planned ([3.7](./ROADMAP.md#37-keep-transfers-alive)) |
 | US-24 | receiver | decline a request, and have new callers told I'm busy while connected | nobody can take over my session | ⏳ Planned ([3.9](./ROADMAP.md#39-decline-and-busy)) |
 
@@ -121,10 +121,11 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | FR-30 | Progress shows transfer speed and time remaining | FR-10 | 3.5 |
 | FR-31 | Installable as a PWA (optional) | — | 3.6 |
 | FR-32 | During a transfer the screen stays awake where supported, and leaving the page asks for confirmation | — | 3.7 |
-| FR-33 | Both sides show the same safety code derived from the connection's DTLS fingerprints | — | 3.8 |
+| FR-33 | Both sides show the same safety code (≥ 64 bits, e.g. six words) derived from the connection's DTLS fingerprints | — | 3.8 |
 | FR-34 | The callee can decline a request; a callee that is connected or already prompting declines new requests as busy; the caller is told within 1 s | FR-5 | 3.9 |
 | FR-35 | Pages send security headers; `/share` can't be framed | — | 2.8 |
-| FR-36 | Upload is possible only while connected and idle; download only once the file is complete; connecting to your own token is refused; copy actions report failure | FR-7, FR-10, FR-2 | B5, B6, B7, B9 |
+| FR-37 | The landing page wakes the signaling server; `/share` shows a "waking up" notice only when the socket is slow to connect | FR-17 | 5.7 |
+| FR-36 | Upload is possible only while connected and idle; download only once the file is complete; connecting to your own token is refused; copy actions report failure | — (tightens FR-2, FR-4, FR-8, FR-11) | B5, B6, B7, B9 |
 
 ## 7. Success metrics
 
@@ -135,7 +136,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | Pairing success rate | `peer_connected` / `signal_sent` | ≥ 90% on the same network |
 | Transfer completion rate | `transfer_completed` / `transfer_started` | ≥ 95% |
 | Time to first transfer | Page load → first `transfer_completed` | p50 < 30 s |
-| Throughput (LAN) | bytes / duration | ≥ 18 MB/s for 100 MB on the benchmark machine (3× the v0.1 baseline of 6.7 MB/s, [Benchmarks.md](./Benchmarks.md#baseline-v01)) |
+| Throughput (LAN) | bytes / duration | ≥ 20 MB/s for 100 MB on the benchmark machine (3× the v0.1 baseline of 6.7 MB/s, [Benchmarks.md](./Benchmarks.md#baseline-v01)) |
 | TURN reliance | share of sessions with `ice_type = relay` | Tracked (cost driver) |
 
 ## 8. Non-functional requirements
@@ -149,7 +150,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | Security | No known critical/high advisories in production dependencies | ❌ `npm audit --omit=dev` reports several in client and server | ✅ Patch updates + Dependabot (5.4 A), majors in 5.4 B |
 | Security | The user can check that nobody intercepted the connection; consent can't be clickjacked | ❌ | ✅ Safety code (3.8), `frame-ancestors 'none'` (2.8) |
 | Performance | UI stays responsive during large transfers | ⚠️ Partial: reassembly runs in a worker, JSON parsing runs on the main thread | ✅ No per-chunk JSON; hashing in a worker |
-| Performance | Throughput on a LAN | 4.9–6.7 MB/s between two local browsers (baseline v0.1); JSON adds 3–4× to the wire | ≥ 3× the v0.1 baseline (≥ 18 MB/s at 100 MB), measured in 4.5 B |
+| Performance | Throughput on a LAN | 4.9–6.7 MB/s between two local browsers (baseline v0.1); JSON adds 3–4× to the wire | ≥ 3× the v0.1 baseline (≥ 20 MB/s at 100 MB), measured in 4.5 B |
 | Capacity | Large files | ⚠️ Limited by receiver RAM (whole file in memory) and JSON overhead | ✅ Multi-GB with roughly constant memory (1.2, 1.3) |
 | Integrity | Received file equals sent file | Unchecked | ✅ SHA-256 verified (1.4) |
 | Availability | Signaling server reachable within 5 s | ⚠️ Free-tier cold starts can take longer | `/health` for uptime checks (2.7); the landing page wakes the server early (5.7) |
@@ -202,6 +203,6 @@ Landing "/" ──"Start sharing files"──► /share
 |---|---|---|
 | v0.1.x | Done: repo hygiene, renames and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3), baseline benchmark (4.5 A), bug fixes B1, B3, B4. Next: security patches (5.4 A, 2.6 A), bugs B5, B6, B7, B9, accessible names (4.6), E2E smoke (4.2 A), one peer module (1.0, fixes B2, B8, B10), unit tests and CI guards (4.1 A, 4.3 B) | Fewer crashes, stuck states and corrupt files; patched dependencies |
 | v0.2 | 1.1–1.4 (1.6 if the 1.2 benchmark gate calls for it), Firefox E2E (4.2 B), benchmark after (4.5 B) | Faster transfers, multi-GB files, "verified ✓" |
-| v0.3 | Server in TypeScript (2.1), ICE + trickle (1.5), 2.2–2.8, server tests (4.1 B), major upgrades (5.4 B), bundle and render performance (5.6), early server wake-up (5.7) | Cross-network connections, clear error messages, a safer server |
+| v0.3 | Server in TypeScript (2.1), origin allowlist incl. WebSockets (2.3), ICE + trickle (1.5), 2.2, 2.4–2.8, server tests (4.1 B), major upgrades (5.4 B), bundle and render performance (5.6), early server wake-up (5.7) | Cross-network connections, clear error messages, a safer server |
 | v0.4 | Phase 3 (3.1–3.9) | Multi-file and folder queue, pause/resume, room codes, speed and ETA, decline/busy, safety code, keep-alive, installable app |
 | v1.0 | docker compose (4.4), README rewrite (5.3) | Public-ready project with demo, diagram and benchmarks |

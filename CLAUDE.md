@@ -22,7 +22,7 @@ Read the relevant doc before changing behaviour, and **update it in the same PR*
 | [docs/Technical_Decisions.md](docs/Technical_Decisions.md) | ADRs. 001–012 describe today's code; 013+ are *Proposed* for the plan |
 | [docs/Database.md](docs/Database.md) | In-memory server and browser state (no DB) |
 | [docs/PRD.md](docs/PRD.md) | User stories, requirements, targets, release plan |
-| [docs/Benchmarks.md](docs/Benchmarks.md) | How transfer speed and memory are measured, and the results (baseline v0.1, later after Phase 1) |
+| [docs/Benchmarks.md](docs/Benchmarks.md) | How transfer speed and memory are measured, and the results (baseline v0.1; "after" numbers once 1.1–1.4 land) |
 
 Each doc separates **current (v0.1)** from **planned** sections. When a PR implements something planned: move it into the "current" section, mark the ADR *Accepted* (and the old one *Superseded*), and tick the roadmap item. File links in docs use line anchors (`ShareCard.tsx#L120`); fix them when code moves.
 
@@ -113,4 +113,4 @@ Use Node 22+ locally (Node 20 is end-of-life; Docker/CI move to 24 LTS in 5.4). 
 - Toasts: `react-hot-toast` only, through the single `<AppToaster />` in the root layout. Don't mount another `<Toaster />`; it would show every toast twice.
 - `components/ui/` is copied shadcn/Aceternity code. Prefer composing it over rewriting it, and delete anything that becomes unused.
 - Existing duplication to remove, not copy: `callUser` and `acceptUser` in `ShareCard.tsx` repeat the same `data`/`close`/`error` handlers (fixed by ROADMAP 1.0).
-- Dependencies: `npm audit --omit=dev` reports critical/high advisories in both packages until ROADMAP 5.4 A lands. Don't add packages with known advisories.
+- Dependencies: `npm audit --omit=dev` reports critical/high advisories in both packages. ROADMAP 5.4 A fixes what patch/minor updates can; Next.js's own advisories need the major upgrade in 5.4 B. Don't add packages with known advisories.

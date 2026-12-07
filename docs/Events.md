@@ -130,7 +130,7 @@ Worker: [Client/app/receiveWorker.ts](../Client/app/receiveWorker.ts), created o
 Notes:
 - The worker divides by 16 000 while the sender slices 16 384 bytes, so progress stops short of 100% (≈ 97% computed; 92–97% observed in the [benchmark](./Benchmarks.md#baseline-v01)).
 - `startTime` and `prevProgress` are never reset, so `timeTaken` and progress throttling are wrong for every file after the first.
-- Both are fixed when the worker is replaced by streaming to disk ([ROADMAP 1.3](./ROADMAP.md#13-stream-received-files-to-disk)).
+- The 16 000 vs 16 384 mismatch is fixed in [ROADMAP 1.1](./ROADMAP.md#11-send-raw-bytes-not-json) (progress counted in bytes against one shared constant); the counters go away when the worker is replaced by streaming to disk ([ROADMAP 1.3](./ROADMAP.md#13-stream-received-files-to-disk)).
 
 ---
 

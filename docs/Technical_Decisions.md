@@ -242,7 +242,7 @@ Last updated: 2026-12-08.
 
 **Decision.**
 1. **First:** honour stream backpressure. When `peer.write(frame)` returns `false`, stop reading the file and wait for `drain`.
-2. **If benchmarks show a throughput cap** (64 KiB in flight is small for fast or high-latency links): manage the `RTCDataChannel` directly, with `bufferedAmountLowThreshold` ≈ 1 MiB and pausing above a high-water mark of ≈ 4–8 MiB, resuming on `bufferedamountlow`. This needs `simple-peer`'s private `_channel`, or dropping `simple-peer` ([ADR-002](#adr-002-simple-peer-as-the-webrtc-wrapper)). Decided by the benchmark gate after 1.2: if 100 MB runs below 18 MB/s because of the 64 KiB cap, do [ROADMAP 1.6](./ROADMAP.md#16-replace-simple-peer-with-a-native-peer-module) ([ADR-022](#adr-022-native-rtcpeerconnection-instead-of-simple-peer)) rather than reach into `_channel`.
+2. **If benchmarks show a throughput cap** (64 KiB in flight is small for fast or high-latency links): manage the `RTCDataChannel` directly, with `bufferedAmountLowThreshold` ≈ 1 MiB and pausing above a high-water mark of ≈ 4–8 MiB, resuming on `bufferedamountlow`. This needs `simple-peer`'s private `_channel`, or dropping `simple-peer` ([ADR-002](#adr-002-simple-peer-as-the-webrtc-wrapper)). Decided by the benchmark gate after 1.2: if 100 MB runs below 20 MB/s because of the 64 KiB cap, do [ROADMAP 1.6](./ROADMAP.md#16-replace-simple-peer-with-a-native-peer-module) ([ADR-022](#adr-022-native-rtcpeerconnection-instead-of-simple-peer)) rather than reach into `_channel`.
 - Read the file with `blob.slice(a, b).arrayBuffer()` (or `file.stream()`), not a new `FileReader` per chunk.
 
 **Consequences.**
@@ -325,7 +325,7 @@ Last updated: 2026-12-08.
 - **Shared protocol types:** socket event names, payload types and error codes live once in repo-root `shared/protocol.ts`, imported by both packages. The server's Docker build context becomes the repo root (Render: Dockerfile path `Server/Dockerfile`, context `.`); the client enables `experimental.externalDir` and a `@shared/*` path. Data-channel constants stay client-only in `Client/lib/transfer/protocol.ts`. No hand-kept duplicate types.
 - **Validation:** every incoming payload checked at the boundary (`zod`, or hand-written guards). Bad input → `error` event with a stable `code`; never a silent drop.
 - **Identity:** a socket's token is bound to `socket.id` on the server; the payload's `socketId` is ignored.
-- **CORS:** `CORS_ORIGINS` env, comma-separated, shared by Express and Socket.io.
+- **CORS:** `CORS_ORIGINS` env, comma-separated, shared by Express and Socket.io. Socket.io also gets an `allowRequest` origin check, because browsers don't apply CORS to WebSockets and engine.io's `cors` option never rejects a connection.
 - **Rate limiting:** in-memory token buckets per IP (connections) and per socket (signaling events).
 - **Logging:** `pino` JSON logs. Never log SDP, ICE candidates or tokens at `info`.
 - **Operations:** `GET /health`; graceful shutdown on `SIGTERM`/`SIGINT`.
@@ -396,8 +396,8 @@ Last updated: 2026-12-08.
 **Context.** simple-peer has had no release since 2022. It holds writes once the channel's `bufferedAmount` passes a fixed 64 KiB (`MAX_BUFFERED_AMOUNT`), which can cap throughput on fast or high-latency links; the channel's own flow control (`bufferedAmountLowThreshold`) is reachable only through the private `_channel`. It delivers strings as `Buffer`s and brings Node stream and `Buffer` polyfills into the `/share` bundle.
 
 **Decision.**
-- **Gate:** after [ROADMAP 1.2](./ROADMAP.md#12-backpressure), run `BENCH_SIZES=100,1024 npm run bench`. If 100 MB runs below 18 MB/s (3× v0.1) and the 64 KiB cap is the limit, replace simple-peer. Otherwise keep it and close 1.6 with the numbers.
-- If replaced: keep the 1.0 interface (`createPeer({ initiator })` → `{ peer, send, subscribe }`) and implement it on `RTCPeerConnection` with one ordered data channel, `binaryType = "arraybuffer"` and `bufferedAmountLowThreshold`-based backpressure ([ADR-014](#adr-014-sender-backpressure) option 2).
+- **Gate:** after [ROADMAP 1.2](./ROADMAP.md#12-backpressure), run `BENCH_SIZES=100,1024 npm run bench`. If 100 MB runs below 20 MB/s (3× the v0.1 baseline of 6.7 MB/s) and the 64 KiB cap is the limit, replace simple-peer. Otherwise keep it and close 1.6 with the numbers.
+- If replaced: keep `createPeer({ initiator })`, `send` and `subscribe` from 1.0; the simple-peer `peer` field becomes equivalent `signal()` / `destroy()` methods and `connect` / `close` / `error` events. Implement it on `RTCPeerConnection` with one ordered data channel, `binaryType = "arraybuffer"` and `bufferedAmountLowThreshold`-based backpressure ([ADR-014](#adr-014-sender-backpressure) option 2).
 
 **Consequences.**
 - ➕ Direct flow control, no Buffer-vs-string ambiguity, smaller `/share` bundle, no unmaintained dependency.

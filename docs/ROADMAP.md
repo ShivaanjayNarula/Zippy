@@ -14,7 +14,7 @@ Last updated: 2026-12-08. Progress is tracked in [issue #34](https://github.com/
 
 | Rule | Detail |
 |---|---|
-| One item → one issue → one PR | Don't bundle items. Small, reviewable PRs |
+| One item → one issue → one PR | Don't bundle items. Small, reviewable PRs. Exception: small B-items may share one PR (one issue each; the PR closes all of them), as B1/B3/B4 did |
 | Branch name | `<type>/<id>-<slug>`, e.g. `perf/1.1-binary-chunks`, `chore/5.1-repo-hygiene` |
 | Issue title | `[<id>] <title>`, e.g. `[1.2] Add backpressure to the sender` |
 | PR description | Links the issue (`Closes #<n>`), says what changed, how it was tested, and which docs were updated |
@@ -43,14 +43,14 @@ The phases are grouped by theme, not by the order they should be done in. Some i
 | 2 | [4.3](#43-github-actions-ci) part 1 (lint + type-check + build) | ✅ Done. Every later PR gets checked automatically |
 | 3 | [4.5](#45-benchmarks) part A: benchmark harness + baseline on v0.1 | ✅ Done. The "before" numbers had to be measured before Phase 1 changes the transfer engine |
 | 4 | [B1, B3, B4](#bugs-found-in-code-review) | ✅ Done |
-| 5 | [5.4](#54-upgrade-dependencies) A, [2.6](#26-structured-logging) A | The live client and server carry critical/high advisories (`npm audit --omit=dev`), and the server logs SDP, which contains IP addresses. Both are small and need no design |
+| 5 | [5.4](#54-upgrade-dependencies) A, [2.6](#26-structured-logging) A | The live client and server carry critical/high advisories (`npm audit --omit=dev`; Next.js's own advisories need a major upgrade, so 5.4 A triages them and pulls 5.4 B forward if any apply to this app), and the server logs SDP, which contains IP addresses. Both are small and need no design |
 | 6 | [B5, B6, B7, B9](#bugs-found-in-code-review) | Small user-facing bugs, one of them silent data corruption (B5). B8 and B10 sit in code that 1.0 rewrites, so 1.0 fixes them, as with B2 |
 | 7 | [4.6](#46-accessible-names-and-stable-selectors), then [4.2](#42-end-to-end-tests-playwright) A | Accessible names give the E2E tests stable role-based selectors; the E2E smoke test, running in CI, then guards 1.0 and Phase 1 |
 | 8 | [1.0](#10-one-peer-module-shared-by-caller-and-callee) (fixes B2, B8, B10) | Removes the duplicated caller/callee code so every later item changes one place, not two |
 | 9 | [4.1](#41-unit-and-integration-tests-vitest) A, [4.3](#43-github-actions-ci) B | A unit-test runner before 1.1's codec test; duplication, unused-code and link guards before the big rewrites |
 | 10 | [1.1](#11-send-raw-bytes-not-json) → [1.2](#12-backpressure) → [1.6](#16-replace-simple-peer-with-a-native-peer-module) gate → [1.3](#13-stream-received-files-to-disk) (with [4.2](#42-end-to-end-tests-playwright) B) → [1.4](#14-sha-256-integrity-check) | Each builds on the previous one. The 1.6 gate uses 1.2's benchmark to decide whether simple-peer stays |
 | 11 | [4.5](#45-benchmarks) part B: "after" numbers | Produces the README table |
-| 12 | [2.1](#21-migrate-the-server-to-typescript) (starts 4.1 B) → [1.5](#15-ice-servers-stun-turn-from-env-trickle-ice) → [2.2](#22-fix-the-userroommap-leak) → [2.3](#23-cors-allowlist-from-env) → [2.4](#24-validate-inputs-and-report-errors) → [2.5](#25-rate-limiting) → [2.6](#26-structured-logging) B → [2.7](#27-health-check-graceful-shutdown-production-start) → [2.8](#28-security-headers) | The server moves to TypeScript before 1.5 rewrites signaling, so that code is written once. 1.5 doesn't affect the benchmark (same machine, no TURN), so it can wait for 2.1 |
+| 12 | [2.1](#21-migrate-the-server-to-typescript) (starts 4.1 B) → [2.3](#23-cors-allowlist-from-env) → [1.5](#15-ice-servers-stun-turn-from-env-trickle-ice) → [2.2](#22-fix-the-userroommap-leak) → [2.4](#24-validate-inputs-and-report-errors) → [2.5](#25-rate-limiting) → [2.6](#26-structured-logging) B → [2.7](#27-health-check-graceful-shutdown-production-start) → [2.8](#28-security-headers) | The server moves to TypeScript before 1.5 rewrites signaling, so that code is written once. 2.3 comes before 1.5 so the server checks origins before it hands out TURN credentials. 1.5 doesn't affect the benchmark (same machine, no TURN), so it can wait |
 | 13 | [5.4](#54-upgrade-dependencies) B → [5.6](#56-bundle-and-render-performance) → [5.7](#57-wake-the-server-early) | Upgrade the framework, then trim the bundle, before building new UI on it |
 | 14 | [3.3](#33-qr-code-and-share-link-fixes) → [3.5](#35-transfer-speed-and-time-remaining) → [3.9](#39-decline-and-busy) → [3.7](#37-keep-transfers-alive) → [3.1](#31-multiple-files-and-folders-with-a-queue) → [3.2](#32-pause-resume-cancel-and-resume-after-a-dropped-connection) → [3.4](#34-short-room-codes) → [3.8](#38-safety-code) → [3.6](#36-pwa-optional) | Small independent items first; 3.2 needs 3.1; the PWA comes last because its service worker must coexist with StreamSaver's (1.3) |
 | 15 | [4.4](#44-docker-compose), then [5.3](#53-rewrite-the-readme) last | The README needs the benchmark table, demo GIF and final setup steps |
@@ -88,7 +88,7 @@ These are not in the original plan but are real defects in today's code. They ar
 | B9 | Copy actions fail on non-secure origins (`navigator.clipboard` is undefined over `http://<LAN IP>`), and ShareCard toasts "Copied" before writing | `ShareCard.tsx`, `ShareLink.tsx` | One `copyText(text, label)` helper used by both: awaits `writeText`, success toast after it resolves, error toast otherwise | _to be created_ |
 | B10 | `details` is sent only from a `connect` listener added in an effect; if the socket connected first, the token is never registered | `ShareCard.tsx` | Fixed by [1.0](#10-one-peer-module-shared-by-caller-and-callee): register immediately when `socket.connected` | _to be created_ |
 
-Other defects from the earlier review are fixed as part of a phase item: worker chunk-size mismatch and counters (1.3), lost MIME type (1.3), callee without ICE config (1.5), client-trusted `socketId` (2.4), endless spinner on unknown token (2.4), SDP in logs (2.6), `nodemon` in production (2.7), wrong share-link domain (3.3), `nanoid` not declared (5.4).
+Other defects from the earlier review are fixed as part of a phase item: worker chunk-size mismatch (1.1), worker counters not reset between files (1.3), lost MIME type (1.3), caller and callee using different ICE config (1.5), client-trusted `socketId` (2.4), endless spinner on unknown token (2.4), SDP in logs (2.6), `nodemon` in production (2.7), wrong share-link domain (3.3), `nanoid` not declared (5.4).
 
 ---
 
@@ -121,7 +121,7 @@ Today each 16 KiB chunk goes through `Array.from(uint8ArrayChunk)` and `JSON.str
 - Chat moves onto the same framing.
 - Messages this item introduces: `hello {v, features}` (both sides on `connect`; a mismatched `v` shows "please reload"), `chat {text}`, `file-offer {fileId, name, size, mime}` and `file-end {fileId}`. The sender streams data frames right after `file-offer`; the accept step comes in 1.3 ([API.md §7.3](./API.md#73-data-channel-v2)).
 - One module, `lib/transfer/protocol.ts`, holds `FRAME_SIZE = 16 * 1024` (type byte included, so a data frame carries 16 383 file bytes) and the frame types. Sender, receiver and worker import it. The receiver computes progress from bytes received / `size`, so it reaches 100% (the worker's separate 16 000 goes away).
-- Progress moves out of per-chunk React state into `lib/transfer/progress.ts`: a small store read with `useSyncExternalStore` that notifies at most once per animation frame (≤ ~10 updates/s), shown by a small progress component. Without it, the faster sender would trigger over 1 000 `setState` calls per second.
+- Progress moves out of per-chunk React state into `lib/transfer/progress.ts`: a small store read with `useSyncExternalStore` that notifies at most once per animation frame **and** at most ~10 times per second, shown by a small progress component. Without it, the faster sender would trigger over 1 000 `setState` calls per second.
 
 **Acceptance:** bytes on the wire ≈ file size (+ < 1% framing); no `JSON.stringify` of file bytes anywhere; chat still works; a unit test (4.1 A) round-trips encode → decode for both frame types; receiver progress reaches exactly 100%; progress re-renders ≤ ~10/s; E2E green; benchmark before/after in the PR.
 
@@ -134,9 +134,9 @@ The send loop writes chunks as fast as the file can be read. On large files the 
 - If benchmarks show that caps LAN throughput, switch to the channel's `bufferedAmountLowThreshold` / `bufferedamountlow` with a larger high-water mark (see ADR-014).
 - Read the file with `Blob.slice().arrayBuffer()` (or `file.stream()`) instead of a new `FileReader` per chunk.
 
-- simple-peer holds writes once `bufferedAmount` passes a fixed 64 KiB (`MAX_BUFFERED_AMOUNT`), which may cap throughput on fast or high-latency links. After this item, run `BENCH_SIZES=100,1024 npm run bench`: if 100 MB runs below 18 MB/s because of that cap, do [1.6](#16-replace-simple-peer-with-a-native-peer-module) next instead of reaching into simple-peer's private `_channel`; otherwise close 1.6 as not needed, with the numbers.
+- simple-peer holds writes once `bufferedAmount` passes a fixed 64 KiB (`MAX_BUFFERED_AMOUNT`), which may cap throughput on fast or high-latency links. After this item, run `BENCH_SIZES=100,1024 npm run bench`: if 100 MB runs below 20 MB/s (3× the v0.1 baseline) because of that cap, do [1.6](#16-replace-simple-peer-with-a-native-peer-module) next instead of reaching into simple-peer's private `_channel`; otherwise close 1.6 as not needed, with the numbers.
 
-**Acceptance:** `BENCH_SIZES=2048 npm run bench` completes with the sender tab's memory roughly flat; no stalls; throughput is not lower than after 1.1 alone.
+**Acceptance:** `BENCH_SIZES=100,1024 npm run bench`: the sender tab's peak memory is about the same for 1 GB as for 100 MB (judge the sender only; the receiver still holds the whole file until 1.3); no stalls; throughput is not lower than after 1.1 alone.
 
 ### 1.3 Stream received files to disk
 `perf` `client` · Depends on 1.1, 1.2 · ADR: [ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk) · Issue [#4](https://github.com/ShivaanjayNarula/Zippy/issues/4)
@@ -150,7 +150,7 @@ The send loop writes chunks as fast as the file can be read. On large files the 
 - Fixes along the way: reset all counters between files; keep the sender's MIME type; delete `file-saver` and the worker's Blob assembly. (The shared frame-size constant arrives earlier, in 1.1.)
 - Firefox joins the E2E suite in this PR ([4.2](#42-end-to-end-tests-playwright) B) to cover the StreamSaver path.
 
-**Acceptance:** `BENCH_SIZES=4096 npm run bench`: the receiver tab's memory stays roughly flat in Chrome (FSA path), and a 4 GB manual run does the same in Firefox (StreamSaver path); progress reaches exactly 100%; the saved file has the right name.
+**Acceptance:** `BENCH_SIZES=4096 npm run bench`: the receiver tab's memory stays roughly flat in Chrome (FSA path; headless Playwright can't drive the native save picker, so the bench stubs `showSaveFilePicker` with an origin-private-file-system handle via `page.addInitScript`), and a 4 GB manual run does the same in Firefox (StreamSaver path); progress reaches exactly 100%; the saved file has the right name.
 
 ### 1.4 SHA-256 integrity check
 `feature` `client` · Depends on 1.1, 1.3 · ADR: [ADR-016](./Technical_Decisions.md#adr-016-incremental-sha-256-integrity-check) · Issue [#5](https://github.com/ShivaanjayNarula/Zippy/issues/5)
@@ -172,6 +172,7 @@ The code uses public demo TURN credentials (`openrelayproject`, and `numb.viagen
 
 - Add `stun:stun.l.google.com:19302`.
 - Read TURN settings from server environment variables. The server hands out short-lived TURN credentials (coturn `use-auth-secret`, or Metered's credentials API) through a socket event with an ack, `ice-servers` → `{ iceServers, ttl }`, which the client sends before each new peer. No HTTP endpoint: it would need CORS (today Express refuses every cross-origin read) and a second request to a cold server. No long-lived secret ships in the client bundle; anything in `NEXT_PUBLIC_*` is public.
+- TURN relays cost bandwidth, so credentials go only to allowed origins (2.3's `allowRequest` check, which lands first) and `ice-servers` is limited per socket (e.g. 10 per minute) until 2.5's general limits exist.
 - Use the same config for caller and callee (the `createPeer` from 1.0 is the one place to change).
 - Turn on `trickle: true`. Trickle sends many signal messages per side, so: relay every signal message (not just one offer and one answer); the callee must **queue** candidates that arrive before the user clicks accept; incoming candidates must not re-trigger the "incoming connection" UI.
 
@@ -182,7 +183,7 @@ The code uses public demo TURN credentials (`openrelayproject`, and `numb.viagen
 
 simple-peer has had no release since 2022, caps data in flight at a fixed 64 KiB, hides the data channel's own flow control behind a private field, delivers strings as `Buffer`s, and brings Node polyfills into the `/share` bundle.
 
-- Keep the `createPeer` / `{ peer, send, subscribe }` interface from 1.0 and reimplement it on `RTCPeerConnection` with one ordered data channel, `binaryType = "arraybuffer"` (strings arrive as strings, binary as `ArrayBuffer`) and `bufferedAmountLowThreshold` for backpressure (ADR-014 option 2).
+- Keep `createPeer`, `send` and `subscribe` from 1.0. The `peer` field (a simple-peer instance in 1.0) becomes equivalent `signal()` / `destroy()` methods and `connect` / `close` / `error` events, so `ShareCard`'s `startPeer` changes in this PR. Reimplement on `RTCPeerConnection` with one ordered data channel, `binaryType = "arraybuffer"` (strings arrive as strings, binary as `ArrayBuffer`) and `bufferedAmountLowThreshold` for backpressure (ADR-014 option 2).
 - Remove `simple-peer` and `@types/simple-peer`.
 - **Only if the gate in [1.2](#12-backpressure) says so.** Otherwise close this item with the benchmark numbers.
 
@@ -215,7 +216,9 @@ The `disconnect` handler cleans `userIdMap` and `uniqueIdMap` but never `userRoo
 
 Today Express gets `["*"]`, which matches no origin, and **Socket.io gets `origin: "*"`, so any website can open a signaling socket**. Replace both with `CORS_ORIGINS`, a comma-separated list, used by both Express and Socket.io.
 
-**Acceptance:** a request from an origin not in the list is refused; local dev works with `CORS_ORIGINS=http://localhost:3000`.
+Browsers don't apply CORS to WebSockets, and engine.io's `cors` option only omits the response header; it never rejects a connection. So Socket.io also gets an `allowRequest` check that refuses a handshake whose `Origin` header isn't in `CORS_ORIGINS`.
+
+**Acceptance:** an HTTP request and a websocket-only Socket.io client (`transports: ["websocket"]`) from an origin not in the list are both refused (test in 4.1 B); local dev works with `CORS_ORIGINS=http://localhost:3000`.
 
 ### 2.4 Validate inputs and report errors
 `security` `bug` `server` `client` · Issue [#10](https://github.com/ShivaanjayNarula/Zippy/issues/10)
@@ -325,19 +328,20 @@ Phones dim and lock during long transfers, and the browser then throttles or kil
 ### 3.8 Safety code
 `security` `feature` `client` · Issue _to be created_
 
-The signaling server relays the SDP, so a malicious or compromised server could put itself between the two browsers. A short code that both people compare proves it didn't.
+The signaling server relays the SDP, so a malicious or compromised server could put itself between the two browsers. A code that both people compare detects that.
 
-- Both sides show a 6-digit code derived from SHA-256 of the two DTLS fingerprints (`a=fingerprint` lines of the local and remote SDP, sorted so both sides compute the same input). The SDPs already pass through the app's `signal` handlers.
+- Both sides show a code derived from SHA-256 of the two DTLS fingerprints (`a=fingerprint` lines of the local and remote SDP, sorted so both sides compute the same input).
+- The code carries **at least 64 bits**, e.g. six words from a 2 048-word list (~66 bits). An attacking server controls a certificate on each side and can regenerate them until the two codes match; that search is a birthday search, so a short code (6 digits ≈ 20 bits) would fall in seconds. The SDPs already pass through the app's `signal` handlers.
 - Shown next to "Connected to …", with one line explaining when to compare it.
 
-**Acceptance:** the code matches on both sides of a real connection; a unit test shows that changing one fingerprint changes the code.
+**Acceptance:** the code matches on both sides of a real connection; a unit test shows that changing one fingerprint changes the code; the code has ≥ 64 bits.
 
 ### 3.9 Decline and busy
 `feature` `client` `server` · Issue _to be created_
 
 Today a callee can only ignore a request, and a second caller's request replaces the first one's offer, even while connected. Accepting it replaces the live peer.
 
-- Client → server `decline { to, reason: "declined" | "busy" }`; server → caller `declined { from, reason }` ([API.md §7.2](./API.md#72-socketio-v2)). The server accepts the new event alongside the v0.1 events for one release.
+- Client → server `decline { to, reason: "declined" | "busy" }`; server → caller `declined { from, reason }` ([API.md §7.2](./API.md#72-socketio-v2)). The server accepts the new event alongside the existing events for one release.
 - The callee gets a Decline button. A callee that is already connected, or already showing a prompt, declines new requests with `busy` automatically.
 
 **Acceptance:** the caller sees "<id> declined" or "<id> is busy" within 1 s; an incoming request never replaces a live connection (E2E).
@@ -390,7 +394,7 @@ The bundle-size report moved to [5.6](#56-bundle-and-render-performance).
 ### 4.5 Benchmarks
 `tooling` `docs` · Issue [#24](https://github.com/ShivaanjayNarula/Zippy/issues/24)
 
-**Status: part A done.** The harness is `Client/bench/` (`npm run bench`) and the baseline is in [Benchmarks.md](./Benchmarks.md). Part B (after Phase 1) is still to do, so the issue stays open.
+**Status: part A done.** The harness is `Client/bench/` (`npm run bench`) and the baseline is in [Benchmarks.md](./Benchmarks.md). Part B (after 1.4, step 11) is still to do, so the issue stays open.
 
 Measure transfer speed and peak memory for 10 MB, 100 MB and 1 GB files **before** Phase 1 (part A, on today's code) and **after** (part B). Keep the harness in the repo (Playwright-driven, so it's repeatable) and put the table in the README, e.g. "4× faster, constant memory for multi-GB files".
 
@@ -399,7 +403,7 @@ Measure transfer speed and peak memory for 10 MB, 100 MB and 1 GB files **before
 ### 4.6 Accessible names and stable selectors
 `tooling` `client` · Issue _to be created_
 
-Icon-only buttons (copy token, share, copy link, upload, download, send, terminate) have no accessible name, three labels share `htmlFor="name"` while only one input has that id, and connection status changes aren't announced. The test helpers fall back to lucide icon classes and CSS for the same reason.
+Icon-only buttons (copy token, share, copy link, upload, download, send) have no accessible name, three labels share `htmlFor="name"` while only one input has that id, and connection status changes aren't announced. The test helpers fall back to lucide icon classes and CSS for the same reason.
 
 - `aria-label` on every icon-only button; unique `id`/`htmlFor` pairs; connection status in a `role="status"` live region.
 - `tests/support/sharePage.ts` switches to `getByRole` / `getByLabel`.
@@ -443,12 +447,12 @@ The root README still says "z1ppie", lists Node v14, and repeats the Client and 
 ### 5.4 Upgrade dependencies
 `tooling` `client` `server` · Issue [#28](https://github.com/ShivaanjayNarula/Zippy/issues/28)
 
-- **Part A (step 5, now): security patches inside the current majors.** `npm audit --omit=dev` reports critical/high advisories in the client (`next@14.2.15`; `ws`, `socket.io-parser`, `postcss`, `nanoid` transitively) and in the internet-facing server (`express`, `body-parser`, `path-to-regexp`, `proxy-addr`, `engine.io`, `socket.io-parser`, `ws`). Update to the latest patch/minor of each (Next 14.2.x, Express 4.x, Socket.io 4.x; `npm audit fix` without `--force`), add `.github/dependabot.yml` (weekly, both packages), deploy the server first. Advisories that need a major upgrade are listed in the PR and fixed in part B.
+- **Part A (step 5, now): security patches inside the current majors.** `npm audit --omit=dev` reports critical/high advisories in the client (`next@14.2.15`; `ws`, `socket.io-parser`, `postcss`, `nanoid` transitively) and in the internet-facing server (`express`, `body-parser`, `path-to-regexp`, `proxy-addr`, `engine.io`, `socket.io-parser`, `ws`). Update to the latest patch/minor of each (Next 14.2.x, Express 4.x, Socket.io 4.x; `npm audit fix` without `--force`), add `.github/dependabot.yml` (weekly, both packages), deploy the server first. Advisories that need a major upgrade are listed in the PR and fixed in part B. **Next.js's own advisories are among them**: `npm audit` offers only a major upgrade for `next`, and 14.2.35 is the last 14.x. The 5.4 A PR checks which apply to this app (no middleware, no server actions, no `next/image` optimisation of remote images) and, if any do, moves 5.4 B up to step 6.
 - **Part B (step 13): major upgrades**, below.
 - **Node:** the plan says Node 20+, but Node 20 reached end-of-life in April 2026. Target **Node 22 LTS minimum, Node 24 LTS** in Docker and CI; add `engines` and `.nvmrc`.
 - **Next.js:** the plan says 14 → 15. Next 16 has been out since late 2025, so decide at upgrade time whether to go straight to 16. Either way this brings React 19, which affects `@types/react`, Radix, framer-motion and `next-themes` versions. The app reads search params with the client `useSearchParams` hook, so the async request-API change mainly affects server components (little impact here).
 - Declare `nanoid` explicitly (only installed transitively today).
-- Review `simple-peer` (no release since 2022) after Phase 1; see [ADR-002](./Technical_Decisions.md#adr-002-simple-peer-as-the-webrtc-wrapper).
+- `simple-peer` (no release since 2022) is decided by the benchmark gate in [1.6](#16-replace-simple-peer-with-a-native-peer-module), not here.
 
 ---
 
