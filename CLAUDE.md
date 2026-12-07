@@ -6,7 +6,7 @@ Guide for Claude Code (and humans) working in this repository.
 
 Browser-to-browser file sharing. A small Socket.io **signaling server** introduces two browsers; files and chat then go **directly between the browsers** over a WebRTC data channel (`simple-peer`). The server never sees file bytes. There is no database.
 
-- Live client: Vercel (`zippy-iota.vercel.app` in CORS, `zippy-two.vercel.app` in share links; not settled yet). Server: Docker on Render free tier (cold starts).
+- Live client: Vercel (`zippy-two.vercel.app` is hard-coded in share links; `zippy-iota.vercel.app` appears only in a commented-out server line; not settled yet). Server: Docker on Render free tier (cold starts).
 - GitHub: https://github.com/ShivaanjayNarula/Zippy
 
 ## Docs are the source of truth
@@ -95,7 +95,7 @@ npm start              # runs nodemon (also in Docker, see ROADMAP 2.7)
 curl localhost:8000/   # "hello from server"
 ```
 
-Env: `Client/.env` (git-ignored) needs `NEXT_PUBLIC_SOCKET_SERVER_URL=http://localhost:8000`. The server reads `PORT` (default 8000). CORS origins are hard-coded in `Server/index.js` (moving to `CORS_ORIGINS`, ROADMAP 2.3).
+Env: `Client/.env` (git-ignored) needs `NEXT_PUBLIC_SOCKET_SERVER_URL=http://localhost:8000`. The server reads `PORT` (default 8000). CORS is hard-coded in `Server/index.js`: Express gets `["*"]` (matches nothing), Socket.io gets `"*"` (allows every origin). Moving to `CORS_ORIGINS`, ROADMAP 2.3.
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every PR and on pushes to `main`: client `npm ci` → lint → type-check → build; server `npm ci` → `node --check`. Run the same commands locally before pushing. **No tests exist yet** (Vitest + Playwright are planned, 4.1/4.2). To check a change by hand: run both apps, open `/share` in two browser windows, connect one to the other's token, accept, send a file, and compare the downloaded file.
 
@@ -106,8 +106,8 @@ Use Node 22+ locally (Node 20 is end-of-life; Docker/CI move to 24 LTS in 5.4). 
 - The root `.gitignore` covers `.DS_Store`, `.idea/`, `.env*` and `node_modules/`. Never commit an `.env`; add a `.env.example` instead.
 - `simple-peer` may hand text messages to `on("data")` as a `Buffer`. Don't tell control messages from file bytes by `typeof`; the v2 protocol uses a 1-byte frame type (ADR-013).
 - The current wire format JSON-encodes bytes (`Array.from(uint8)`), there is no backpressure, and the receiver holds the whole file in memory. That's Phase 1, not a style issue to fix in passing.
-- Peers use `trickle: false` and only the caller has ICE servers (dead/demo TURN). Phase 1.5.
-- Known bugs in the code today: duplicate socket and peer listeners (B2, fixed by ROADMAP 1.0); the worker uses chunk size 16 000 vs the sender's 16 384, so receive progress stops at ~95% (ROADMAP 1.3).
+- Peers use `trickle: false`. The caller's ICE config (dead/demo TURN, no STUN) replaces simple-peer's default; the callee passes none and gets simple-peer's default STUN. Phase 1.5.
+- Known bugs in the code today: duplicate socket and peer listeners (B2, fixed by ROADMAP 1.0); the worker uses chunk size 16 000 vs the sender's 16 384, so receive progress stops short of 100% (≈ 97% computed, 92–97% observed; ROADMAP 1.1 counts bytes instead).
 - The server trusts the `socketId` sent by the client and logs full SDP (contains IPs). Never add logging of SDP, ICE candidates or tokens.
 - Client and server deploy separately: protocol changes must be backward compatible on the server for one release, and the server deploys first.
 - Toasts: `react-hot-toast` only, through the single `<AppToaster />` in the root layout. Don't mount another `<Toaster />`; it would show every toast twice.

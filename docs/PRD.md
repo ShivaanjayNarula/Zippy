@@ -78,7 +78,7 @@ Users want something that works in any modern browser, needs no account, and kee
 - FR-3. Accept a peer token by text input or `?code=` URL parameter.
 - FR-4. Reject tokens that aren't exactly 10 characters before any network call.
 - FR-5. On an incoming request, show the caller's token and require an explicit click to accept.
-- FR-6. Show connection status ("No connection" / "Connected to <token>").
+- FR-6. Show connection status ("No connection" / "Connecting to <token>…" / "Connected to <token>"). "Connected" appears only once the data channel is open.
 - FR-7. Provide **Terminate**, which closes the peer on both sides.
 
 ### 6.2 File transfer
@@ -127,7 +127,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | Pairing success rate | `peer_connected` / `signal_sent` | ≥ 90% on the same network |
 | Transfer completion rate | `transfer_completed` / `transfer_started` | ≥ 95% |
 | Time to first transfer | Page load → first `transfer_completed` | p50 < 30 s |
-| Throughput (LAN) | bytes / duration | ≥ 5 MB/s |
+| Throughput (LAN) | bytes / duration | ≥ 18 MB/s for 100 MB on the benchmark machine (3× the v0.1 baseline of 6.7 MB/s, [Benchmarks.md](./Benchmarks.md#baseline-v01)) |
 | TURN reliance | share of sessions with `ice_type = relay` | Tracked (cost driver) |
 
 ## 8. Non-functional requirements
@@ -139,7 +139,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | Security | Server must not allow token impersonation | ❌ Server trusts client-sent socket id | ✅ Bound to `socket.id` (2.4) |
 | Security | Abuse limits on signaling | ❌ None | ✅ Rate limits, CORS allowlist from env (2.3, 2.5) |
 | Performance | UI stays responsive during large transfers | ⚠️ Partial: reassembly runs in a worker, JSON parsing runs on the main thread | ✅ No per-chunk JSON; hashing in a worker |
-| Performance | Throughput on a LAN | Unmeasured; JSON adds 3–4× | Target ≥ 3× the v0.1 baseline, measured in 4.5 |
+| Performance | Throughput on a LAN | 4.9–6.7 MB/s between two local browsers (baseline v0.1); JSON adds 3–4× to the wire | ≥ 3× the v0.1 baseline (≥ 18 MB/s at 100 MB), measured in 4.5 B |
 | Capacity | Large files | ⚠️ Limited by receiver RAM (whole file in memory) and JSON overhead | ✅ Multi-GB with roughly constant memory (1.2, 1.3) |
 | Integrity | Received file equals sent file | Unchecked | ✅ SHA-256 verified (1.4) |
 | Availability | Signaling server reachable within 5 s | ⚠️ Free-tier cold starts can take longer | `/health` for uptime checks (2.7) |
@@ -173,7 +173,7 @@ Landing "/" ──"Start sharing files"──► /share
 |---|---|---|
 | R1 | Public TURN relays may stop working | Cross-network transfers would then fail. Decide whether to pay for TURN (Twilio, Metered, self-hosted coturn) |
 | R2 | Large files crash low-memory mobile browsers | Needs streaming to disk (see roadmap) |
-| R3 | Share link domain (`zippy-two`) differs from the CORS-allowed domain (`zippy-iota`) | Pick one canonical domain |
+| R3 | Share links hard-code `zippy-two.vercel.app`; the deployed domain isn't recorded in the repo (`zippy-iota` appears only in a commented-out server line), and Socket.io accepts every origin | Pick one canonical domain; 3.3 builds links from `window.location.origin`, 2.3 lists allowed origins in `CORS_ORIGINS` |
 | Q1 | Should tokens persist across reloads? | Better for repeat pairs, but tokens become linkable |
 | Q2 | Is "same network only" the intended positioning, or a TURN workaround? | Affects marketing copy and infrastructure spend |
 | Q3 | Should a receiver be able to auto-accept from a known peer? | Convenience vs consent |

@@ -21,7 +21,7 @@ Last updated: 2026-12-05. Progress is tracked in [issue #34](https://github.com/
 | Docs | A PR that changes behaviour, protocol, events or config updates the matching doc in `docs/` **in the same PR** |
 | No duplication | Reuse before you write: search for an existing helper, component, type or constant first. Shared values (chunk size, frame types, ICE config, event names, error codes) live in one module. No `_v2` copies of components. Delete dead code instead of keeping it |
 | Optimised | No file bytes through JSON, no whole files in memory, bounded buffers. Per-chunk work stays out of React state (progress throttled to ≤ ~10 updates/s). Heavy effects load lazily. Transfer-engine PRs include before/after numbers from [4.5](#45-benchmarks) |
-| Done | Acceptance criteria below are met, CI is green, no new duplication or unused code (checked by CI), docs updated |
+| Done | Acceptance criteria below are met, CI is green, no new duplication or unused code (checked by CI once [4.3](#43-github-actions-ci) B lands; by review until then), docs updated |
 
 ### Labels
 
@@ -87,7 +87,7 @@ Biggest gains. Changes the data channel protocol, so [API.md §3](./API.md#3-web
 ### 1.0 One peer module, shared by caller and callee
 `tooling` `perf` `client` · Issue [#1](https://github.com/ShivaanjayNarula/Zippy/issues/1)
 
-`callUser` and `acceptUser` in `ShareCard.tsx` each build a `Peer` and repeat the same `data`, `close` and `error` handlers; only the caller has ICE config; `Chat` adds a second `data` listener of its own. Every Phase 1 change would otherwise have to be made twice.
+`callUser` and `acceptUser` in `ShareCard.tsx` each build a `Peer` and repeat the same `data`, `close` and `error` handlers; the caller passes its own ICE config (TURN only) while the callee gets simple-peer's default (STUN only); `Chat` adds a second `data` listener of its own. Every Phase 1 change would otherwise have to be made twice.
 
 - Move peer and transfer logic out of the 480-line component into a module (e.g. `lib/transfer/`): one `createPeer({ initiator })`, one shared ICE config, one message dispatcher that routes to file and chat handlers.
 - `ShareCard` and `Chat` subscribe to the dispatcher instead of adding raw `peer.on("data")` listeners.
@@ -144,7 +144,7 @@ The sender computes a SHA-256 of the file and the receiver checks it at the end,
 ### 1.5 ICE servers: STUN, TURN from env, trickle ICE
 `perf` `client` `server` · ADR: [ADR-017](./Technical_Decisions.md#adr-017-ice-configuration-from-the-server-and-trickle-ice) · Issue [#6](https://github.com/ShivaanjayNarula/Zippy/issues/6)
 
-The code uses public demo TURN credentials (`openrelayproject`, and `numb.viagenie.ca`, which no longer works), has no STUN server, and only the caller gets any ICE config.
+The code uses public demo TURN credentials (`openrelayproject`, and `numb.viagenie.ca`, which no longer works), and the two sides differ: the caller's config replaces simple-peer's default, so it has TURN but no STUN; the callee has simple-peer's default STUN (Google, Twilio) but no TURN.
 
 - Add `stun:stun.l.google.com:19302`.
 - Read TURN settings from environment variables. Preferred: the server hands out short-lived TURN credentials (coturn `use-auth-secret`, or Metered's credentials API) so no long-lived secret ships in the client bundle. Anything in `NEXT_PUBLIC_*` is public.
@@ -174,7 +174,7 @@ The `disconnect` handler cleans `userIdMap` and `uniqueIdMap` but never `userRoo
 ### 2.3 CORS allowlist from env
 `security` `server` · Issue [#9](https://github.com/ShivaanjayNarula/Zippy/issues/9)
 
-Replace the hard-coded list (which also contains a literal `"*"` that does nothing) with `CORS_ORIGINS`, a comma-separated list, used by both Express and Socket.io.
+Today Express gets `["*"]`, which matches no origin, and **Socket.io gets `origin: "*"`, so any website can open a signaling socket**. Replace both with `CORS_ORIGINS`, a comma-separated list, used by both Express and Socket.io.
 
 **Acceptance:** a request from an origin not in the list is refused; local dev works with `CORS_ORIGINS=http://localhost:3000`.
 
@@ -235,7 +235,7 @@ Select several files, a whole folder (`webkitdirectory`), or drag and drop. Tran
 ### 3.3 QR code and share-link fixes
 `bug` `feature` `client` · Issue [#16](https://github.com/ShivaanjayNarula/Zippy/issues/16)
 
-The QR code already exists. Remaining work: make `buildShareUrl` in `ShareLink.tsx` use `window.location.origin` instead of the hard-coded `SHARE_BASE_URL` (`zippy-two.vercel.app`, while CORS allows `zippy-iota`); it is the only place the URL is built; show the QR code larger on the main card on desktop; with [3.4](#34-short-room-codes), encode the short code.
+The QR code already exists. Remaining work: make `buildShareUrl` in `ShareLink.tsx` use `window.location.origin` instead of the hard-coded `SHARE_BASE_URL` (`zippy-two.vercel.app`; the deployed domain isn't recorded anywhere else); it is the only place the URL is built; show the QR code larger on the main card on desktop; with [3.4](#34-short-room-codes), encode the short code.
 
 **Acceptance:** scanning the QR with a phone opens the right deployment with the code pre-filled.
 
@@ -376,7 +376,7 @@ Found before the change:
 
 - Load `tsparticles` (`SparklesCore`), `BackgroundBeams` and the star backgrounds with `next/dynamic` (`ssr: false`), and skip them under `prefers-reduced-motion` and on low-end mobile.
 - `/share` doesn't import landing-page effects; keep its first-load JS minimal.
-- Progress, speed and ETA live in a small component fed by a throttled store, so the 400-line card doesn't re-render per chunk.
+- Progress, speed and ETA live in a small component fed by a throttled store, so the ~480-line card doesn't re-render per chunk.
 - Record first-load JS for `/` and `/share` before and after in the PR (the CI report from 4.3).
 
 **Acceptance:** `/share` first-load JS is measurably smaller than before; React Profiler shows no full-card re-renders during a transfer.

@@ -173,9 +173,9 @@ All four are addressed by [Phase 1 of the roadmap](./ROADMAP.md#-phase-1-fix-the
 
 | Part | Host | Evidence in repo |
 |---|---|---|
-| Client | Vercel | CORS origin `https://zippy-iota.vercel.app`; share links use `https://zippy-two.vercel.app` (mismatch, see [ROADMAP 3.3](./ROADMAP.md#33-qr-code-and-share-link-fixes)) |
+| Client | Vercel | Share links hard-code `https://zippy-two.vercel.app` ([ShareLink.tsx](../Client/app/ShareLink.tsx#L19)); `zippy-iota.vercel.app` appears only in a commented-out server line. The deployed domain isn't recorded in the repo (see [ROADMAP 3.3](./ROADMAP.md#33-qr-code-and-share-link-fixes)) |
 | Server | Render.com free plan, Docker | Toast text in [AppToaster.tsx](../Client/app/AppToaster.tsx); [Dockerfile](../Server/Dockerfile) exposes 8000 |
-| STUN/TURN | Public relays hard-coded in client | [ShareCard.tsx](../Client/app/ShareCard.tsx#L127-L144) |
+| STUN/TURN | Caller: two public TURN entries hard-coded in the client (one dead), no STUN, because its `config` replaces simple-peer's default. Callee: no config, so simple-peer's default STUN (Google, Twilio), no TURN | [ShareCard.tsx](../Client/app/ShareCard.tsx#L127-L144) |
 
 Render's free plan sleeps idle services, so the first socket connection after idle can take several seconds. The app warns about this with a toast on load.
 
@@ -187,7 +187,7 @@ Render's free plan sleeps idle services, so the first socket connection after id
 | `PORT` | Server | `8000` | HTTP/Socket.io listen port |
 | `NODE_ENV` | Server | none | Only passed to `dotenv`'s `silent` option |
 
-CORS origins are hard-coded in [index.js](../Server/index.js#L10-L15). The `"*"` entry has no effect because, in an array, `cors` matches each entry as a literal string.
+CORS is hard-coded in [index.js](../Server/index.js#L10-L33): Express gets `["*"]`, which matches no origin (in an array, `cors` compares entries as literal strings); Socket.io gets `origin: "*"`, which allows every origin. See [API.md §1](./API.md#cors).
 
 ## 8. Scaling and limits
 
@@ -242,7 +242,7 @@ What changes compared with §1:
 | Flow control | None | Wait for `drain` / `bufferedamountlow` | 1.2 |
 | Receiver storage | All chunks in worker memory, one Blob | Streamed to disk as it arrives | 1.3 |
 | Integrity | None | Incremental SHA-256, checked at the end | 1.4 |
-| ICE | Demo TURN on caller only, no STUN, non-trickle | STUN + TURN from server env on both sides, trickle | 1.5 |
+| ICE | Caller: demo TURN only (no STUN); callee: simple-peer default STUN only; non-trickle | STUN + TURN from server env on both sides, trickle | 1.5 |
 | Identity | Client-chosen 10-char token, trusted blindly | Server-bound to `socket.id`; later server-issued `ZIP-XXXX` codes | 2.4, 3.4 |
 | Server | ~110 lines of JS, `console.log` of SDP | TypeScript, validated inputs, error events, rate limits, pino, `/health`, graceful shutdown | 2.1–2.7 |
 | Transfers | One file, no control | Queue of files/folders, pause/resume/cancel, resume after drop | 3.1, 3.2 |

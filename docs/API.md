@@ -37,15 +37,14 @@ Socket.io's own transport endpoint (polling plus WebSocket upgrade). Clients don
 
 ### CORS
 
-Allowed origins (with `credentials: true`) for both Express and Socket.io:
+Express and Socket.io are configured differently ([index.js:10-33](../Server/index.js#L10-L33)):
 
-```
-http://localhost:3000
-https://zippy-iota.vercel.app
-"*"   ← literal string, does not act as a wildcard
-```
+| Layer | Setting | Effect |
+|---|---|---|
+| Express (`cors`, `credentials: true`) | `origin: ["*"]` (the `localhost:3000` and `zippy-iota` entries are commented out) | In an array, `cors` compares each entry as a literal string, so `"*"` matches no origin: browsers can't read Express routes cross-origin |
+| Socket.io | `cors: { origin: "*" }` | A real wildcard: **any website can open a signaling socket** |
 
-The list is hard-coded in [index.js](../Server/index.js#L10-L15). [ROADMAP 2.3](./ROADMAP.md#23-cors-allowlist-from-env) moves it to the `CORS_ORIGINS` env var.
+No deployed domain is listed anywhere in the server. [ROADMAP 2.3](./ROADMAP.md#23-cors-allowlist-from-env) moves it to the `CORS_ORIGINS` env var.
 
 ---
 
@@ -209,7 +208,7 @@ Defined in [SocketProvider.tsx](../Client/app/SocketProvider.tsx). Available onl
 const {
   socket,        // Socket.io client, created once per mount with io(NEXT_PUBLIC_SOCKET_SERVER_URL)
   userId,        // string: this browser's 10-char token
-  SocketId,      // initialised to the socket object; not used by any consumer
+  SocketId,      // initialised to the socket object; not used by any consumer (removed in ROADMAP 1.0)
   setSocketId,
   peerState,     // active simple-peer instance, or undefined
   setpeerState,

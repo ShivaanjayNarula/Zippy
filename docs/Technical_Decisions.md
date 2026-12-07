@@ -28,7 +28,7 @@ Last updated: 2026-12-05.
 | [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) | ICE configuration from the server, and trickle ICE | **Proposed** (1.5) |
 | [018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs) | Server hardening: TypeScript, validation, rate limits, structured logs | **Proposed** (2.1–2.7) |
 | [019](#adr-019-server-issued-short-room-codes) | Server-issued short room codes | **Proposed** (3.4) |
-| [020](#adr-020-testing-and-ci-stack) | Testing and CI stack | **Proposed** (4.1–4.3) |
+| [020](#adr-020-testing-and-ci-stack) | Testing and CI stack | Partly accepted (4.3 part 1); rest **Proposed** (4.1–4.3) |
 | [021](#adr-021-runtime-and-framework-versions) | Runtime and framework versions | **Proposed** (5.4) |
 
 ---
@@ -158,7 +158,7 @@ Last updated: 2026-12-05.
 **Consequences.**
 - ➕ Zero cost.
 - ➖ Free public relays are unreliable. `numb.viagenie.ca` no longer works, and the `openrelayproject` demo credentials can stop at any time. The UI works around this by telling users to "connect to the same network".
-- ➖ No explicit STUN server, and the configuration differs between caller and callee.
+- ➖ The configuration differs between caller and callee: the caller's list replaces simple-peer's default, so it has TURN but no STUN; the callee has simple-peer's default STUN (Google, Twilio) but no TURN.
 - **Replaced by** [ADR-017](#adr-017-ice-configuration-from-the-server-and-trickle-ice).
 
 ---
@@ -298,7 +298,7 @@ Last updated: 2026-12-05.
 
 **Status.** Proposed · [ROADMAP 1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) · replaces [ADR-006](#adr-006-non-trickle-ice), [ADR-009](#adr-009-hard-coded-public-turn-servers)
 
-**Context.** No STUN server, dead or demo TURN servers, config only on the caller, and slow non-trickle setup.
+**Context.** The caller has dead or demo TURN servers and no STUN; the callee has simple-peer's default STUN and no TURN; setup is slow because it's non-trickle.
 
 **Decision.**
 - **STUN:** `stun:stun.l.google.com:19302` on both sides.

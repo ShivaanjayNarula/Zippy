@@ -24,16 +24,16 @@ Payload types are in [API.md](./API.md).
 | Event | Direction | Emitted in | Handled in | Used by client? |
 |---|---|---|---|---|
 | `connect` | built-in, client | socket.io-client | [ShareCard.tsx:63](../Client/app/ShareCard.tsx#L63) | ✅ |
-| `details` | C → S | [ShareCard.tsx:65](../Client/app/ShareCard.tsx#L65) | [index.js:53](../Server/index.js#L53) | ✅ |
-| `send-signal` | C → S | [ShareCard.tsx:148](../Client/app/ShareCard.tsx#L148) | [index.js:65](../Server/index.js#L65) | ✅ |
-| `signaling` | S → C | [index.js:69](../Server/index.js#L69) | [ShareCard.tsx:90](../Client/app/ShareCard.tsx#L90) | ✅ |
-| `accept-signal` | C → S | [ShareCard.tsx:199](../Client/app/ShareCard.tsx#L199) | [index.js:76](../Server/index.js#L76) | ✅ |
-| `callAccepted` | S → C | [index.js:81](../Server/index.js#L81) | [ShareCard.tsx:169](../Client/app/ShareCard.tsx#L169) | ✅ |
-| `disconnect` | built-in, server | socket.io | [index.js:87](../Server/index.js#L87) | ✅ |
-| `joinRoom` | C → S | none | [index.js:42](../Server/index.js#L42) | ❌ dead code |
-| `ack` | S → C | [index.js:45](../Server/index.js#L45) | none | ❌ dead code |
-| `message` | C → S | none | [index.js:48](../Server/index.js#L48) | ❌ dead code |
-| `roomMsg` | S → C (room) | [index.js:50](../Server/index.js#L50) | none | ❌ dead code |
+| `details` | C → S | [ShareCard.tsx:65](../Client/app/ShareCard.tsx#L65) | [index.js:52](../Server/index.js#L52) | ✅ |
+| `send-signal` | C → S | [ShareCard.tsx:148](../Client/app/ShareCard.tsx#L148) | [index.js:64](../Server/index.js#L64) | ✅ |
+| `signaling` | S → C | [index.js:68](../Server/index.js#L68) | [ShareCard.tsx:90](../Client/app/ShareCard.tsx#L90) | ✅ |
+| `accept-signal` | C → S | [ShareCard.tsx:199](../Client/app/ShareCard.tsx#L199) | [index.js:75](../Server/index.js#L75) | ✅ |
+| `callAccepted` | S → C | [index.js:80](../Server/index.js#L80) | [ShareCard.tsx:169](../Client/app/ShareCard.tsx#L169) | ✅ |
+| `disconnect` | built-in, server | socket.io | [index.js:86](../Server/index.js#L86) | ✅ |
+| `joinRoom` | C → S | none | [index.js:41](../Server/index.js#L41) | ❌ dead code |
+| `ack` | S → C | [index.js:44](../Server/index.js#L44) | none | ❌ dead code |
+| `message` | C → S | none | [index.js:47](../Server/index.js#L47) | ❌ dead code |
+| `roomMsg` | S → C (room) | [index.js:49](../Server/index.js#L49) | none | ❌ dead code |
 
 ### Server-side effects
 
@@ -128,7 +128,7 @@ Worker: [Client/app/receiveWorker.ts](../Client/app/receiveWorker.ts), created o
 | `{ blob: Blob, timeTaken: number }` | `setdownloadFile(blob)`, progress → 0, `fileReceiving = false`. `timeTaken` is ignored |
 
 Notes:
-- The worker divides by 16 000 while the sender slices 16 384 bytes, so progress peaks around 97–98% instead of 100%.
+- The worker divides by 16 000 while the sender slices 16 384 bytes, so progress stops short of 100% (≈ 97% computed; 92–97% observed in the [benchmark](./Benchmarks.md#baseline-v01)).
 - `startTime` and `prevProgress` are never reset, so `timeTaken` and progress throttling are wrong for every file after the first.
 - Both are fixed when the worker is replaced by streaming to disk ([ROADMAP 1.3](./ROADMAP.md#13-stream-received-files-to-disk)).
 
@@ -250,4 +250,3 @@ Resume only works while both tabs stay open.
 | Pause / Resume / Cancel buttons | Send the control message | 3.2 |
 | `file-verified` / local hash check | Show "verified ✓" or an error | 1.4 |
 | Socket `error` | Toast with a readable message per `code`; stop spinners | 2.4 |
-| Enter in the chat input only | Send chat | B3 |
