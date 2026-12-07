@@ -81,12 +81,12 @@ These are not in the original plan but are real defects in today's code. They ar
 | B2 | Duplicate listeners: `callAccepted` is added on every Connect click; `Chat` adds a `data` listener on every `peerState` change and never removes it | [ShareCard.tsx:169](../Client/app/ShareCard.tsx#L169), [Chat.tsx:31-42](../Client/app/Chat.tsx#L31-L42) | Done as part of [1.0](#10-one-peer-module-shared-by-caller-and-callee), not separately: one dispatcher, listeners removed in effect cleanup | fixed by [#1](https://github.com/ShivaanjayNarula/Zippy/issues/1) |
 | B3 | Pressing Enter anywhere clicks Send, including in the token input. Throws if the chat isn't mounted (`btnRef.current` is null) | `Chat.tsx`, `ShareCard.tsx` | ✅ Fixed: Enter sends only from the chat input; Enter in the token field connects (it used to submit the form and reload the page); ⌘K is null-safe | [#32](https://github.com/ShivaanjayNarula/Zippy/issues/32) |
 | B4 | Callee toasts "Successful connection" when it *sends* its answer, before the channel is open | `ShareCard.tsx` | ✅ Fixed: one `onPeerConnected` handler on `peer.on("connect")` for both sides; status shows "Connecting to …" until then | [#33](https://github.com/ShivaanjayNarula/Zippy/issues/33) |
-| B5 | The upload button works with no peer (TypeError, progress stuck) and while a send is already running (two send loops interleave, so the receiver's file is corrupt) | `ShareCard.tsx`, `FileUpload.tsx` | Upload enabled only when connected and idle. E2E: a double click sends one intact file | _to be created_ |
-| B6 | `setdownloadFile("sjdf")` shows the download row on the first chunk; clicking download then calls `saveAs("sjdf")`, which `file-saver` treats as a URL | `ShareCard.tsx`, `FileDownload.tsx` | Download disabled until the Blob exists; placeholder removed | _to be created_ |
-| B7 | Only the token's length is checked, so you can connect to your own token; the offer comes back to the same page | `ShareCard.tsx` | Own token → error toast "That's your own token", no network call | _to be created_ |
-| B8 | `Chat` stays mounted, so messages from a previous peer are shown to the next one | `Chat.tsx` | Fixed by [1.0](#10-one-peer-module-shared-by-caller-and-callee): history cleared when the peer changes | _to be created_ |
-| B9 | Copy actions fail on non-secure origins (`navigator.clipboard` is undefined over `http://<LAN IP>`), and ShareCard toasts "Copied" before writing | `ShareCard.tsx`, `ShareLink.tsx` | One `copyText(text, label)` helper used by both: awaits `writeText`, success toast after it resolves, error toast otherwise | _to be created_ |
-| B10 | `details` is sent only from a `connect` listener added in an effect; if the socket connected first, the token is never registered | `ShareCard.tsx` | Fixed by [1.0](#10-one-peer-module-shared-by-caller-and-callee): register immediately when `socket.connected` | _to be created_ |
+| B5 | The upload button works with no peer (TypeError, progress stuck) and while a send is already running (two send loops interleave, so the receiver's file is corrupt) | `ShareCard.tsx`, `FileUpload.tsx` | Upload enabled only when connected and idle. E2E: a double click sends one intact file | [#41](https://github.com/ShivaanjayNarula/Zippy/issues/41) |
+| B6 | `setdownloadFile("sjdf")` shows the download row on the first chunk; clicking download then calls `saveAs("sjdf")`, which `file-saver` treats as a URL | `ShareCard.tsx`, `FileDownload.tsx` | Download disabled until the Blob exists; placeholder removed | [#42](https://github.com/ShivaanjayNarula/Zippy/issues/42) |
+| B7 | Only the token's length is checked, so you can connect to your own token; the offer comes back to the same page | `ShareCard.tsx` | Own token → error toast "That's your own token", no network call | [#43](https://github.com/ShivaanjayNarula/Zippy/issues/43) |
+| B8 | `Chat` stays mounted, so messages from a previous peer are shown to the next one | `Chat.tsx` | Fixed by [1.0](#10-one-peer-module-shared-by-caller-and-callee): history cleared when the peer changes | [#44](https://github.com/ShivaanjayNarula/Zippy/issues/44) |
+| B9 | Copy actions fail on non-secure origins (`navigator.clipboard` is undefined over `http://<LAN IP>`), and ShareCard toasts "Copied" before writing | `ShareCard.tsx`, `ShareLink.tsx` | One `copyText(text, label)` helper used by both: awaits `writeText`, success toast after it resolves, error toast otherwise | [#45](https://github.com/ShivaanjayNarula/Zippy/issues/45) |
+| B10 | `details` is sent only from a `connect` listener added in an effect; if the socket connected first, the token is never registered | `ShareCard.tsx` | Fixed by [1.0](#10-one-peer-module-shared-by-caller-and-callee): register immediately when `socket.connected` | [#46](https://github.com/ShivaanjayNarula/Zippy/issues/46) |
 
 Other defects from the earlier review are fixed as part of a phase item: worker chunk-size mismatch (1.1), worker counters not reset between files (1.3), lost MIME type (1.3), caller and callee using different ICE config (1.5), client-trusted `socketId` (2.4), endless spinner on unknown token (2.4), SDP in logs (2.6), `nodemon` in production (2.7), wrong share-link domain (3.3), `nanoid` not declared (5.4).
 
@@ -179,7 +179,7 @@ The code uses public demo TURN credentials (`openrelayproject`, and `numb.viagen
 **Acceptance:** two browsers on different networks connect through TURN in a manual test; same-network connection is faster than today (measure time from Connect to `connect`); no TURN secret in the client bundle.
 
 ### 1.6 Replace simple-peer with a native peer module
-`perf` `client` · Gated by 1.2's benchmark · ADR: [ADR-022](./Technical_Decisions.md#adr-022-native-rtcpeerconnection-instead-of-simple-peer) · Issue _to be created_
+`perf` `client` · Gated by 1.2's benchmark · ADR: [ADR-022](./Technical_Decisions.md#adr-022-native-rtcpeerconnection-instead-of-simple-peer) · Issue [#47](https://github.com/ShivaanjayNarula/Zippy/issues/47)
 
 simple-peer has had no release since 2022, caps data in flight at a fixed 64 KiB, hides the data channel's own flow control behind a private field, delivers strings as `Buffer`s, and brings Node polyfills into the `/share` bundle.
 
@@ -254,7 +254,7 @@ Limit connections per IP and signaling events per socket (token bucket, in memor
 **Acceptance:** `curl /health` returns 200; `docker stop` exits cleanly in under ~10 s; the image no longer contains nodemon.
 
 ### 2.8 Security headers
-`security` `client` · Issue _to be created_
+`security` `client` · Issue [#48](https://github.com/ShivaanjayNarula/Zippy/issues/48)
 
 The client sends no security headers. Zippy's consent model rests on one Accept button, which another site could frame and trick users into clicking.
 
@@ -316,7 +316,7 @@ Web app manifest, icons, service worker, installable on phones. Later: Web Share
 **Acceptance:** Lighthouse PWA install check passes; app installs on Android Chrome and iOS Safari (Add to Home Screen).
 
 ### 3.7 Keep transfers alive
-`feature` `client` · Issue _to be created_
+`feature` `client` · Issue [#49](https://github.com/ShivaanjayNarula/Zippy/issues/49)
 
 Phones dim and lock during long transfers, and the browser then throttles or kills the tab. Closing the tab by mistake loses the transfer.
 
@@ -326,7 +326,7 @@ Phones dim and lock during long transfers, and the browser then throttles or kil
 **Acceptance:** on Android Chrome the screen stays on through a 1 GB transfer; closing the tab mid-transfer asks first; no prompt when idle.
 
 ### 3.8 Safety code
-`security` `feature` `client` · Issue _to be created_
+`security` `feature` `client` · Issue [#50](https://github.com/ShivaanjayNarula/Zippy/issues/50)
 
 The signaling server relays the SDP, so a malicious or compromised server could put itself between the two browsers. A code that both people compare detects that.
 
@@ -337,7 +337,7 @@ The signaling server relays the SDP, so a malicious or compromised server could 
 **Acceptance:** the code matches on both sides of a real connection; a unit test shows that changing one fingerprint changes the code; the code has ≥ 64 bits.
 
 ### 3.9 Decline and busy
-`feature` `client` `server` · Issue _to be created_
+`feature` `client` `server` · Issue [#51](https://github.com/ShivaanjayNarula/Zippy/issues/51)
 
 Today a callee can only ignore a request, and a second caller's request replaces the first one's offer, even while connected. Accepting it replaces the live peer.
 
@@ -401,7 +401,7 @@ Measure transfer speed and peak memory for 10 MB, 100 MB and 1 GB files **before
 **Acceptance:** a script reproduces the table; the README shows before/after with the machine and browser used.
 
 ### 4.6 Accessible names and stable selectors
-`tooling` `client` · Issue _to be created_
+`tooling` `client` · Issue [#52](https://github.com/ShivaanjayNarula/Zippy/issues/52)
 
 Icon-only buttons (copy token, share, copy link, upload, download, send) have no accessible name, three labels share `htmlFor="name"` while only one input has that id, and connection status changes aren't announced. The test helpers fall back to lucide icon classes and CSS for the same reason.
 
@@ -487,7 +487,7 @@ Found before the change:
 **Acceptance:** `/share` first-load JS is measurably smaller than before; React Profiler shows no full-card re-renders during a transfer.
 
 ### 5.7 Wake the server early
-`perf` `client` · Issue _to be created_
+`perf` `client` · Issue [#53](https://github.com/ShivaanjayNarula/Zippy/issues/53)
 
 Render's free tier sleeps, and the socket only starts connecting once `/share` loads. Every page load shows an 8 s cold-start notice, even when the server is warm.
 
