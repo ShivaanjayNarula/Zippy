@@ -217,7 +217,7 @@ flowchart LR
         DISK[("Disk<br/>File System Access API<br/>or StreamSaver")]
     end
 
-    SIG["Signaling server (TypeScript)<br/>Express + Socket.io<br/>validation · rate limits · pino<br/>/health · /ice-servers · room codes"]
+    SIG["Signaling server (TypeScript)<br/>Express + Socket.io<br/>validation · rate limits · pino<br/>/health · ICE config over the socket · room codes"]
     STUN["STUN<br/>stun.l.google.com:19302"]
     TURN["TURN (coturn or Metered)<br/>fallback relay"]
 
@@ -276,6 +276,7 @@ Zippy/
 ├── .gitignore                    root ignore file (5.1)
 ├── .nvmrc                        Node 24 LTS (5.4)
 ├── docker-compose.yml            client + server + coturn (4.4)
+├── shared/protocol.ts            socket event names, payloads, error codes for client and server (2.1)
 ├── .github/workflows/ci.yml      lint, type-check, unit, build, E2E (4.3)
 ├── Client/
 │   ├── app/
@@ -285,7 +286,7 @@ Zippy/
 │   │   ├── FileDownload.tsx      was FD.tsx
 │   │   ├── receiveWorker.ts      was w.ts (later replaced by the disk sink + hash worker)
 │   │   └── truncate.ts           was f.ts
-│   ├── lib/transfer/             frame codec, sender, receiver, sinks, hashing, speed/ETA (Phase 1, 3)
+│   ├── lib/transfer/             peer.ts (1.0), protocol.ts frame codec + constants (1.1), progress.ts throttled store (1.1); later sender, receiver, sinks, hashing, speed/ETA (Phase 1, 3)
 │   ├── tests/ and e2e/           Vitest unit tests, Playwright E2E + benchmark harness (4.1, 4.2, 4.5)
 │   └── public/                   PWA manifest, icons, StreamSaver mitm/sw files (1.3, 3.6)
 ├── Server/
@@ -295,7 +296,7 @@ Zippy/
 └── docs/
 ```
 
-`lib/transfer/` and `src/` module names are suggestions; the PRs that create them decide.
+`lib/transfer/peer.ts`, `protocol.ts`, `progress.ts` and `shared/protocol.ts` are decided ([ROADMAP](./ROADMAP.md) 1.0, 1.1, 2.1). Other module names under `lib/transfer/` and `Server/src/` are suggestions; the PRs that create them decide.
 
 ### 9.4 Configuration after the plan
 

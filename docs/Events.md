@@ -182,8 +182,7 @@ sequenceDiagram
     participant S as Signaling server
     participant A as Browser A (callee)
 
-    A->>S: GET /ice-servers
-    B->>S: GET /ice-servers
+    B->>S: ice-servers (ack → {iceServers, ttl})
     B->>S: signal {to: A, data: offer}
     S->>A: signal {from: B, data: offer}
     Note over A: show "Accept connection from B"
@@ -192,6 +191,7 @@ sequenceDiagram
         S->>A: signal {from: B, data: candidate}
         Note over A: queued until Accept
     end
+    A->>S: ice-servers (ack → {iceServers, ttl})
     A->>A: click Accept → new Peer, signal(offer), then queued candidates
     A->>S: signal {to: B, data: answer}
     S->>B: signal {from: A, data: answer}
@@ -201,7 +201,7 @@ sequenceDiagram
     B->>A: hello {v:2}
 ```
 
-If `to` isn't registered, the server replies `error {code: "PEER_NOT_FOUND"}` right away and the caller's spinner stops. If the callee never accepts, the caller gives up after ~30 s.
+If `to` isn't registered, the server replies `error {code: "PEER_NOT_FOUND"}` right away and the caller's spinner stops. If the callee never accepts, the caller gives up after ~30 s. If A clicks Decline, or is already connected or showing a prompt, A sends `decline {to: B, reason: "declined" | "busy"}` and B receives `declined {from: A, reason}` ([3.9](./ROADMAP.md#39-decline-and-busy)); queued candidates are dropped.
 
 ### 6.2 File transfer ([ROADMAP 1.1–1.4](./ROADMAP.md#-phase-1-fix-the-transfer-engine))
 
@@ -226,7 +226,9 @@ sequenceDiagram
     R->>S: file-verified {fileId, ok}
 ```
 
-Progress on both sides comes from bytes counted (sender) and bytes written (receiver); speed and ETA ([3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining)) are smoothed over ~2 s.
+The diagram is the end state after 1.4. Which item adds what: 1.1 brings `file-offer`, data frames and `file-end {fileId}` (the sender streams right after the offer, no accept step); 1.2 adds the `drain` wait; 1.3 adds `file-accept`, `ack` and the disk sink; 1.4 adds `sha256` to `file-end`, hashing and `file-verified`.
+
+Progress on both sides comes from bytes counted (sender) and bytes written (receiver), published through a throttled store (≤ ~10 updates/s, [1.1](./ROADMAP.md#11-send-raw-bytes-not-json)); speed and ETA ([3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining)) are smoothed over ~2 s.
 
 ### 6.3 Pause, cancel and resume after a dropped connection ([ROADMAP 3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection))
 
@@ -250,3 +252,6 @@ Resume only works while both tabs stay open.
 | Pause / Resume / Cancel buttons | Send the control message | 3.2 |
 | `file-verified` / local hash check | Show "verified ✓" or an error | 1.4 |
 | Socket `error` | Toast with a readable message per `code`; stop spinners | 2.4 |
+| Click Decline on an incoming request | Send `decline {reason: "declined"}`; hide the prompt | 3.9 |
+| Incoming request while connected or already prompting | Send `decline {reason: "busy"}` automatically; the live connection is untouched | 3.9 |
+| Socket `declined` | Stop the caller's spinner; toast "<id> declined" or "<id> is busy" | 3.9 |
