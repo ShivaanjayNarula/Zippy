@@ -2,7 +2,7 @@
 
 Zippy is a browser-to-browser (P2P) file sharing app. A small Node.js signaling server introduces two browsers to each other; after that, files and chat messages travel directly between the browsers over a WebRTC data channel and never pass through the server.
 
-Sections 1–8 describe the code **as it is today (v0.1)**. [Section 9](#9-target-architecture-after-the-improvement-plan) describes where the improvement plan in [ROADMAP.md](./ROADMAP.md) takes it. Last updated: 2026-12-05.
+Sections 1–8 describe the code **as it is today (v0.1)**. [Section 9](#9-target-architecture-after-the-improvement-plan) describes where the improvement plan in [ROADMAP.md](./ROADMAP.md) takes it. Last updated: 2026-12-08.
 
 ## 1. System overview
 
@@ -246,6 +246,8 @@ What changes compared with §1:
 | Identity | Client-chosen 10-char token, trusted blindly | Server-bound to `socket.id`; later server-issued `ZIP-XXXX` codes | 2.4, 3.4 |
 | Server | ~110 lines of JS, `console.log` of SDP | TypeScript, validated inputs, error events, rate limits, pino, `/health`, graceful shutdown | 2.1–2.7 |
 | Transfers | One file, no control | Queue of files/folders, pause/resume/cancel, resume after drop | 3.1, 3.2 |
+| Consent and trust | Accept only; a second request can replace a live connection; no way to detect a swapped connection; page can be framed | Decline and busy; safety code from DTLS fingerprints; `frame-ancestors 'none'` | 3.9, 3.8, 2.8 |
+| Peer library | simple-peer behind one `createPeer` (from 1.0) | simple-peer, or native `RTCPeerConnection` if the 1.2 benchmark gate calls for it | 1.0, 1.6 |
 
 ### 9.2 Transfer pipeline
 

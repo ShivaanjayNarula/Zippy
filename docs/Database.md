@@ -9,7 +9,7 @@ This document covers:
 4. A proposed schema, if persistence is ever added
 5. In-memory state planned by the improvement plan ([ROADMAP.md](./ROADMAP.md)). The plan adds **no database**; [ADR-008](./Technical_Decisions.md#adr-008-in-memory-server-state-no-database) still holds
 
-Last updated: 2026-12-05.
+Last updated: 2026-12-08.
 
 ---
 

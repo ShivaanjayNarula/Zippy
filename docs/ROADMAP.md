@@ -2,7 +2,7 @@
 
 The improvement plan for Zippy, in five phases. **Each numbered item is one GitHub issue and one pull request.** Item IDs (`1.1`, `2.4`, `B2` …) are stable: use them in issue titles, branch names and PR descriptions so the docs, issues and PRs stay linked.
 
-Last updated: 2026-12-05. Progress is tracked in [issue #34](https://github.com/ShivaanjayNarula/Zippy/issues/34), in the recommended order.
+Last updated: 2026-12-08. Progress is tracked in [issue #34](https://github.com/ShivaanjayNarula/Zippy/issues/34), in the recommended order.
 
 - Current behaviour (v0.1) is described in [Architecture.md](./Architecture.md), [API.md](./API.md) and [Events.md](./Events.md).
 - The design choices behind this plan are recorded as proposed ADRs in [Technical_Decisions.md](./Technical_Decisions.md#proposed-decisions-improvement-plan).
@@ -40,16 +40,22 @@ The phases are grouped by theme, not by the order they should be done in. Some i
 | Step | Items | Why this position |
 |---|---|---|
 | 1 | [5.1](#51-repo-hygiene), [5.2](#52-rename-files), [5.5](#55-remove-dead-and-duplicate-code) | ✅ Done. Phase 1 rewrites `ShareCard.tsx`, `receiveWorker.ts` and friends. Renaming and deleting dead code first avoids conflicts between open PRs and means later PRs never touch code that's about to be deleted |
-| 2 | [4.3](#43-github-actions-ci) (lint + type-check + build only) | Every later PR gets checked automatically. Test jobs are added when [4.1](#41-unit-and-integration-tests-vitest)/[4.2](#42-end-to-end-tests-playwright) land |
-| 3 | [4.5](#45-benchmarks) part A: benchmark harness + **baseline numbers on today's code** | The "before" numbers must be measured before Phase 1 changes the transfer engine. Afterwards they can't be recovered |
-| 4 | [B1, B3, B4](#bugs-found-in-code-review) (B2 is fixed by 1.0) | ✅ Done. Small fixes to real bugs; makes Phase 1 testing less noisy |
-| 5 | [1.0](#10-one-peer-module-shared-by-caller-and-callee) first, then [1.5](#15-ice-servers-stun-turn-from-env-trickle-ice), then [1.1](#11-send-raw-bytes-not-json) → [1.2](#12-backpressure) → [1.3](#13-stream-received-files-to-disk) → [1.4](#14-sha-256-integrity-check) | 1.0 removes the duplicated caller/callee code so every later item changes one place, not two. 1.1–1.4 build on each other; 1.5 is independent |
-| 6 | [4.5](#45-benchmarks) part B: "after" numbers | Produces the README table |
-| 7 | [2.1](#21-migrate-the-server-to-typescript) first, then [2.2](#22-fix-the-userroommap-leak)–[2.7](#27-health-check-graceful-shutdown-production-start) | Converting to TypeScript first means the other server changes are written once, in TS |
-| 8 | [4.1](#41-unit-and-integration-tests-vitest), [4.2](#42-end-to-end-tests-playwright) | Unit tests can also be written alongside Phases 1–2 |
-| 9 | [5.4](#54-upgrade-dependencies), [5.6](#56-bundle-and-render-performance) | Upgrade the framework, then trim the bundle, before building new UI on it |
-| 10 | Phase 3 ([3.1](#31-multiple-files-and-folders-with-a-queue)–[3.6](#36-pwa-optional)) | Features build on the new framed protocol from Phase 1 |
-| 11 | [4.4](#44-docker-compose), then [5.3](#53-rewrite-the-readme) last | The README needs the benchmark table, demo GIF and final setup steps |
+| 2 | [4.3](#43-github-actions-ci) part 1 (lint + type-check + build) | ✅ Done. Every later PR gets checked automatically |
+| 3 | [4.5](#45-benchmarks) part A: benchmark harness + baseline on v0.1 | ✅ Done. The "before" numbers had to be measured before Phase 1 changes the transfer engine |
+| 4 | [B1, B3, B4](#bugs-found-in-code-review) | ✅ Done |
+| 5 | [5.4](#54-upgrade-dependencies) A, [2.6](#26-structured-logging) A | The live client and server carry critical/high advisories (`npm audit --omit=dev`), and the server logs SDP, which contains IP addresses. Both are small and need no design |
+| 6 | [B5, B6, B7, B9](#bugs-found-in-code-review) | Small user-facing bugs, one of them silent data corruption (B5). B8 and B10 sit in code that 1.0 rewrites, so 1.0 fixes them, as with B2 |
+| 7 | [4.6](#46-accessible-names-and-stable-selectors), then [4.2](#42-end-to-end-tests-playwright) A | Accessible names give the E2E tests stable role-based selectors; the E2E smoke test, running in CI, then guards 1.0 and Phase 1 |
+| 8 | [1.0](#10-one-peer-module-shared-by-caller-and-callee) (fixes B2, B8, B10) | Removes the duplicated caller/callee code so every later item changes one place, not two |
+| 9 | [4.1](#41-unit-and-integration-tests-vitest) A, [4.3](#43-github-actions-ci) B | A unit-test runner before 1.1's codec test; duplication, unused-code and link guards before the big rewrites |
+| 10 | [1.1](#11-send-raw-bytes-not-json) → [1.2](#12-backpressure) → [1.6](#16-replace-simple-peer-with-a-native-peer-module) gate → [1.3](#13-stream-received-files-to-disk) (with [4.2](#42-end-to-end-tests-playwright) B) → [1.4](#14-sha-256-integrity-check) | Each builds on the previous one. The 1.6 gate uses 1.2's benchmark to decide whether simple-peer stays |
+| 11 | [4.5](#45-benchmarks) part B: "after" numbers | Produces the README table |
+| 12 | [2.1](#21-migrate-the-server-to-typescript) (starts 4.1 B) → [1.5](#15-ice-servers-stun-turn-from-env-trickle-ice) → [2.2](#22-fix-the-userroommap-leak) → [2.3](#23-cors-allowlist-from-env) → [2.4](#24-validate-inputs-and-report-errors) → [2.5](#25-rate-limiting) → [2.6](#26-structured-logging) B → [2.7](#27-health-check-graceful-shutdown-production-start) → [2.8](#28-security-headers) | The server moves to TypeScript before 1.5 rewrites signaling, so that code is written once. 1.5 doesn't affect the benchmark (same machine, no TURN), so it can wait for 2.1 |
+| 13 | [5.4](#54-upgrade-dependencies) B → [5.6](#56-bundle-and-render-performance) → [5.7](#57-wake-the-server-early) | Upgrade the framework, then trim the bundle, before building new UI on it |
+| 14 | [3.3](#33-qr-code-and-share-link-fixes) → [3.5](#35-transfer-speed-and-time-remaining) → [3.9](#39-decline-and-busy) → [3.7](#37-keep-transfers-alive) → [3.1](#31-multiple-files-and-folders-with-a-queue) → [3.2](#32-pause-resume-cancel-and-resume-after-a-dropped-connection) → [3.4](#34-short-room-codes) → [3.8](#38-safety-code) → [3.6](#36-pwa-optional) | Small independent items first; 3.2 needs 3.1; the PWA comes last because its service worker must coexist with StreamSaver's (1.3) |
+| 15 | [4.4](#44-docker-compose), then [5.3](#53-rewrite-the-readme) last | The README needs the benchmark table, demo GIF and final setup steps |
+
+Items split into parts (A/B) are one issue with one PR per part; the issue closes with the last part.
 
 ---
 
@@ -67,7 +73,7 @@ The phases are grouped by theme, not by the order they should be done in. Some i
 
 ## Bugs found in code review
 
-These are not in the original plan but are real defects in today's code. They are small; do them as one or two PRs before Phase 1 (step 4 above).
+These are not in the original plan but are real defects in today's code. They are small. B1, B3 and B4 shipped as one PR; B5, B6, B7 and B9 go in one PR at step 6; B2, B8 and B10 are fixed by 1.0, which rewrites the code they live in.
 
 | ID | Bug | Where | Fix | Issue |
 |---|---|---|---|---|
@@ -75,6 +81,12 @@ These are not in the original plan but are real defects in today's code. They ar
 | B2 | Duplicate listeners: `callAccepted` is added on every Connect click; `Chat` adds a `data` listener on every `peerState` change and never removes it | [ShareCard.tsx:169](../Client/app/ShareCard.tsx#L169), [Chat.tsx:31-42](../Client/app/Chat.tsx#L31-L42) | Done as part of [1.0](#10-one-peer-module-shared-by-caller-and-callee), not separately: one dispatcher, listeners removed in effect cleanup | fixed by [#1](https://github.com/ShivaanjayNarula/Zippy/issues/1) |
 | B3 | Pressing Enter anywhere clicks Send, including in the token input. Throws if the chat isn't mounted (`btnRef.current` is null) | `Chat.tsx`, `ShareCard.tsx` | ✅ Fixed: Enter sends only from the chat input; Enter in the token field connects (it used to submit the form and reload the page); ⌘K is null-safe | [#32](https://github.com/ShivaanjayNarula/Zippy/issues/32) |
 | B4 | Callee toasts "Successful connection" when it *sends* its answer, before the channel is open | `ShareCard.tsx` | ✅ Fixed: one `onPeerConnected` handler on `peer.on("connect")` for both sides; status shows "Connecting to …" until then | [#33](https://github.com/ShivaanjayNarula/Zippy/issues/33) |
+| B5 | The upload button works with no peer (TypeError, progress stuck) and while a send is already running (two send loops interleave, so the receiver's file is corrupt) | `ShareCard.tsx`, `FileUpload.tsx` | Upload enabled only when connected and idle. E2E: a double click sends one intact file | _to be created_ |
+| B6 | `setdownloadFile("sjdf")` shows the download row on the first chunk; clicking download then calls `saveAs("sjdf")`, which `file-saver` treats as a URL | `ShareCard.tsx`, `FileDownload.tsx` | Download disabled until the Blob exists; placeholder removed | _to be created_ |
+| B7 | Only the token's length is checked, so you can connect to your own token; the offer comes back to the same page | `ShareCard.tsx` | Own token → error toast "That's your own token", no network call | _to be created_ |
+| B8 | `Chat` stays mounted, so messages from a previous peer are shown to the next one | `Chat.tsx` | Fixed by [1.0](#10-one-peer-module-shared-by-caller-and-callee): history cleared when the peer changes | _to be created_ |
+| B9 | Copy actions fail on non-secure origins (`navigator.clipboard` is undefined over `http://<LAN IP>`), and ShareCard toasts "Copied" before writing | `ShareCard.tsx`, `ShareLink.tsx` | One `copyText(text, label)` helper used by both: awaits `writeText`, success toast after it resolves, error toast otherwise | _to be created_ |
+| B10 | `details` is sent only from a `connect` listener added in an effect; if the socket connected first, the token is never registered | `ShareCard.tsx` | Fixed by [1.0](#10-one-peer-module-shared-by-caller-and-callee): register immediately when `socket.connected` | _to be created_ |
 
 Other defects from the earlier review are fixed as part of a phase item: worker chunk-size mismatch and counters (1.3), lost MIME type (1.3), callee without ICE config (1.5), client-trusted `socketId` (2.4), endless spinner on unknown token (2.4), SDP in logs (2.6), `nodemon` in production (2.7), wrong share-link domain (3.3), `nanoid` not declared (5.4).
 
@@ -89,12 +101,14 @@ Biggest gains. Changes the data channel protocol, so [API.md §3](./API.md#3-web
 
 `callUser` and `acceptUser` in `ShareCard.tsx` each build a `Peer` and repeat the same `data`, `close` and `error` handlers; the caller passes its own ICE config (TURN only) while the callee gets simple-peer's default (STUN only); `Chat` adds a second `data` listener of its own. Every Phase 1 change would otherwise have to be made twice.
 
-- Move peer and transfer logic out of the 480-line component into a module (e.g. `lib/transfer/`): one `createPeer({ initiator })`, one shared ICE config, one message dispatcher that routes to file and chat handlers.
-- `ShareCard` and `Chat` subscribe to the dispatcher instead of adding raw `peer.on("data")` listeners.
-- The `callAccepted` socket listener is registered once per peer and removed when it closes.
-- Pure refactor: no protocol or UI change. Fixes B2 (duplicate listeners).
+- Move peer creation and message dispatch out of the ~480-line component into `lib/transfer/peer.ts`: one `createPeer({ initiator })` returning `{ peer, send, subscribe }`, one ICE constant, one `on("data")` that parses once and fans out to subscribers.
+- `ShareCard` and `Chat` subscribe instead of adding raw `peer.on("data")` listeners; `Chat`'s unsubscribe runs in effect cleanup.
+- The ICE constant is still used by the **caller only**. Giving the callee the caller's list (TURN only, one dead) would make it wait up to simple-peer's 5 s ICE timeout on every accept. 1.5 unifies the two sides.
+- The `callAccepted` socket listener is registered once, on mount, and routed to the current peer (a per-peer listener leaks when Connect is clicked twice, because the orphaned peer never closes). All socket listeners are removed by name in effect cleanup, which also makes React StrictMode in dev safe.
+- The sender loop and receive worker stay in `ShareCard` until 1.1 rewrites them.
+- No protocol or UI change. Fixes B2 (duplicate listeners), B8 (chat history across sessions) and B10 (missed registration); removes the unused `SocketId`/`setSocketId` context fields and a debug `console.log`.
 
-**Acceptance:** exactly one `new Peer(` and one `on("data"` in the client; transfer and chat behave as before (manual test, then E2E once 4.2 exists).
+**Acceptance:** exactly one `new Peer(` and one `on("data"` in the client; the E2E suite (4.2 A) passes, plus new tests for Connect clicked twice, reconnect after Terminate (chat shown once, old history gone), and leaving the page; E2E also passes against `npm run dev` (StrictMode). Plan: [docs/superpowers/plans/2026-12-07-1.0-one-peer-module.md](./superpowers/plans/2026-12-07-1.0-one-peer-module.md).
 
 ### 1.1 Send raw bytes, not JSON
 `perf` `client` · ADR: [ADR-013](./Technical_Decisions.md#adr-013-binary-frames-with-a-typed-control-envelope) · Issue [#2](https://github.com/ShivaanjayNarula/Zippy/issues/2)
@@ -105,8 +119,11 @@ Today each 16 KiB chunk goes through `Array.from(uint8ArrayChunk)` and `JSON.str
 - Every frame starts with a 1-byte type tag (`0x01` control JSON, `0x02` file data). `simple-peer` can deliver strings to `data` as a `Buffer`, so `typeof` cannot tell control messages from file bytes.
 - Control messages use a typed envelope `{ v: 2, type: "...", ... }` instead of dispatch by "which key is truthy".
 - Chat moves onto the same framing.
+- Messages this item introduces: `hello {v, features}` (both sides on `connect`; a mismatched `v` shows "please reload"), `chat {text}`, `file-offer {fileId, name, size, mime}` and `file-end {fileId}`. The sender streams data frames right after `file-offer`; the accept step comes in 1.3 ([API.md §7.3](./API.md#73-data-channel-v2)).
+- One module, `lib/transfer/protocol.ts`, holds `FRAME_SIZE = 16 * 1024` (type byte included, so a data frame carries 16 383 file bytes) and the frame types. Sender, receiver and worker import it. The receiver computes progress from bytes received / `size`, so it reaches 100% (the worker's separate 16 000 goes away).
+- Progress moves out of per-chunk React state into `lib/transfer/progress.ts`: a small store read with `useSyncExternalStore` that notifies at most once per animation frame (≤ ~10 updates/s), shown by a small progress component. Without it, the faster sender would trigger over 1 000 `setState` calls per second.
 
-**Acceptance:** bytes on the wire ≈ file size (+ < 1% framing); no `JSON.stringify` of file bytes anywhere; chat still works; a unit test round-trips encode → decode for both frame types.
+**Acceptance:** bytes on the wire ≈ file size (+ < 1% framing); no `JSON.stringify` of file bytes anywhere; chat still works; a unit test (4.1 A) round-trips encode → decode for both frame types; receiver progress reaches exactly 100%; progress re-renders ≤ ~10/s; E2E green; benchmark before/after in the PR.
 
 ### 1.2 Backpressure
 `perf` `client` · Depends on 1.1 · ADR: [ADR-014](./Technical_Decisions.md#adr-014-sender-backpressure) · Issue [#3](https://github.com/ShivaanjayNarula/Zippy/issues/3)
@@ -117,7 +134,9 @@ The send loop writes chunks as fast as the file can be read. On large files the 
 - If benchmarks show that caps LAN throughput, switch to the channel's `bufferedAmountLowThreshold` / `bufferedamountlow` with a larger high-water mark (see ADR-014).
 - Read the file with `Blob.slice().arrayBuffer()` (or `file.stream()`) instead of a new `FileReader` per chunk.
 
-**Acceptance:** sending a 2 GB file keeps the sender tab's memory roughly flat; no stalls; throughput is not lower than after 1.1 alone.
+- simple-peer holds writes once `bufferedAmount` passes a fixed 64 KiB (`MAX_BUFFERED_AMOUNT`), which may cap throughput on fast or high-latency links. After this item, run `BENCH_SIZES=100,1024 npm run bench`: if 100 MB runs below 18 MB/s because of that cap, do [1.6](#16-replace-simple-peer-with-a-native-peer-module) next instead of reaching into simple-peer's private `_channel`; otherwise close 1.6 as not needed, with the numbers.
+
+**Acceptance:** `BENCH_SIZES=2048 npm run bench` completes with the sender tab's memory roughly flat; no stalls; throughput is not lower than after 1.1 alone.
 
 ### 1.3 Stream received files to disk
 `perf` `client` · Depends on 1.1, 1.2 · ADR: [ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk) · Issue [#4](https://github.com/ShivaanjayNarula/Zippy/issues/4)
@@ -127,9 +146,11 @@ The send loop writes chunks as fast as the file can be read. On large files the 
 - Write chunks to disk as they arrive: File System Access API (`showSaveFilePicker`) where supported, **StreamSaver.js** as the fallback, an in-memory Blob only as a last resort (and only for files under a size cap).
 - `showSaveFilePicker` needs a user click, so the receiver must **accept the incoming file** before the sender starts. This adds a `file-offer` → `file-accept` step to the protocol, which Phase 3 (queue, pause/resume) also needs.
 - Self-host StreamSaver's `mitm.html` / service worker instead of using the default third-party page.
-- Fixes along the way: one shared chunk-size constant (worker used 16 000 vs 16 384); reset all counters between files; keep the sender's MIME type.
+- Messages this item adds: `file-accept {fileId, offset}`, `file-reject {fileId}` and `ack {fileId, bytes}` ([API.md §7.3](./API.md#73-data-channel-v2)).
+- Fixes along the way: reset all counters between files; keep the sender's MIME type; delete `file-saver` and the worker's Blob assembly. (The shared frame-size constant arrives earlier, in 1.1.)
+- Firefox joins the E2E suite in this PR ([4.2](#42-end-to-end-tests-playwright) B) to cover the StreamSaver path.
 
-**Acceptance:** a 4 GB file is received with the receiver tab's memory roughly flat in Chrome (FSA path) and in Firefox (StreamSaver path); progress reaches exactly 100%; the saved file has the right name.
+**Acceptance:** `BENCH_SIZES=4096 npm run bench`: the receiver tab's memory stays roughly flat in Chrome (FSA path), and a 4 GB manual run does the same in Firefox (StreamSaver path); progress reaches exactly 100%; the saved file has the right name.
 
 ### 1.4 SHA-256 integrity check
 `feature` `client` · Depends on 1.1, 1.3 · ADR: [ADR-016](./Technical_Decisions.md#adr-016-incremental-sha-256-integrity-check) · Issue [#5](https://github.com/ShivaanjayNarula/Zippy/issues/5)
@@ -137,6 +158,7 @@ The send loop writes chunks as fast as the file can be read. On large files the 
 The sender computes a SHA-256 of the file and the receiver checks it at the end, showing **"verified ✓"** or an error.
 
 - `crypto.subtle.digest` can't hash incrementally, so use an incremental hasher (e.g. `hash-wasm`) in a worker on both sides.
+- Messages: adds `sha256` to `file-end` and adds `file-verified {fileId, ok}` ([API.md §7.3](./API.md#73-data-channel-v2)).
 - **Change from the original plan:** send the hash in the end-of-file message, not in the up-front metadata. Hashing before sending means reading the whole file twice and delaying the start of large transfers; hashing while sending costs nothing extra.
 
 **Acceptance:** an untouched transfer shows "verified ✓"; a test that corrupts one byte shows a clear error; hashing doesn't lower throughput by more than ~10%.
@@ -146,12 +168,25 @@ The sender computes a SHA-256 of the file and the receiver checks it at the end,
 
 The code uses public demo TURN credentials (`openrelayproject`, and `numb.viagenie.ca`, which no longer works), and the two sides differ: the caller's config replaces simple-peer's default, so it has TURN but no STUN; the callee has simple-peer's default STUN (Google, Twilio) but no TURN.
 
+**Do after [2.1](#21-migrate-the-server-to-typescript)**: this item rewrites server signaling, and 2.1 moves the server to TypeScript first so that code is written once.
+
 - Add `stun:stun.l.google.com:19302`.
-- Read TURN settings from environment variables. Preferred: the server hands out short-lived TURN credentials (coturn `use-auth-secret`, or Metered's credentials API) so no long-lived secret ships in the client bundle. Anything in `NEXT_PUBLIC_*` is public.
-- Use the same config for caller and callee.
+- Read TURN settings from server environment variables. The server hands out short-lived TURN credentials (coturn `use-auth-secret`, or Metered's credentials API) through a socket event with an ack, `ice-servers` → `{ iceServers, ttl }`, which the client sends before each new peer. No HTTP endpoint: it would need CORS (today Express refuses every cross-origin read) and a second request to a cold server. No long-lived secret ships in the client bundle; anything in `NEXT_PUBLIC_*` is public.
+- Use the same config for caller and callee (the `createPeer` from 1.0 is the one place to change).
 - Turn on `trickle: true`. Trickle sends many signal messages per side, so: relay every signal message (not just one offer and one answer); the callee must **queue** candidates that arrive before the user clicks accept; incoming candidates must not re-trigger the "incoming connection" UI.
 
 **Acceptance:** two browsers on different networks connect through TURN in a manual test; same-network connection is faster than today (measure time from Connect to `connect`); no TURN secret in the client bundle.
+
+### 1.6 Replace simple-peer with a native peer module
+`perf` `client` · Gated by 1.2's benchmark · ADR: [ADR-022](./Technical_Decisions.md#adr-022-native-rtcpeerconnection-instead-of-simple-peer) · Issue _to be created_
+
+simple-peer has had no release since 2022, caps data in flight at a fixed 64 KiB, hides the data channel's own flow control behind a private field, delivers strings as `Buffer`s, and brings Node polyfills into the `/share` bundle.
+
+- Keep the `createPeer` / `{ peer, send, subscribe }` interface from 1.0 and reimplement it on `RTCPeerConnection` with one ordered data channel, `binaryType = "arraybuffer"` (strings arrive as strings, binary as `ArrayBuffer`) and `bufferedAmountLowThreshold` for backpressure (ADR-014 option 2).
+- Remove `simple-peer` and `@types/simple-peer`.
+- **Only if the gate in [1.2](#12-backpressure) says so.** Otherwise close this item with the benchmark numbers.
+
+**Acceptance:** E2E green; throughput at least 1.2's result; `/share` first-load JS smaller (numbers in the PR); ADR-002 marked *Superseded*.
 
 ---
 
@@ -160,9 +195,13 @@ The code uses public demo TURN credentials (`openrelayproject`, and `numb.viagen
 ### 2.1 Migrate the server to TypeScript
 `tooling` `server` · ADR: [ADR-018](./Technical_Decisions.md#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs) · Issue [#7](https://github.com/ShivaanjayNarula/Zippy/issues/7)
 
-Matches the client. Do it first in Phase 2 so the remaining items are written once. Share event payload types with the client (a small `shared/` types file, or duplicated types checked by tests).
+Matches the client. Do it first in Phase 2, and before 1.5, so the remaining server items are written once.
 
-**Acceptance:** `tsc --noEmit` passes in strict mode; `npm run build` outputs JS; Docker image runs the built output.
+- Socket event names, payload types and error codes live once in repo-root `shared/protocol.ts`, imported by both packages. No hand-kept duplicate types.
+- The server's Docker build context becomes the repo root (Render: Dockerfile path `Server/Dockerfile`, context `.`). The client enables `experimental.externalDir` and a `@shared/*` path.
+- Sets up Vitest for the server with a first integration test (`socket.io-client` against a server on a random port). That starts [4.1](#41-unit-and-integration-tests-vitest) B; each later 2.x item adds its tests.
+
+**Acceptance:** `tsc --noEmit` passes in strict mode; `npm run build` outputs JS; Docker image runs the built output; Render and Vercel both deploy from the new layout; `npm test` passes in `Server/`.
 
 ### 2.2 Fix the `userRoomMap` leak
 `bug` `server` · Issue [#8](https://github.com/ShivaanjayNarula/Zippy/issues/8)
@@ -197,9 +236,10 @@ Limit connections per IP and signaling events per socket (token bucket, in memor
 ### 2.6 Structured logging
 `security` `server` · Issue [#12](https://github.com/ShivaanjayNarula/Zippy/issues/12)
 
-Remove the `console.log(signalData)` lines (they print SDP, which contains IP addresses) and the full map dumps. Use `pino` with levels; log event names and socket ids only, never SDP or tokens at `info`.
+- **Part A (now, in JS, step 5):** delete the `console.log(signalData)` lines (they print SDP, which contains IP addresses), the `partnerSocketId` log and the full map dumps. Keep one startup line.
+- **Part B (after 2.1):** `pino` with levels; log event names and socket ids only, never SDP, ICE candidates or tokens at `info`.
 
-**Acceptance:** `grep console.log Server/` finds nothing; logs are JSON lines.
+**Acceptance:** A: no SDP, token or map dump reaches the logs during a pairing (checked by running the server locally). B: `grep console.log Server/` finds nothing; logs are JSON lines.
 
 ### 2.7 Health check, graceful shutdown, production start
 `tooling` `server` · Issue [#13](https://github.com/ShivaanjayNarula/Zippy/issues/13)
@@ -209,6 +249,16 @@ Remove the `console.log(signalData)` lines (they print SDP, which contains IP ad
 - `start` runs the built server with `node`; `nodemon` moves to a `dev` script and `devDependencies`.
 
 **Acceptance:** `curl /health` returns 200; `docker stop` exits cleanly in under ~10 s; the image no longer contains nodemon.
+
+### 2.8 Security headers
+`security` `client` · Issue _to be created_
+
+The client sends no security headers. Zippy's consent model rests on one Accept button, which another site could frame and trick users into clicking.
+
+- `next.config` `headers()` for every route: CSP `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`.
+- A full `script-src` CSP in `Content-Security-Policy-Report-Only` first; enforce it once reports are clean (Next's inline scripts need nonces).
+
+**Acceptance:** the headers are present on `/` and `/share`; `/share` can't be shown in an iframe; E2E green.
 
 ---
 
@@ -221,13 +271,15 @@ All Phase 3 items use the framed protocol from Phase 1 ([API.md §7](./API.md#7-
 
 Select several files, a whole folder (`webkitdirectory`), or drag and drop. Transfers run one after another from a queue; each file has its own `fileId`, offer/accept, progress and hash. Folder transfers keep relative paths (written into a picked directory with `showDirectoryPicker` where supported).
 
-**Acceptance:** sending 50 files and one 1 GB file in one batch works; the receiver can accept all at once.
+Accept-all can't open one save picker per file, because each picker needs its own user gesture. Chromium opens one `showDirectoryPicker()` for the whole batch; other browsers get one StreamSaver download per file (the browser may ask once to allow multiple downloads). Zip streaming is out of scope.
+
+**Acceptance:** sending 50 files and one 1 GB file in one batch works; the receiver accepts the batch with one click (one directory picker on Chromium).
 
 ### 3.2 Pause, resume, cancel, and resume after a dropped connection
 `feature` `client` · Depends on 1.3, 3.1 · Issue [#15](https://github.com/ShivaanjayNarula/Zippy/issues/15)
 
 - `pause` / `resume` / `cancel` control messages, from either side.
-- The receiver periodically confirms bytes written to disk (`ack`). After a dropped connection the two peers re-pair and the sender continues from the last confirmed offset.
+- The receiver periodically confirms bytes written to disk (`ack`). After a dropped connection the two peers re-pair **manually** (the caller presses Connect, the callee accepts) and the sender continues from the last confirmed offset. Automatic reconnection is out of scope.
 - Limit: resume works while both tabs stay open (the sender's `File` and the receiver's open file handle live in page memory). Resuming after a page reload is out of scope.
 
 **Acceptance:** pulling the network cable mid-transfer and reconnecting resumes from the last confirmed chunk, and the hash still verifies.
@@ -235,21 +287,21 @@ Select several files, a whole folder (`webkitdirectory`), or drag and drop. Tran
 ### 3.3 QR code and share-link fixes
 `bug` `feature` `client` · Issue [#16](https://github.com/ShivaanjayNarula/Zippy/issues/16)
 
-The QR code already exists. Remaining work: make `buildShareUrl` in `ShareLink.tsx` use `window.location.origin` instead of the hard-coded `SHARE_BASE_URL` (`zippy-two.vercel.app`; the deployed domain isn't recorded anywhere else); it is the only place the URL is built; show the QR code larger on the main card on desktop; with [3.4](#34-short-room-codes), encode the short code.
+The QR code already exists. Remaining work: make `buildShareUrl` in `ShareLink.tsx` use `window.location.origin` instead of the hard-coded `SHARE_BASE_URL` (`zippy-two.vercel.app`; the deployed domain isn't recorded anywhere else); it is the only place the URL is built; show the QR code larger on the main card on desktop; on phones, offer the native share sheet (`navigator.share`) next to Copy; with [3.4](#34-short-room-codes), encode the short code.
 
 **Acceptance:** scanning the QR with a phone opens the right deployment with the code pre-filled.
 
 ### 3.4 Short room codes
 `feature` `client` `server` · ADR: [ADR-019](./Technical_Decisions.md#adr-019-server-issued-short-room-codes) · Issue [#17](https://github.com/ShivaanjayNarula/Zippy/issues/17)
 
-Codes like `ZIP-4821` instead of pasting a 10-character token. The server issues codes, guarantees they're unique among live sessions, expires them, and rate-limits lookups (short codes are easy to guess; explicit accept stays required).
+Codes like `ZIP-7K4Q` (Crockford base32; length decided in this item, see ADR-019) instead of pasting a 10-character token. The server issues codes, guarantees they're unique among live sessions, expires them, and rate-limits lookups (short codes are easy to guess; explicit accept stays required).
 
 **Acceptance:** two people can pair by reading a code aloud; an expired code returns a clear error.
 
 ### 3.5 Transfer speed and time remaining
 `feature` `client` · Issue [#18](https://github.com/ShivaanjayNarula/Zippy/issues/18)
 
-Show MB/s (smoothed, e.g. exponential moving average over ~2 s) and an ETA in the progress bar, on both sides.
+Show MB/s (smoothed, e.g. exponential moving average over ~2 s) and an ETA in the progress bar, on both sides. Built on the throttled progress store from [1.1](#11-send-raw-bytes-not-json); no new React state per chunk.
 
 **Acceptance:** speed and ETA update at most a few times per second and don't cause visible re-render jank.
 
@@ -260,6 +312,36 @@ Web app manifest, icons, service worker, installable on phones. Later: Web Share
 
 **Acceptance:** Lighthouse PWA install check passes; app installs on Android Chrome and iOS Safari (Add to Home Screen).
 
+### 3.7 Keep transfers alive
+`feature` `client` · Issue _to be created_
+
+Phones dim and lock during long transfers, and the browser then throttles or kills the tab. Closing the tab by mistake loses the transfer.
+
+- Hold a Screen Wake Lock (`navigator.wakeLock.request("screen")`) while sending or receiving; re-acquire it when the page becomes visible again; release it when the transfer ends.
+- Ask before leaving (`beforeunload`) while a transfer is active.
+
+**Acceptance:** on Android Chrome the screen stays on through a 1 GB transfer; closing the tab mid-transfer asks first; no prompt when idle.
+
+### 3.8 Safety code
+`security` `feature` `client` · Issue _to be created_
+
+The signaling server relays the SDP, so a malicious or compromised server could put itself between the two browsers. A short code that both people compare proves it didn't.
+
+- Both sides show a 6-digit code derived from SHA-256 of the two DTLS fingerprints (`a=fingerprint` lines of the local and remote SDP, sorted so both sides compute the same input). The SDPs already pass through the app's `signal` handlers.
+- Shown next to "Connected to …", with one line explaining when to compare it.
+
+**Acceptance:** the code matches on both sides of a real connection; a unit test shows that changing one fingerprint changes the code.
+
+### 3.9 Decline and busy
+`feature` `client` `server` · Issue _to be created_
+
+Today a callee can only ignore a request, and a second caller's request replaces the first one's offer, even while connected. Accepting it replaces the live peer.
+
+- Client → server `decline { to, reason: "declined" | "busy" }`; server → caller `declined { from, reason }` ([API.md §7.2](./API.md#72-socketio-v2)). The server accepts the new event alongside the v0.1 events for one release.
+- The callee gets a Decline button. A callee that is already connected, or already showing a prompt, declines new requests with `busy` automatically.
+
+**Acceptance:** the caller sees "<id> declined" or "<id> is busy" within 1 s; an incoming request never replaces a live connection (E2E).
+
 ---
 
 ## 🟢 Phase 4: Engineering quality
@@ -269,26 +351,32 @@ Web app manifest, icons, service worker, installable on phones. Later: Web Share
 
 Vitest for: frame encode/decode, chunking, hashing helpers, speed/ETA maths, `truncate`; and the server's signaling logic using `socket.io-client` against a test server started on a random port (registration, relay, errors, rate limits, disconnect cleanup).
 
-**Acceptance:** `npm test` passes in both packages; signaling handlers are covered.
+- **Part A (step 9, before 1.1):** Vitest in `Client/` with `npm test`, a first test (`truncate`), and a `unit` step in CI. 1.1's codec test lands on it.
+- **Part B (from 2.1 on):** Vitest in `Server/`, set up by 2.1; each 2.x item adds its integration tests.
+
+**Acceptance:** `npm test` passes in both packages and in CI; signaling handlers are covered.
 
 ### 4.2 End-to-end tests (Playwright)
 `tooling` `client` · Issue [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21)
 
-Open two browser contexts, pair them, transfer a real file, compare SHA-256 of sent and received files. Chromium in CI; add Firefox for the StreamSaver path.
+Open two browser contexts, pair them, transfer a real file, compare SHA-256 of sent and received files.
+
+- **Part A (step 7, before 1.0):** an `e2e` Playwright project reusing `tests/support/` (pair, transfer a 1 MB file and compare SHA-256, chat both ways, chat during a transfer), `npm run e2e`, and an `e2e` job in CI (Chrome).
+- **Part B (with 1.3):** a Firefox project for the StreamSaver path.
 
 **Acceptance:** E2E passes locally and in CI against a locally started client and server.
 
 ### 4.3 GitHub Actions CI
 `tooling` `infra` · Issue [#22](https://github.com/ShivaanjayNarula/Zippy/issues/22)
 
-**Status: part 1 done** (step 2 of the recommended order). [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every PR and push to `main`: client `npm ci` → lint → type-check → build (Next build cache reused); server `npm ci` → `node --check`. Lint runs during builds again, the misspelled `no-explicit-any` rule in `.eslintrc.json` is fixed, and lint is at 0 errors. **Still to do:** test jobs (with 4.1/4.2) and the guards below. The issue stays open until they land.
+**Status: part 1 done.** [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every PR and push to `main`: client `npm ci` → lint → type-check → build (Next build cache reused); server `npm ci` → `node --check`. Lint runs during builds again, the misspelled `no-explicit-any` rule in `.eslintrc.json` is fixed, and lint is at 0 errors. Test jobs arrive with [4.1](#41-unit-and-integration-tests-vitest) A and [4.2](#42-end-to-end-tests-playwright) A. The issue stays open until part B lands.
 
-Workflow on every PR: lint, type-check, unit tests, E2E.
-
-Guards for the no-duplication and performance rules:
+**Part B (step 9): guards** for the no-duplication rule and the docs:
 - `knip`: fails on unused files, exports and dependencies.
 - `jscpd`: fails when copy-pasted blocks exceed a small threshold (excluding `components/ui/` vendor code at first).
-- Bundle size report for `/` and `/share` from `next build` output, posted on the PR; fail if `/share` first-load JS grows by more than ~10% without a note in the PR.
+- Offline Markdown link check (`lychee --offline --include-fragments`) over `docs/`, `CLAUDE.md` and the READMEs: catches broken file links and heading anchors after renames.
+
+The bundle-size report moved to [5.6](#56-bundle-and-render-performance).
 
 **Acceptance:** a PR with a type error or failing test is marked red.
 
@@ -307,6 +395,16 @@ Guards for the no-duplication and performance rules:
 Measure transfer speed and peak memory for 10 MB, 100 MB and 1 GB files **before** Phase 1 (part A, on today's code) and **after** (part B). Keep the harness in the repo (Playwright-driven, so it's repeatable) and put the table in the README, e.g. "4× faster, constant memory for multi-GB files".
 
 **Acceptance:** a script reproduces the table; the README shows before/after with the machine and browser used.
+
+### 4.6 Accessible names and stable selectors
+`tooling` `client` · Issue _to be created_
+
+Icon-only buttons (copy token, share, copy link, upload, download, send, terminate) have no accessible name, three labels share `htmlFor="name"` while only one input has that id, and connection status changes aren't announced. The test helpers fall back to lucide icon classes and CSS for the same reason.
+
+- `aria-label` on every icon-only button; unique `id`/`htmlFor` pairs; connection status in a `role="status"` live region.
+- `tests/support/sharePage.ts` switches to `getByRole` / `getByLabel`.
+
+**Acceptance:** no icon-only button without an accessible name; Lighthouse accessibility ≥ 95 on `/share`; the benchmark still runs.
 
 ---
 
@@ -345,6 +443,8 @@ The root README still says "z1ppie", lists Node v14, and repeats the Client and 
 ### 5.4 Upgrade dependencies
 `tooling` `client` `server` · Issue [#28](https://github.com/ShivaanjayNarula/Zippy/issues/28)
 
+- **Part A (step 5, now): security patches inside the current majors.** `npm audit --omit=dev` reports critical/high advisories in the client (`next@14.2.15`; `ws`, `socket.io-parser`, `postcss`, `nanoid` transitively) and in the internet-facing server (`express`, `body-parser`, `path-to-regexp`, `proxy-addr`, `engine.io`, `socket.io-parser`, `ws`). Update to the latest patch/minor of each (Next 14.2.x, Express 4.x, Socket.io 4.x; `npm audit fix` without `--force`), add `.github/dependabot.yml` (weekly, both packages), deploy the server first. Advisories that need a major upgrade are listed in the PR and fixed in part B.
+- **Part B (step 13): major upgrades**, below.
 - **Node:** the plan says Node 20+, but Node 20 reached end-of-life in April 2026. Target **Node 22 LTS minimum, Node 24 LTS** in Docker and CI; add `engines` and `.nvmrc`.
 - **Next.js:** the plan says 14 → 15. Next 16 has been out since late 2025, so decide at upgrade time whether to go straight to 16. Either way this brings React 19, which affects `@types/react`, Radix, framer-motion and `next-themes` versions. The app reads search params with the client `useSearchParams` hook, so the async request-API change mainly affects server components (little impact here).
 - Declare `nanoid` explicitly (only installed transitively today).
@@ -376,10 +476,21 @@ Found before the change:
 
 - Load `tsparticles` (`SparklesCore`), `BackgroundBeams` and the star backgrounds with `next/dynamic` (`ssr: false`), and skip them under `prefers-reduced-motion` and on low-end mobile.
 - `/share` doesn't import landing-page effects; keep its first-load JS minimal.
-- Progress, speed and ETA live in a small component fed by a throttled store, so the ~480-line card doesn't re-render per chunk.
-- Record first-load JS for `/` and `/share` before and after in the PR (the CI report from 4.3).
+- Check with the React Profiler that the progress store from 1.1 keeps the ~480-line card from re-rendering per chunk.
+- Bundle-size report for `/` and `/share` from `next build`, posted on every PR by CI (moved here from 4.3); fail if `/share` first-load JS grows by more than ~10% without a note in the PR.
+- Record first-load JS for `/` and `/share` before and after in the PR.
 
 **Acceptance:** `/share` first-load JS is measurably smaller than before; React Profiler shows no full-card re-renders during a transfer.
+
+### 5.7 Wake the server early
+`perf` `client` · Issue _to be created_
+
+Render's free tier sleeps, and the socket only starts connecting once `/share` loads. Every page load shows an 8 s cold-start notice, even when the server is warm.
+
+- The landing page sends one `fetch(NEXT_PUBLIC_SOCKET_SERVER_URL, { mode: "no-cors" })` on mount, so the server is waking while the user reads it.
+- `/share` shows "Waking up the server…" only if the socket hasn't connected after 2 s, and removes it on connect. The fixed notice in `AppToaster` goes away.
+
+**Acceptance:** coming from `/` to a cold server, the token appears sooner than when opening `/share` directly (measured); no notice when the server is warm.
 
 ## Later (not scheduled)
 
@@ -387,6 +498,5 @@ Found before the change:
 |---|---|
 | Horizontal scaling: Redis registry + `@socket.io/redis-adapter` | See [Database.md §4a](./Database.md#4a-presence-registry-in-redis-for-horizontal-scaling) |
 | Multi-peer rooms (one sender, many receivers) | Needs a mesh or one connection per receiver |
-| Receiver can decline an incoming connection request | Today the only option is to ignore it |
 | Privacy-preserving metrics | See [Database.md §4b](./Database.md#4b-anonymous-transfer-metrics-postgresql) and [PRD §7](./PRD.md#7-success-metrics) |
 | Move off Render's free tier, or add an uptime ping | Removes the cold-start notice |

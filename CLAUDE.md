@@ -28,11 +28,11 @@ Each doc separates **current (v0.1)** from **planned** sections. When a PR imple
 
 ## Working agreement
 
-- **One roadmap item → one GitHub issue → one PR.** Don't bundle items. Issues #1–#33 map to roadmap items (each item in ROADMAP.md links its issue); [#34](https://github.com/ShivaanjayNarula/Zippy/issues/34) tracks them in the recommended order. Tick it when a PR merges.
+- **One roadmap item → one GitHub issue → one PR.** Don't bundle items. Issues #1–#33 (and newer ones for items added later) map to roadmap items (each item in ROADMAP.md links its issue); [#34](https://github.com/ShivaanjayNarula/Zippy/issues/34) tracks them in the recommended order. Tick it when a PR merges.
 - Branch: `<type>/<id>-<slug>`, e.g. `perf/1.1-binary-chunks`. Never commit straight to `main`.
 - Issue title: `[<id>] <title>`. PR body: `Closes #<n>`, what changed, how it was tested, which docs were updated.
 - Labels: `phase-1`…`phase-5`, `bug`/`perf`/`security`/`feature`/`tooling`/`docs`, `client`/`server`/`infra`.
-- Follow the **recommended order** in ROADMAP.md: renames, hygiene and dead-code removal (5.1, 5.2, 5.5, done), then the CI skeleton (4.3), then **baseline benchmarks (4.5 A) before any Phase 1 change**, then bug fixes, then 1.0 (one peer module) before the rest of Phase 1.
+- Follow the **recommended order** in ROADMAP.md. Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4. Next: security patches (5.4 A, 2.6 A), bugs B5/B6/B7/B9, accessible names (4.6), E2E smoke (4.2 A), then 1.0 (one peer module), then unit tests and CI guards (4.1 A, 4.3 B) before the rest of Phase 1. The server moves to TypeScript (2.1) before 1.5.
 - `gh` must be logged in (`gh auth login`) before creating issues or PRs.
 
 ## Engineering principles: no duplication, optimised by default
@@ -73,7 +73,7 @@ Client/   Next.js 14 App Router, React 18, TS strict, Tailwind, shadcn/ui (new-y
   bench/               Transfer benchmark (Playwright); results in bench/results/
   playwright.config.ts Starts server + production client; projects: bench (E2E is added in 4.2)
 Server/   Express + Socket.io 4 signaling server, one file: index.js (~110 lines), Dockerfile
-docs/     Project documentation (see above)
+docs/     Project documentation (see above); docs/superpowers/plans/ holds implementation plans for upcoming items
 ```
 
 Path alias: `@/*` → `Client/*`.
@@ -107,9 +107,10 @@ Use Node 22+ locally (Node 20 is end-of-life; Docker/CI move to 24 LTS in 5.4). 
 - `simple-peer` may hand text messages to `on("data")` as a `Buffer`. Don't tell control messages from file bytes by `typeof`; the v2 protocol uses a 1-byte frame type (ADR-013).
 - The current wire format JSON-encodes bytes (`Array.from(uint8)`), there is no backpressure, and the receiver holds the whole file in memory. That's Phase 1, not a style issue to fix in passing.
 - Peers use `trickle: false`. The caller's ICE config (dead/demo TURN, no STUN) replaces simple-peer's default; the callee passes none and gets simple-peer's default STUN. Phase 1.5.
-- Known bugs in the code today: duplicate socket and peer listeners (B2, fixed by ROADMAP 1.0); the worker uses chunk size 16 000 vs the sender's 16 384, so receive progress stops short of 100% (≈ 97% computed, 92–97% observed; ROADMAP 1.1 counts bytes instead).
+- Known bugs in the code today: see B2 and B5–B10 in ROADMAP.md (upload while disconnected or twice corrupts the received file, download before the file is complete, connecting to your own token, chat history across sessions, copy on non-secure origins, missed registration). Also the worker uses chunk size 16 000 vs the sender's 16 384, so receive progress stops short of 100% (≈ 97% computed, 92–97% observed; ROADMAP 1.1 counts bytes instead).
 - The server trusts the `socketId` sent by the client and logs full SDP (contains IPs). Never add logging of SDP, ICE candidates or tokens.
 - Client and server deploy separately: protocol changes must be backward compatible on the server for one release, and the server deploys first.
 - Toasts: `react-hot-toast` only, through the single `<AppToaster />` in the root layout. Don't mount another `<Toaster />`; it would show every toast twice.
 - `components/ui/` is copied shadcn/Aceternity code. Prefer composing it over rewriting it, and delete anything that becomes unused.
 - Existing duplication to remove, not copy: `callUser` and `acceptUser` in `ShareCard.tsx` repeat the same `data`/`close`/`error` handlers (fixed by ROADMAP 1.0).
+- Dependencies: `npm audit --omit=dev` reports critical/high advisories in both packages until ROADMAP 5.4 A lands. Don't add packages with known advisories.

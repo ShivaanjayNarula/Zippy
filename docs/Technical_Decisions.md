@@ -5,12 +5,12 @@ Architecture Decision Records (ADRs) for Zippy.
 - **ADR-001 to ADR-012** describe the code as it is today (v0.1). The project didn't record decisions as it went, so these were **reconstructed from the code**.
 - **ADR-013 onwards** are **proposed** decisions for the improvement plan in [ROADMAP.md](./ROADMAP.md). When the PR that implements one is merged, change its status to *Accepted* and mark the ADR it replaces as *Superseded*.
 
-Last updated: 2026-12-05.
+Last updated: 2026-12-08.
 
 | ADR | Decision | Status |
 |---|---|---|
 | [001](#adr-001-webrtc-data-channels-for-file-transfer) | WebRTC data channels for file transfer | Accepted |
-| [002](#adr-002-simple-peer-as-the-webrtc-wrapper) | `simple-peer` as the WebRTC wrapper | Accepted (watch) |
+| [002](#adr-002-simple-peer-as-the-webrtc-wrapper) | `simple-peer` as the WebRTC wrapper | Accepted (watch); may be replaced by [022](#adr-022-native-rtcpeerconnection-instead-of-simple-peer) |
 | [003](#adr-003-socketio-for-signaling) | Socket.io for signaling | Accepted |
 | [004](#adr-004-client-generated-nanoid-tokens-as-identity) | Client-generated nanoid tokens as identity | To be replaced by [019](#adr-019-server-issued-short-room-codes) + [018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs) |
 | [005](#adr-005-json-encoded-chunks-on-the-data-channel) | JSON-encoded chunks on the data channel | To be replaced by [013](#adr-013-binary-frames-with-a-typed-control-envelope) |
@@ -30,6 +30,7 @@ Last updated: 2026-12-05.
 | [019](#adr-019-server-issued-short-room-codes) | Server-issued short room codes | **Proposed** (3.4) |
 | [020](#adr-020-testing-and-ci-stack) | Testing and CI stack | Partly accepted (4.3 part 1); rest **Proposed** (4.1–4.3) |
 | [021](#adr-021-runtime-and-framework-versions) | Runtime and framework versions | **Proposed** (5.4) |
+| [022](#adr-022-native-rtcpeerconnection-instead-of-simple-peer) | Native `RTCPeerConnection` instead of simple-peer | **Proposed**, gated (1.6) |
 
 ---
 
@@ -60,7 +61,7 @@ Last updated: 2026-12-05.
 - ➖ The library has had no release since 2022. It also brings Node-style stream and `Buffer` polyfills into the browser bundle.
 - ➖ It hides `bufferedAmount` behind stream buffering, which makes backpressure ([ADR-014](#adr-014-sender-backpressure)) less obvious.
 - ➖ Received strings can arrive as `Buffer`s, so the receiver can't tell text from binary by type. [ADR-013](#adr-013-binary-frames-with-a-typed-control-envelope) works around this with a type byte.
-- **Watch:** keep it through Phase 1 (less churn). Re-evaluate in [ROADMAP 5.4](./ROADMAP.md#54-upgrade-dependencies); if it blocks backpressure tuning or resume, replace it with a thin wrapper over `RTCPeerConnection` (~200 lines).
+- **Watch:** keep it through 1.0–1.2 (less churn; 1.0 puts it behind one `createPeer`). The benchmark gate after 1.2 decides whether [ADR-022](#adr-022-native-rtcpeerconnection-instead-of-simple-peer) replaces it ([ROADMAP 1.6](./ROADMAP.md#16-replace-simple-peer-with-a-native-peer-module)).
 
 ---
 
@@ -380,7 +381,24 @@ Last updated: 2026-12-05.
 - **Node:** 22 LTS minimum, **24 LTS** in Docker (`node:24-alpine`, pinned major) and CI. Add `engines` and `.nvmrc`.
 - **Next.js:** upgrade to 15 as planned, or straight to 16; decide at upgrade time after reading both upgrade guides. Both mean **React 19** and matching versions of Radix, framer-motion, `next-themes` and `@types/react`.
 - Use the official codemods (`npx @next/codemod`) and upgrade in its own PR, with no feature changes mixed in.
+- **Security patches don't wait for the majors:** [ROADMAP 5.4](./ROADMAP.md#54-upgrade-dependencies) A first moves every package to the latest patch/minor in its current major and adds Dependabot; this ADR's major upgrades are part B.
 
 **Consequences.**
 - ➕ Supported runtimes and current security fixes.
 - ➖ React 19 peer-dependency churn across the UI libraries.
+
+---
+
+### ADR-022: Native RTCPeerConnection instead of simple-peer
+
+**Status.** Proposed, gated · [ROADMAP 1.6](./ROADMAP.md#16-replace-simple-peer-with-a-native-peer-module) · would supersede [ADR-002](#adr-002-simple-peer-as-the-webrtc-wrapper)
+
+**Context.** simple-peer has had no release since 2022. It holds writes once the channel's `bufferedAmount` passes a fixed 64 KiB (`MAX_BUFFERED_AMOUNT`), which can cap throughput on fast or high-latency links; the channel's own flow control (`bufferedAmountLowThreshold`) is reachable only through the private `_channel`. It delivers strings as `Buffer`s and brings Node stream and `Buffer` polyfills into the `/share` bundle.
+
+**Decision.**
+- **Gate:** after [ROADMAP 1.2](./ROADMAP.md#12-backpressure), run `BENCH_SIZES=100,1024 npm run bench`. If 100 MB runs below 18 MB/s (3× v0.1) and the 64 KiB cap is the limit, replace simple-peer. Otherwise keep it and close 1.6 with the numbers.
+- If replaced: keep the 1.0 interface (`createPeer({ initiator })` → `{ peer, send, subscribe }`) and implement it on `RTCPeerConnection` with one ordered data channel, `binaryType = "arraybuffer"` and `bufferedAmountLowThreshold`-based backpressure ([ADR-014](#adr-014-sender-backpressure) option 2).
+
+**Consequences.**
+- ➕ Direct flow control, no Buffer-vs-string ambiguity, smaller `/share` bundle, no unmaintained dependency.
+- ➖ The app owns the negotiation and ICE glue (~100–200 lines) and its edge cases (glare, ICE restarts).
