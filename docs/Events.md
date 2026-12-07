@@ -24,16 +24,16 @@ Payload types are in [API.md](./API.md).
 | Event | Direction | Emitted in | Handled in | Used by client? |
 |---|---|---|---|---|
 | `connect` | built-in, client | socket.io-client | [ShareCard.tsx:63](../Client/app/ShareCard.tsx#L63) | ✅ |
-| `details` | C → S | [ShareCard.tsx:65](../Client/app/ShareCard.tsx#L65) | [index.js:53](../Server/index.js#L53) | ✅ |
-| `send-signal` | C → S | [ShareCard.tsx:148](../Client/app/ShareCard.tsx#L148) | [index.js:65](../Server/index.js#L65) | ✅ |
-| `signaling` | S → C | [index.js:69](../Server/index.js#L69) | [ShareCard.tsx:90](../Client/app/ShareCard.tsx#L90) | ✅ |
-| `accept-signal` | C → S | [ShareCard.tsx:199](../Client/app/ShareCard.tsx#L199) | [index.js:76](../Server/index.js#L76) | ✅ |
-| `callAccepted` | S → C | [index.js:81](../Server/index.js#L81) | [ShareCard.tsx:169](../Client/app/ShareCard.tsx#L169) | ✅ |
-| `disconnect` | built-in, server | socket.io | [index.js:87](../Server/index.js#L87) | ✅ |
-| `joinRoom` | C → S | none | [index.js:42](../Server/index.js#L42) | ❌ dead code |
-| `ack` | S → C | [index.js:45](../Server/index.js#L45) | none | ❌ dead code |
-| `message` | C → S | none | [index.js:48](../Server/index.js#L48) | ❌ dead code |
-| `roomMsg` | S → C (room) | [index.js:50](../Server/index.js#L50) | none | ❌ dead code |
+| `details` | C → S | [ShareCard.tsx:65](../Client/app/ShareCard.tsx#L65) | [index.js:52](../Server/index.js#L52) | ✅ |
+| `send-signal` | C → S | [ShareCard.tsx:148](../Client/app/ShareCard.tsx#L148) | [index.js:64](../Server/index.js#L64) | ✅ |
+| `signaling` | S → C | [index.js:68](../Server/index.js#L68) | [ShareCard.tsx:90](../Client/app/ShareCard.tsx#L90) | ✅ |
+| `accept-signal` | C → S | [ShareCard.tsx:199](../Client/app/ShareCard.tsx#L199) | [index.js:75](../Server/index.js#L75) | ✅ |
+| `callAccepted` | S → C | [index.js:80](../Server/index.js#L80) | [ShareCard.tsx:169](../Client/app/ShareCard.tsx#L169) | ✅ |
+| `disconnect` | built-in, server | socket.io | [index.js:86](../Server/index.js#L86) | ✅ |
+| `joinRoom` | C → S | none | [index.js:41](../Server/index.js#L41) | ❌ dead code |
+| `ack` | S → C | [index.js:44](../Server/index.js#L44) | none | ❌ dead code |
+| `message` | C → S | none | [index.js:47](../Server/index.js#L47) | ❌ dead code |
+| `roomMsg` | S → C (room) | [index.js:49](../Server/index.js#L49) | none | ❌ dead code |
 
 ### Server-side effects
 
@@ -128,9 +128,9 @@ Worker: [Client/app/receiveWorker.ts](../Client/app/receiveWorker.ts), created o
 | `{ blob: Blob, timeTaken: number }` | `setdownloadFile(blob)`, progress → 0, `fileReceiving = false`. `timeTaken` is ignored |
 
 Notes:
-- The worker divides by 16 000 while the sender slices 16 384 bytes, so progress peaks around 97–98% instead of 100%.
+- The worker divides by 16 000 while the sender slices 16 384 bytes, so progress stops short of 100% (≈ 97% computed; 92–97% observed in the [benchmark](./Benchmarks.md#baseline-v01)).
 - `startTime` and `prevProgress` are never reset, so `timeTaken` and progress throttling are wrong for every file after the first.
-- Both are fixed when the worker is replaced by streaming to disk ([ROADMAP 1.3](./ROADMAP.md#13-stream-received-files-to-disk)).
+- The 16 000 vs 16 384 mismatch is fixed in [ROADMAP 1.1](./ROADMAP.md#11-send-raw-bytes-not-json) (progress counted in bytes against one shared constant); the counters go away when the worker is replaced by streaming to disk ([ROADMAP 1.3](./ROADMAP.md#13-stream-received-files-to-disk)).
 
 ---
 
@@ -182,8 +182,7 @@ sequenceDiagram
     participant S as Signaling server
     participant A as Browser A (callee)
 
-    A->>S: GET /ice-servers
-    B->>S: GET /ice-servers
+    B->>S: ice-servers (ack → {iceServers, ttl})
     B->>S: signal {to: A, data: offer}
     S->>A: signal {from: B, data: offer}
     Note over A: show "Accept connection from B"
@@ -192,6 +191,7 @@ sequenceDiagram
         S->>A: signal {from: B, data: candidate}
         Note over A: queued until Accept
     end
+    A->>S: ice-servers (ack → {iceServers, ttl})
     A->>A: click Accept → new Peer, signal(offer), then queued candidates
     A->>S: signal {to: B, data: answer}
     S->>B: signal {from: A, data: answer}
@@ -201,7 +201,7 @@ sequenceDiagram
     B->>A: hello {v:2}
 ```
 
-If `to` isn't registered, the server replies `error {code: "PEER_NOT_FOUND"}` right away and the caller's spinner stops. If the callee never accepts, the caller gives up after ~30 s.
+If `to` isn't registered, the server replies `error {code: "PEER_NOT_FOUND"}` right away and the caller's spinner stops. If the callee never accepts, the caller gives up after ~30 s. If A clicks Decline, or is already connected or showing a prompt, A sends `decline {to: B, reason: "declined" | "busy"}` and B receives `declined {from: A, reason}` ([3.9](./ROADMAP.md#39-decline-and-busy)); queued candidates are dropped.
 
 ### 6.2 File transfer ([ROADMAP 1.1–1.4](./ROADMAP.md#-phase-1-fix-the-transfer-engine))
 
@@ -226,7 +226,9 @@ sequenceDiagram
     R->>S: file-verified {fileId, ok}
 ```
 
-Progress on both sides comes from bytes counted (sender) and bytes written (receiver); speed and ETA ([3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining)) are smoothed over ~2 s.
+The diagram is the end state after 1.4. Which item adds what: 1.1 brings `file-offer`, data frames and `file-end {fileId}` (the sender streams right after the offer, no accept step); 1.2 adds the `drain` wait; 1.3 adds `file-accept`, `ack` and the disk sink; 1.4 adds `sha256` to `file-end`, hashing and `file-verified`.
+
+Progress on both sides comes from bytes counted (sender) and bytes written (receiver), published through a throttled store (≤ ~10 updates/s, [1.1](./ROADMAP.md#11-send-raw-bytes-not-json)); speed and ETA ([3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining)) are smoothed over ~2 s.
 
 ### 6.3 Pause, cancel and resume after a dropped connection ([ROADMAP 3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection))
 
@@ -250,4 +252,6 @@ Resume only works while both tabs stay open.
 | Pause / Resume / Cancel buttons | Send the control message | 3.2 |
 | `file-verified` / local hash check | Show "verified ✓" or an error | 1.4 |
 | Socket `error` | Toast with a readable message per `code`; stop spinners | 2.4 |
-| Enter in the chat input only | Send chat | B3 |
+| Click Decline on an incoming request | Send `decline {reason: "declined"}`; hide the prompt | 3.9 |
+| Incoming request while connected or already prompting | Send `decline {reason: "busy"}` automatically; the live connection is untouched | 3.9 |
+| Socket `declined` | Stop the caller's spinner; toast "<id> declined" or "<id> is busy" | 3.9 |

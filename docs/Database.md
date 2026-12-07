@@ -9,7 +9,7 @@ This document covers:
 4. A proposed schema, if persistence is ever added
 5. In-memory state planned by the improvement plan ([ROADMAP.md](./ROADMAP.md)). The plan adds **no database**; [ADR-008](./Technical_Decisions.md#adr-008-in-memory-server-state-no-database) still holds
 
-Last updated: 2026-12-05.
+Last updated: 2026-12-08.
 
 ---
 
@@ -179,7 +179,7 @@ Each structure is still per process, so the single-instance limit in §3 still a
 | Per-file send state: `offset`, `ackedBytes`, hash state | Sender | Until `file-verified` or `cancel` | [1.2](./ROADMAP.md#12-backpressure), [1.4](./ROADMAP.md#14-sha-256-integrity-check), [3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection) |
 | Per-file receive state: open writable (FSA handle or StreamSaver stream), `bytesWritten`, hash state | Receiver | Until `file-end` + verify, or `cancel` | [1.3](./ROADMAP.md#13-stream-received-files-to-disk), 1.4, 3.2 |
 | Queued ICE candidates from a not-yet-accepted caller | Callee | Until Accept or timeout | [1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) |
-| Speed samples (last ~2 s) | Both | Per file | [3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining) |
+| Progress store: bytes done (1.1), plus speed samples over ~2 s (3.5); notifies React at most ~10×/s | Both, `lib/transfer/progress.ts` | Per file | [1.1](./ROADMAP.md#11-send-raw-bytes-not-json), [3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining) |
 | PWA cache (app shell) | Service worker | Persistent, until the next deploy | [3.6](./ROADMAP.md#36-pwa-optional) |
 
 Resume after a dropped connection ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) relies on the sender's `File` and the receiver's open writable staying in page memory. Neither survives a reload, and IndexedDB would not help: a `File` from an `<input>` can't be reopened later without the user picking it again. So resume across reloads is out of scope.

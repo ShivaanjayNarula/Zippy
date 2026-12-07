@@ -37,15 +37,14 @@ Socket.io's own transport endpoint (polling plus WebSocket upgrade). Clients don
 
 ### CORS
 
-Allowed origins (with `credentials: true`) for both Express and Socket.io:
+Express and Socket.io are configured differently ([index.js:10-33](../Server/index.js#L10-L33)):
 
-```
-http://localhost:3000
-https://zippy-iota.vercel.app
-"*"   ← literal string, does not act as a wildcard
-```
+| Layer | Setting | Effect |
+|---|---|---|
+| Express (`cors`, `credentials: true`) | `origin: ["*"]` (the `localhost:3000` and `zippy-iota` entries are commented out) | In an array, `cors` compares each entry as a literal string, so `"*"` matches no origin: browsers can't read Express routes cross-origin |
+| Socket.io | `cors: { origin: "*" }` | A real wildcard: **any website can open a signaling socket** |
 
-The list is hard-coded in [index.js](../Server/index.js#L10-L15). [ROADMAP 2.3](./ROADMAP.md#23-cors-allowlist-from-env) moves it to the `CORS_ORIGINS` env var.
+No deployed domain is listed anywhere in the server. [ROADMAP 2.3](./ROADMAP.md#23-cors-allowlist-from-env) moves it to the `CORS_ORIGINS` env var.
 
 ---
 
@@ -209,7 +208,7 @@ Defined in [SocketProvider.tsx](../Client/app/SocketProvider.tsx). Available onl
 const {
   socket,        // Socket.io client, created once per mount with io(NEXT_PUBLIC_SOCKET_SERVER_URL)
   userId,        // string: this browser's 10-char token
-  SocketId,      // initialised to the socket object; not used by any consumer
+  SocketId,      // initialised to the socket object; not used by any consumer (removed in ROADMAP 1.0)
   setSocketId,
   peerState,     // active simple-peer instance, or undefined
   setpeerState,
@@ -242,9 +241,8 @@ Planned replacements for these behaviours are the error codes in [§7.2](#72-soc
 | Endpoint | Item | Response |
 |---|---|---|
 | `GET /health` | [2.7](./ROADMAP.md#27-health-check-graceful-shutdown-production-start) | `200 {"status":"ok","uptime":<s>,"connections":<n>}` |
-| `GET /ice-servers` | [1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) | `200 {"iceServers":[{urls:"stun:stun.l.google.com:19302"},{urls:[...], username, credential}], "ttl":<s>}`. TURN credentials are short-lived (coturn `use-auth-secret`) |
 
-`GET /` may stay as a plain liveness route. CORS origins come from `CORS_ORIGINS`.
+`GET /` may stay as a plain liveness route. CORS origins come from `CORS_ORIGINS`. ICE configuration is **not** an HTTP endpoint: it comes over the socket (`ice-servers`, §7.2), so it needs no CORS and no second request to a cold server.
 
 ### 7.2 Socket.io (v2)
 
@@ -257,6 +255,8 @@ The client (Vercel) and server (Render) deploy separately, so **the server must 
 | `details` | `{ uniqueId, secret }` | [2.4](./ROADMAP.md#24-validate-inputs-and-report-errors) | `socketId` is ignored; the server uses `socket.id`. `secret` is a random value generated once per page. A token owned by another live socket is refused with `TOKEN_TAKEN`, **unless the secret matches** (the same page reconnecting before the server noticed the old socket drop). Replaced by `register` in 3.4 |
 | `register` | `{}` | [3.4](./ROADMAP.md#34-short-room-codes) | Server replies `registered` with a short code |
 | `signal` | `{ to: string, data: SignalData }` | [1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) | Replaces `send-signal` and `accept-signal`. With trickle ICE each side sends many: the offer or answer plus candidates |
+| `ice-servers` | none; ack callback receives `{ iceServers: RTCIceServer[], ttl: number }` | [1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) | Sent before each new peer, so TURN credentials are always fresh. STUN `stun:stun.l.google.com:19302` plus TURN with short-lived credentials (coturn `use-auth-secret`) |
+| `decline` | `{ to: string, reason: "declined" \| "busy" }` | [3.9](./ROADMAP.md#39-decline-and-busy) | Callee refuses an incoming request. A callee that is already connected, or already showing a prompt, sends `busy` automatically |
 
 **Server → Client**
 
@@ -265,6 +265,7 @@ The client (Vercel) and server (Render) deploy separately, so **the server must 
 | `registered` | `{ code: "ZIP-XXXX", expiresAt: number }` | Room code for this socket |
 | `signal` | `{ from: string, data: SignalData }` | Replaces `signaling` and `callAccepted`. The client shows the incoming-connection prompt only when `data.type === "offer"`; it queues other messages for that peer until the user accepts |
 | `error` | `{ code: ErrorCode, message: string, event?: string }` | Sent instead of failing silently |
+| `declined` | `{ from: string, reason: "declined" \| "busy" }` | Relayed `decline` ([3.9](./ROADMAP.md#39-decline-and-busy)); the caller stops its spinner and shows why |
 
 **Error codes**
 
@@ -280,7 +281,7 @@ The room events (`joinRoom`, `message`, `ack`, `roomMsg`) are removed ([2.2](./R
 
 ### 7.3 Data channel (v2)
 
-**Frames** ([ADR-013](./Technical_Decisions.md#adr-013-binary-frames-with-a-typed-control-envelope)). Every message is binary. Total frame size ≤ 16 KiB at first.
+**Frames** ([ADR-013](./Technical_Decisions.md#adr-013-binary-frames-with-a-typed-control-envelope)). Every message is binary. A frame is at most `FRAME_SIZE = 16 * 1024` bytes **including** the type byte, so a data frame carries up to 16 383 file bytes. The constants live in `Client/lib/transfer/protocol.ts` (created by [1.1](./ROADMAP.md#11-send-raw-bytes-not-json)).
 
 | Byte 0 | Rest of the frame |
 |---|---|
@@ -293,14 +294,14 @@ The room events (`joinRoom`, `message`, `ack`, `roomMsg`) are removed ([2.2](./R
 |---|---|---|---|
 | `hello` | `v`, `features: string[]` | both, on `connect` | 1.1. Mismatched `v` → show "please reload" |
 | `chat` | `text` | both | 1.1 |
-| `file-offer` | `fileId`, `name`, `size`, `mime`, `relativePath?`, `batchId?` | sender → receiver | 1.3, 3.1 |
-| `file-accept` | `fileId`, `offset` (0, or the resume point) | receiver → sender | 1.3, 3.2 |
+| `file-offer` | `fileId`, `name`, `size`, `mime`; later `relativePath?`, `batchId?` | sender → receiver | 1.1 (`relativePath`, `batchId`: 3.1) |
+| `file-accept` | `fileId`, `offset` (0, or the resume point) | receiver → sender | 1.3 (non-zero `offset`: 3.2) |
 | `file-reject` | `fileId` | receiver → sender | 1.3 |
-| `ack` | `fileId`, `bytes` (written to disk so far) | receiver → sender, every ~1 MiB | 1.3, 3.2 |
+| `ack` | `fileId`, `bytes` (written to disk so far) | receiver → sender, every ~1 MiB | 1.3 (used for resume in 3.2) |
 | `pause` / `resume` / `cancel` | `fileId` | either side | 3.2 |
-| `file-end` | `fileId`, `sha256` (hex) | sender → receiver | 1.3, 1.4 |
+| `file-end` | `fileId`; later `sha256` (hex) | sender → receiver | 1.1 (`sha256`: 1.4) |
 | `file-verified` | `fileId`, `ok: boolean` | receiver → sender | 1.4 |
 
-Data frames after a `file-accept` belong to that `fileId`, in order, starting at `offset`. Only one file is in flight at a time; a queue ([3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue)) sends the next `file-offer` after `file-end`.
+From 1.1 until 1.3, the sender streams data frames right after `file-offer`. From 1.3 on, data frames follow a `file-accept`. Either way they belong to that `fileId`, in order, starting at `offset` (0 before 3.2). Only one file is in flight at a time; a queue ([3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue)) sends the next `file-offer` after `file-end`.
 
 Sequence diagrams: [Events.md §6](./Events.md#6-planned-events-v2).

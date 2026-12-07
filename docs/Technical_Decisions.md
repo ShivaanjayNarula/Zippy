@@ -5,12 +5,12 @@ Architecture Decision Records (ADRs) for Zippy.
 - **ADR-001 to ADR-012** describe the code as it is today (v0.1). The project didn't record decisions as it went, so these were **reconstructed from the code**.
 - **ADR-013 onwards** are **proposed** decisions for the improvement plan in [ROADMAP.md](./ROADMAP.md). When the PR that implements one is merged, change its status to *Accepted* and mark the ADR it replaces as *Superseded*.
 
-Last updated: 2026-12-05.
+Last updated: 2026-12-08.
 
 | ADR | Decision | Status |
 |---|---|---|
 | [001](#adr-001-webrtc-data-channels-for-file-transfer) | WebRTC data channels for file transfer | Accepted |
-| [002](#adr-002-simple-peer-as-the-webrtc-wrapper) | `simple-peer` as the WebRTC wrapper | Accepted (watch) |
+| [002](#adr-002-simple-peer-as-the-webrtc-wrapper) | `simple-peer` as the WebRTC wrapper | Accepted (watch); may be replaced by [022](#adr-022-native-rtcpeerconnection-instead-of-simple-peer) |
 | [003](#adr-003-socketio-for-signaling) | Socket.io for signaling | Accepted |
 | [004](#adr-004-client-generated-nanoid-tokens-as-identity) | Client-generated nanoid tokens as identity | To be replaced by [019](#adr-019-server-issued-short-room-codes) + [018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs) |
 | [005](#adr-005-json-encoded-chunks-on-the-data-channel) | JSON-encoded chunks on the data channel | To be replaced by [013](#adr-013-binary-frames-with-a-typed-control-envelope) |
@@ -28,8 +28,9 @@ Last updated: 2026-12-05.
 | [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) | ICE configuration from the server, and trickle ICE | **Proposed** (1.5) |
 | [018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs) | Server hardening: TypeScript, validation, rate limits, structured logs | **Proposed** (2.1–2.7) |
 | [019](#adr-019-server-issued-short-room-codes) | Server-issued short room codes | **Proposed** (3.4) |
-| [020](#adr-020-testing-and-ci-stack) | Testing and CI stack | **Proposed** (4.1–4.3) |
+| [020](#adr-020-testing-and-ci-stack) | Testing and CI stack | Partly accepted (4.3 part 1); rest **Proposed** (4.1–4.3) |
 | [021](#adr-021-runtime-and-framework-versions) | Runtime and framework versions | **Proposed** (5.4) |
+| [022](#adr-022-native-rtcpeerconnection-instead-of-simple-peer) | Native `RTCPeerConnection` instead of simple-peer | **Proposed**, gated (1.6) |
 
 ---
 
@@ -60,7 +61,7 @@ Last updated: 2026-12-05.
 - ➖ The library has had no release since 2022. It also brings Node-style stream and `Buffer` polyfills into the browser bundle.
 - ➖ It hides `bufferedAmount` behind stream buffering, which makes backpressure ([ADR-014](#adr-014-sender-backpressure)) less obvious.
 - ➖ Received strings can arrive as `Buffer`s, so the receiver can't tell text from binary by type. [ADR-013](#adr-013-binary-frames-with-a-typed-control-envelope) works around this with a type byte.
-- **Watch:** keep it through Phase 1 (less churn). Re-evaluate in [ROADMAP 5.4](./ROADMAP.md#54-upgrade-dependencies); if it blocks backpressure tuning or resume, replace it with a thin wrapper over `RTCPeerConnection` (~200 lines).
+- **Watch:** keep it through 1.0–1.2 (less churn; 1.0 puts it behind one `createPeer`). The benchmark gate after 1.2 decides whether [ADR-022](#adr-022-native-rtcpeerconnection-instead-of-simple-peer) replaces it ([ROADMAP 1.6](./ROADMAP.md#16-replace-simple-peer-with-a-native-peer-module)).
 
 ---
 
@@ -158,7 +159,7 @@ Last updated: 2026-12-05.
 **Consequences.**
 - ➕ Zero cost.
 - ➖ Free public relays are unreliable. `numb.viagenie.ca` no longer works, and the `openrelayproject` demo credentials can stop at any time. The UI works around this by telling users to "connect to the same network".
-- ➖ No explicit STUN server, and the configuration differs between caller and callee.
+- ➖ The configuration differs between caller and callee: the caller's list replaces simple-peer's default, so it has TURN but no STUN; the callee has simple-peer's default STUN (Google, Twilio) but no TURN.
 - **Replaced by** [ADR-017](#adr-017-ice-configuration-from-the-server-and-trickle-ice).
 
 ---
@@ -219,9 +220,9 @@ Last updated: 2026-12-05.
 - Every data channel message is binary and starts with a **1-byte frame type**:
   - `0x01` **control**: the rest is UTF-8 JSON `{ v: 2, type, ... }`
   - `0x02` **data**: the rest is raw file bytes for the file currently being sent
-- Frames stay ≤ 16 KiB (header included) at first, the size that works between all browsers. Try 64 KiB in benchmarks.
+- A frame is at most `FRAME_SIZE = 16 * 1024` bytes **including** the type byte, so a data frame carries up to `FRAME_SIZE - 1` = 16 383 file bytes. 16 KiB works between all browsers; try 64 KiB in benchmarks. `FRAME_SIZE` and the frame types live once, in `Client/lib/transfer/protocol.ts`, imported by sender, receiver and worker (this also replaces the worker's separate 16 000).
 - Data frames carry no file id or offset: the data channel is ordered and reliable, and only one file is in flight at a time. Offsets come from counting bytes, and `ack` control messages confirm them ([ADR-015](#adr-015-stream-received-files-to-disk)).
-- Control message types are listed in [API.md §7](./API.md#7-planned-protocol-v2).
+- Control message types, and the item that introduces each, are listed in [API.md §7.3](./API.md#73-data-channel-v2). This ADR's item (1.1) adds `hello`, `chat`, `file-offer` and `file-end`.
 
 **Consequences.**
 - ➕ Wire size ≈ file size. No per-chunk JSON work.
@@ -237,11 +238,11 @@ Last updated: 2026-12-05.
 
 **Status.** Proposed · [ROADMAP 1.2](./ROADMAP.md#12-backpressure)
 
-**Context.** The send loop ignores how much is queued. `simple-peer` is a Node-style stream: `write()` returns `false` when its buffer is full, and internally it holds writes while the channel's `bufferedAmount` is above 64 KiB. Today the return value is ignored, so the stream's buffer grows without limit and the file is effectively loaded into memory.
+**Context.** The send loop ignores how much is queued. `simple-peer` is a Node-style stream: `write()` returns `false` when its buffer is full, and internally it holds writes while the channel's `bufferedAmount` is above 64 KiB (`MAX_BUFFERED_AMOUNT`, a fixed constant in simple-peer). Today the return value is ignored, so the stream's buffer grows without limit and the file is effectively loaded into memory.
 
 **Decision.**
 1. **First:** honour stream backpressure. When `peer.write(frame)` returns `false`, stop reading the file and wait for `drain`.
-2. **If benchmarks show a throughput cap** (64 KiB in flight is small for fast or high-latency links): manage the `RTCDataChannel` directly, with `bufferedAmountLowThreshold` ≈ 1 MiB and pausing above a high-water mark of ≈ 4–8 MiB, resuming on `bufferedamountlow`. This needs `simple-peer`'s private `_channel`, or dropping `simple-peer` ([ADR-002](#adr-002-simple-peer-as-the-webrtc-wrapper)).
+2. **If benchmarks show a throughput cap** (64 KiB in flight is small for fast or high-latency links): manage the `RTCDataChannel` directly, with `bufferedAmountLowThreshold` ≈ 1 MiB and pausing above a high-water mark of ≈ 4–8 MiB, resuming on `bufferedamountlow`. This needs `simple-peer`'s private `_channel`, or dropping `simple-peer` ([ADR-002](#adr-002-simple-peer-as-the-webrtc-wrapper)). Decided by the benchmark gate after 1.2: if 100 MB runs below 20 MB/s because of the 64 KiB cap, do [ROADMAP 1.6](./ROADMAP.md#16-replace-simple-peer-with-a-native-peer-module) ([ADR-022](#adr-022-native-rtcpeerconnection-instead-of-simple-peer)) rather than reach into `_channel`.
 - Read the file with `blob.slice(a, b).arrayBuffer()` (or `file.stream()`), not a new `FileReader` per chunk.
 
 **Consequences.**
@@ -271,7 +272,7 @@ Last updated: 2026-12-05.
 **Consequences.**
 - ➕ Constant memory for multi-GB files.
 - ➕ The accept step makes multi-file queues and pause/resume straightforward.
-- ➖ One more click for the receiver per file or batch ([ROADMAP 3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue) allows accept-all).
+- ➖ One more click for the receiver per file or batch. Accept-all ([ROADMAP 3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue)) can't open one save picker per file, because each picker needs its own user gesture: Chromium opens one `showDirectoryPicker()` for the batch; other browsers get one StreamSaver download per file (the browser may ask once to allow multiple downloads). Zip streaming is out of scope.
 - ➖ StreamSaver depends on a service worker; coordinate with the PWA service worker ([ROADMAP 3.6](./ROADMAP.md#36-pwa-optional)).
 
 ---
@@ -298,11 +299,11 @@ Last updated: 2026-12-05.
 
 **Status.** Proposed · [ROADMAP 1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) · replaces [ADR-006](#adr-006-non-trickle-ice), [ADR-009](#adr-009-hard-coded-public-turn-servers)
 
-**Context.** No STUN server, dead or demo TURN servers, config only on the caller, and slow non-trickle setup.
+**Context.** The caller has dead or demo TURN servers and no STUN; the callee has simple-peer's default STUN and no TURN; setup is slow because it's non-trickle.
 
 **Decision.**
 - **STUN:** `stun:stun.l.google.com:19302` on both sides.
-- **TURN:** configured on the server from env (`TURN_URLS`, plus either `TURN_SECRET` for coturn `use-auth-secret` or static `TURN_USERNAME`/`TURN_CREDENTIAL`). The server gives clients short-lived credentials (`GET /ice-servers` or a socket event), so no long-lived secret ends up in the client bundle. Any `NEXT_PUBLIC_*` variable is public. Hosting: self-hosted coturn (also used by docker compose, [ROADMAP 4.4](./ROADMAP.md#44-docker-compose)) or Metered's free tier.
+- **TURN:** configured on the server from env (`TURN_URLS`, plus either `TURN_SECRET` for coturn `use-auth-secret` or static `TURN_USERNAME`/`TURN_CREDENTIAL`). The server gives clients short-lived credentials through a socket event with an ack, `ice-servers` → `{ iceServers, ttl }`, requested before each new peer. No long-lived secret ends up in the client bundle, and there's no HTTP endpoint that would need CORS or a second request to a cold server. Any `NEXT_PUBLIC_*` variable is public. Hosting: self-hosted coturn (also used by docker compose, [ROADMAP 4.4](./ROADMAP.md#44-docker-compose)) or Metered's free tier.
 - **Trickle:** `trickle: true` on both peers. Signaling then has to:
   - relay any number of signal messages per side;
   - tell an offer (`data.type === "offer"`) apart from candidates and renegotiation messages, so only the offer shows the incoming-connection prompt;
@@ -320,10 +321,11 @@ Last updated: 2026-12-05.
 **Status.** Proposed · [ROADMAP 2.1–2.7](./ROADMAP.md#-phase-2-harden-the-server)
 
 **Decision.**
-- **TypeScript**, strict mode, compiled with `tsc` (or bundled with `tsup`) to `dist/`; run with `node dist/index.js`. Event payload types shared with the client.
+- **TypeScript**, strict mode, compiled with `tsc` (or bundled with `tsup`) to `dist/`; run with `node dist/index.js`.
+- **Shared protocol types:** socket event names, payload types and error codes live once in repo-root `shared/protocol.ts`, imported by both packages. The server's Docker build context becomes the repo root (Render: Dockerfile path `Server/Dockerfile`, context `.`); the client enables `experimental.externalDir` and a `@shared/*` path. Data-channel constants stay client-only in `Client/lib/transfer/protocol.ts`. No hand-kept duplicate types.
 - **Validation:** every incoming payload checked at the boundary (`zod`, or hand-written guards). Bad input → `error` event with a stable `code`; never a silent drop.
 - **Identity:** a socket's token is bound to `socket.id` on the server; the payload's `socketId` is ignored.
-- **CORS:** `CORS_ORIGINS` env, comma-separated, shared by Express and Socket.io.
+- **CORS:** `CORS_ORIGINS` env, comma-separated, shared by Express and Socket.io. Socket.io also gets an `allowRequest` origin check, because browsers don't apply CORS to WebSockets and engine.io's `cors` option never rejects a connection.
 - **Rate limiting:** in-memory token buckets per IP (connections) and per socket (signaling events).
 - **Logging:** `pino` JSON logs. Never log SDP, ICE candidates or tokens at `info`.
 - **Operations:** `GET /health`; graceful shutdown on `SIGTERM`/`SIGINT`.
@@ -342,7 +344,7 @@ Last updated: 2026-12-05.
 **Context.** 10-character random tokens are hard to read aloud or type on a phone.
 
 **Decision.**
-- The server issues a code like `ZIP-4821` when a client registers, unique among live sessions, and expires it after a TTL (e.g. 10 minutes without use, or on disconnect).
+- The server issues a code like `ZIP-7K4Q` when a client registers, unique among live sessions, and expires it after a TTL (e.g. 10 minutes without use, or on disconnect).
 - **Code space:** 4 digits give only 10 000 codes, which is easy to enumerate. Prefer 4–6 characters from an unambiguous alphabet (Crockford base32: no I, L, O, U), e.g. 4 chars ≈ 1 M codes, 6 chars ≈ 1 G. Decide in the issue; the display format stays `ZIP-XXXX`.
 - Lookups are rate-limited per socket and IP ([ADR-018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs)); explicit accept ([ADR-012](#adr-012-explicit-accept-before-connecting)) remains required.
 - The share link and QR code encode the room code.
@@ -379,7 +381,24 @@ Last updated: 2026-12-05.
 - **Node:** 22 LTS minimum, **24 LTS** in Docker (`node:24-alpine`, pinned major) and CI. Add `engines` and `.nvmrc`.
 - **Next.js:** upgrade to 15 as planned, or straight to 16; decide at upgrade time after reading both upgrade guides. Both mean **React 19** and matching versions of Radix, framer-motion, `next-themes` and `@types/react`.
 - Use the official codemods (`npx @next/codemod`) and upgrade in its own PR, with no feature changes mixed in.
+- **Security patches don't wait for the majors:** [ROADMAP 5.4](./ROADMAP.md#54-upgrade-dependencies) A first moves every package to the latest patch/minor in its current major and adds Dependabot; this ADR's major upgrades are part B.
 
 **Consequences.**
 - ➕ Supported runtimes and current security fixes.
 - ➖ React 19 peer-dependency churn across the UI libraries.
+
+---
+
+### ADR-022: Native RTCPeerConnection instead of simple-peer
+
+**Status.** Proposed, gated · [ROADMAP 1.6](./ROADMAP.md#16-replace-simple-peer-with-a-native-peer-module) · would supersede [ADR-002](#adr-002-simple-peer-as-the-webrtc-wrapper)
+
+**Context.** simple-peer has had no release since 2022. It holds writes once the channel's `bufferedAmount` passes a fixed 64 KiB (`MAX_BUFFERED_AMOUNT`), which can cap throughput on fast or high-latency links; the channel's own flow control (`bufferedAmountLowThreshold`) is reachable only through the private `_channel`. It delivers strings as `Buffer`s and brings Node stream and `Buffer` polyfills into the `/share` bundle.
+
+**Decision.**
+- **Gate:** after [ROADMAP 1.2](./ROADMAP.md#12-backpressure), run `BENCH_SIZES=100,1024 npm run bench`. If 100 MB runs below 20 MB/s (3× the v0.1 baseline of 6.7 MB/s) and the 64 KiB cap is the limit, replace simple-peer. Otherwise keep it and close 1.6 with the numbers.
+- If replaced: keep `createPeer({ initiator })`, `send` and `subscribe` from 1.0; the simple-peer `peer` field becomes equivalent `signal()` / `destroy()` methods and `connect` / `close` / `error` events. Implement it on `RTCPeerConnection` with one ordered data channel, `binaryType = "arraybuffer"` and `bufferedAmountLowThreshold`-based backpressure ([ADR-014](#adr-014-sender-backpressure) option 2).
+
+**Consequences.**
+- ➕ Direct flow control, no Buffer-vs-string ambiguity, smaller `/share` bundle, no unmaintained dependency.
+- ➖ The app owns the negotiation and ICE glue (~100–200 lines) and its edge cases (glare, ICE restarts).

@@ -1,0 +1,234 @@
+# Graph Report - Zippy  (2026-12-08)
+
+## Corpus Check
+- Corpus is ~44,607 words - fits in a single context window. You may not need a graph.
+
+## Summary
+- 575 nodes · 920 edges · 50 communities (27 shown, 23 thin omitted)
+- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 48 edges (avg confidence: 0.83)
+- Token cost: 290,805 input · 0 output
+
+## Community Hubs (Navigation)
+- Share UI Components
+- Benchmark Harness
+- Agent Workflow and Guidelines
+- CI Workflow
+- Signaling Server
+- Client Runtime Dependencies
+- Client Dev Tooling
+- Root Layout and Toasts
+- Data Channel Transfer Protocol
+- TypeScript Config
+- Share Page and Socket Context
+- shadcn Config
+- Requirements and UX Items
+- Server Hardening Items
+- Peer Module and ICE
+- Tailwind Config
+- Signaling Events
+- Receive Streaming and Integrity
+- Product Goals and Roadmap
+- Throughput and Native Peer
+- Socket Registry State
+- ESLint Config
+- Client npm Scripts
+- Binary Frames
+- Utility Dependencies
+- Tests CI and Shared Types
+- Protocol v2 Target
+- Next Config
+- PostCSS Config
+- Scaling and State
+- Receive Worker
+- clsx
+- Radix Dialog
+- Radix Progress
+- Radix Slot
+- Loader Spinner
+- CORS and Deployment
+- Unused Room Events
+- Bench Methodology
+- API Doc
+- Architecture Doc
+- Benchmarks Doc
+- Database Doc
+- Events Doc
+- UI Events Inventory
+- Wake Lock Item
+- Repo Hygiene Item
+- Rename Files Item
+- B9 Copy Bug
+- ADR-010 UI Stack
+
+## God Nodes (most connected - your core abstractions)
+1. `cn()` - 42 edges
+2. `ShareCard()` - 29 edges
+3. `react` - 28 edges
+4. `Button` - 19 edges
+5. `compilerOptions` - 15 edges
+6. `SharePage` - 14 edges
+7. `runOnce()` - 12 edges
+8. `ShareLink()` - 11 edges
+9. `Roadmap revision implementation plan` - 11 edges
+10. `Input` - 10 edges
+
+## Surprising Connections (you probably didn't know these)
+- `Simplicity first` --semantically_similar_to--> `Engineering principles: no duplication, optimised by default`  [INFERRED] [semantically similar]
+  .claude/skills/karpathy-guidelines/SKILL.md → CLAUDE.md
+- `/graphify skill trigger` --semantically_similar_to--> `graphify usage rule`  [INFERRED] [semantically similar]
+  .claude/CLAUDE.md → CLAUDE.md
+- `Zippy-Client README` --semantically_similar_to--> `Zippy README (P2P file sharing app)`  [INFERRED] [semantically similar]
+  Client/README.md → README.md
+- `Zippy Backend Server README` --conceptually_related_to--> `Socket.io signaling server`  [INFERRED]
+  Server/README.md → CLAUDE.md
+- `Transfer benchmark baseline v0.1` --rationale_for--> `Engineering principles: no duplication, optimised by default`  [INFERRED]
+  Client/bench/results/baseline-v0.1.md → CLAUDE.md
+
+## Import Cycles
+- None detected.
+
+## Hyperedges (group relationships)
+- **Phase 1 transfer engine items (1.0-1.4) build in sequence** — docs_roadmap_1_0, docs_roadmap_1_1, docs_roadmap_1_2, docs_roadmap_1_3, docs_roadmap_1_4 [EXTRACTED 1.00]
+- **Items implementing ADR-018 server hardening** — docs_roadmap_2_1, docs_roadmap_2_3, docs_roadmap_2_4, docs_roadmap_2_5, docs_roadmap_2_6, docs_roadmap_2_7 [EXTRACTED 1.00]
+- **v0.1 ADRs replaced by proposed ADRs** — docs_technical_decisions_adr_005, docs_technical_decisions_adr_006, docs_technical_decisions_adr_007, docs_technical_decisions_adr_009 [EXTRACTED 1.00]
+- **Planned v2 transfer protocol (frames, control messages, flow)** — docs_api_binary_frames_v2, docs_api_control_messages_v2, docs_events_file_transfer_v2_flow, docs_architecture_target_transfer_pipeline [EXTRACTED 0.95]
+- **v0.1 signaling handshake** — docs_api_details_event, docs_api_send_signal_event, docs_api_signaling_event, docs_api_accept_signal_event, docs_api_callaccepted_event [EXTRACTED 1.00]
+- **Server in-memory registry maps** — docs_database_uniqueidmap, docs_database_useridmap, docs_database_userroommap [EXTRACTED 1.00]
+- **Karpathy coding guideline principles** — _claude_skills_karpathy_guidelines_skill_think_first, _claude_skills_karpathy_guidelines_skill_simplicity, _claude_skills_karpathy_guidelines_skill_surgical, _claude_skills_karpathy_guidelines_skill_goal_driven [EXTRACTED 1.00]
+- **Roadmap revision decisions shaping the v2 protocol** — docs_superpowers_plans_2026_12_07_roadmap_revision_d3_ice_socket, docs_superpowers_plans_2026_12_07_roadmap_revision_d4_protocol, docs_superpowers_plans_2026_12_07_roadmap_revision_d5_frame_size, docs_superpowers_plans_2026_12_07_roadmap_revision_d6_progress_store, docs_superpowers_plans_2026_12_07_roadmap_revision_d7_shared_types [EXTRACTED 1.00]
+- **Baseline v0.1 benchmark size results** — client_bench_results_baseline_v0_1_10mb, client_bench_results_baseline_v0_1_100mb, client_bench_results_baseline_v0_1_1gb [EXTRACTED 1.00]
+
+## Communities (50 total, 23 thin omitted)
+
+### Community 0 - "Share UI Components"
+Cohesion: 0.07
+Nodes (56): Chat(), FileDownload(), fileDownloadProps, FileUpload(), fileUploadProps, fileUploadBtn, FileUploadBtn(), SiteFooter() (+48 more)
+
+### Community 1 - "Benchmark Harness"
+Cohesion: 0.06
+Nodes (21): PeakMemory, run, treeRss(), markdownTable(), median(), openSide(), runOnce(), RunResult (+13 more)
+
+### Community 2 - "Agent Workflow and Guidelines"
+Cohesion: 0.05
+Nodes (41): /graphify skill trigger, Karpathy guidelines, Main-session workflow and agent roles (developer, qa, architect, docs), docs/ as source of truth, Gotchas (JSON-encoded bytes, no backpressure, trickle false, ICE per side), graphify usage rule, Known bugs B2 and B5-B10, Repo layout (Client, Server, docs) (+33 more)
+
+### Community 3 - "CI Workflow"
+Cohesion: 0.06
+Nodes (36): defaults, env, name, runs-on, steps, concurrency, cancel-in-progress, group (+28 more)
+
+### Community 4 - "Signaling Server"
+Cohesion: 0.07
+Nodes (33): cors, dotenv, express, nodemon, socket.io, allowedOrigins, app, cors (+25 more)
+
+### Community 5 - "Client Runtime Dependencies"
+Cohesion: 0.08
+Nodes (24): dependencies, framer-motion@^11.11.9, lucide-react@^0.453.0, qrcode.react@^4.0.1, @radix-ui/react-icons@^1.3.0, @radix-ui/react-label@^2.1.0, react@^18, react-dom@^18 (+16 more)
+
+### Community 6 - "Client Dev Tooling"
+Cohesion: 0.12
+Nodes (22): devDependencies, eslint@^8, eslint-config-next@14.2.15, postcss@^8, @types/file-saver@^2.0.7, @types/node@^20, @types/react@^18, @types/react-dom@^18 (+14 more)
+
+### Community 7 - "Root Layout and Toasts"
+Cohesion: 0.15
+Nodes (12): AppToaster(), inter, metadata, RootLayout(), Navbar(), ThemeButton(), ThemeProvider(), LettersPullUp() (+4 more)
+
+### Community 8 - "Data Channel Transfer Protocol"
+Cohesion: 0.11
+Nodes (20): Binary frames (0x01 control, 0x02 data), v2 control messages (hello, file-offer, file-accept, ack, file-end, file-verified), Data channel JSON protocol (v0.1), useSocket client context API, v0.1 file transfer pipeline (JSON chunks), receiveWorker Web Worker, ShareCard component, SocketProvider context (+12 more)
+
+### Community 9 - "TypeScript Config"
+Cohesion: 0.11
+Nodes (17): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib, module (+9 more)
+
+### Community 10 - "Share Page and Socket Context"
+Cohesion: 0.18
+Nodes (11): page(), Share(), SocketContext, SocketProvider(), getRandomStartPoint(), ShootingStar, ShootingStars(), ShootingStarsProps (+3 more)
+
+### Community 11 - "shadcn Config"
+Cohesion: 0.12
+Nodes (16): aliases, components, hooks, lib, ui, utils, rsc, $schema (+8 more)
+
+### Community 12 - "Requirements and UX Items"
+Cohesion: 0.13
+Nodes (16): Functional requirements FR-1 to FR-37, Non-functional requirements, UX flow: landing, share, pair, transfer, 2.8 Security headers, 3.8 Safety code, 3.9 Decline and busy, 4.2 End-to-end tests (Playwright), 4.6 Accessible names and stable selectors (+8 more)
+
+### Community 13 - "Server Hardening Items"
+Cohesion: 0.15
+Nodes (16): R3/Q4 Canonical domain undecided (zippy-two vs zippy-iota), R7 v2 protocol incompatible with v0.1, Risks and open questions, 2.2 Fix userRoomMap leak, 2.4 Validate inputs and report errors, 2.5 Rate limiting, 2.6 Structured logging, 2.7 Health check, graceful shutdown, production start (+8 more)
+
+### Community 14 - "Peer Module and ICE"
+Cohesion: 0.20
+Nodes (10): 1.0 One peer module (createPeer), 1.5 ICE servers: STUN, TURN from env, trickle ICE, 2.3 CORS allowlist from env, 4.4 docker-compose, B10 Missed token registration, B2 Duplicate listeners, B8 Chat history across sessions, ADR-006 Non-trickle ICE (+2 more)
+
+### Community 15 - "Tailwind Config"
+Cohesion: 0.20
+Nodes (8): tailwindcss-animate@^1.0.7, tailwindcss@^3.4.1, colors, config, {
+  default: flattenColorPalette,
+}, defaultTheme, tailwindcss, tailwindcss-animate
+
+### Community 16 - "Signaling Events"
+Cohesion: 0.20
+Nodes (9): accept-signal event, callAccepted event, decline / declined events, ice-servers event (ack with fresh TURN credentials), send-signal event, signal event (v2, replaces send-signal/accept-signal), signaling event, Connection lifecycle (offer/answer via server) (+1 more)
+
+### Community 17 - "Receive Streaming and Integrity"
+Cohesion: 0.29
+Nodes (10): Target personas, User stories US-1 to US-24, 1.3 Stream received files to disk, 1.4 SHA-256 integrity check, 3.1 Multiple files and folders with a queue, 3.2 Pause, resume, cancel, resume after drop, 3.6 PWA (optional), ADR-015 Stream received files to disk (+2 more)
+
+### Community 18 - "Product Goals and Roadmap"
+Cohesion: 0.22
+Nodes (7): Product Requirements Document: Zippy, Goals G1-G4, Release plan v0.1.x to v1.0, Zippy Roadmap, Recommended order, Technical Decisions (ADRs), ADR-001 WebRTC data channels for file transfer
+
+### Community 19 - "Throughput and Native Peer"
+Cohesion: 0.31
+Nodes (8): Success metrics and targets, Throughput target 20 MB/s (3x v0.1 baseline 6.7 MB/s), 1.2 Backpressure, 1.6 Replace simple-peer with native peer module, 4.5 Benchmarks, ADR-002 simple-peer as WebRTC wrapper, ADR-014 Sender backpressure, ADR-022 Native RTCPeerConnection instead of simple-peer
+
+### Community 20 - "Socket Registry State"
+Cohesion: 0.25
+Nodes (8): details event, Socket.io API (v0.1), Signaling server (Express + Socket.io), Planned in-memory server state (code maps, rate limits), Reconnect registration race, uniqueIdMap (token to socket registry), userIdMap (socket to token), Socket.io event catalogue
+
+### Community 21 - "ESLint Config"
+Cohesion: 0.29
+Nodes (6): extends, rules, react/no-unescaped-entities, @typescript-eslint/no-explicit-any, next/core-web-vitals, next/typescript
+
+### Community 22 - "Client npm Scripts"
+Cohesion: 0.29
+Nodes (7): scripts, bench, build, dev, lint, start, typecheck
+
+### Community 23 - "Binary Frames"
+Cohesion: 0.29
+Nodes (7): 1.1 Send raw bytes, not JSON, 3.5 Transfer speed and time remaining, 5.6 Bundle and render performance, ADR-005 JSON-encoded chunks, ADR-007 Web Worker for chunk reassembly, ADR-013 Binary frames with typed control envelope, Frame format: 1-byte type tag (0x01 control, 0x02 data), FRAME_SIZE 16 KiB
+
+### Community 24 - "Utility Dependencies"
+Cohesion: 0.20
+Nodes (6): class-variance-authority@^0.7.0, file-saver@^2.0.5, @tsparticles/slim@^3.5.0, class-variance-authority, file-saver, @tsparticles/slim
+
+### Community 25 - "Tests CI and Shared Types"
+Cohesion: 0.33
+Nodes (6): 2.1 Migrate server to TypeScript, 4.1 Unit and integration tests (Vitest), 4.3 GitHub Actions CI, 5.5 Remove dead and duplicate code, shared/protocol.ts single source of truth, ADR-020 Testing and CI stack
+
+### Community 26 - "Protocol v2 Target"
+Cohesion: 0.50
+Nodes (4): v2 error codes, Planned protocol v2, Local docker compose stack (client, server, coturn), Target architecture after improvement plan
+
+## Knowledge Gaps
+- **78 isolated node(s):** `next/core-web-vitals`, `next/typescript`, `2.5 Rate limiting`, `2.6 Structured logging`, `2.7 Health check, graceful shutdown, production start` (+73 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 223 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **23 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+
+## Suggested Questions
+_Questions this graph is uniquely positioned to answer:_
+
+- **Why does `@playwright/test` connect `Benchmark Harness` to `Client Dev Tooling`?**
+  _High betweenness centrality (0.063) - this node is a cross-community bridge._
+- **What connects `next/core-web-vitals`, `next/typescript`, `2.5 Rate limiting` to the rest of the system?**
+  _78 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `Share UI Components` be split into smaller, more focused modules?**
+  _Cohesion score 0.06739811912225706 - nodes in this community are weakly interconnected._
+- **Why does `react` connect `Share UI Components` to `Share Page and Socket Context`, `Client Runtime Dependencies`, `Client Dev Tooling`, `Root Layout and Toasts`?**
+  _High betweenness centrality (0.044) - this node is a cross-community bridge._
+- **Should `Benchmark Harness` be split into smaller, more focused modules?**
+  _Cohesion score 0.06352941176470588 - nodes in this community are weakly interconnected._
+- **Why does `ShareCard()` connect `Share UI Components` to `Share Page and Socket Context`?**
+  _High betweenness centrality (0.018) - this node is a cross-community bridge._
+- **Should `Agent Workflow and Guidelines` be split into smaller, more focused modules?**
+  _Cohesion score 0.050170068027210885 - nodes in this community are weakly interconnected._

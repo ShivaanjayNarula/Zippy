@@ -19,3 +19,8 @@ coverage/
 
 # Logs
 *.log
+
+# graphify: machine-local paths and session state
+graphify-out/.graphify_python
+graphify-out/.graphify_root
+graphify-out/cache/hook_sessions/

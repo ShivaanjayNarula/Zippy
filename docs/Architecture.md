@@ -2,7 +2,7 @@
 
 Zippy is a browser-to-browser (P2P) file sharing app. A small Node.js signaling server introduces two browsers to each other; after that, files and chat messages travel directly between the browsers over a WebRTC data channel and never pass through the server.
 
-Sections 1–8 describe the code **as it is today (v0.1)**. [Section 9](#9-target-architecture-after-the-improvement-plan) describes where the improvement plan in [ROADMAP.md](./ROADMAP.md) takes it. Last updated: 2026-12-05.
+Sections 1–8 describe the code **as it is today (v0.1)**. [Section 9](#9-target-architecture-after-the-improvement-plan) describes where the improvement plan in [ROADMAP.md](./ROADMAP.md) takes it. Last updated: 2026-12-08.
 
 ## 1. System overview
 
@@ -173,9 +173,9 @@ All four are addressed by [Phase 1 of the roadmap](./ROADMAP.md#-phase-1-fix-the
 
 | Part | Host | Evidence in repo |
 |---|---|---|
-| Client | Vercel | CORS origin `https://zippy-iota.vercel.app`; share links use `https://zippy-two.vercel.app` (mismatch, see [ROADMAP 3.3](./ROADMAP.md#33-qr-code-and-share-link-fixes)) |
+| Client | Vercel | Share links hard-code `https://zippy-two.vercel.app` ([ShareLink.tsx](../Client/app/ShareLink.tsx#L19)); `zippy-iota.vercel.app` appears only in a commented-out server line. The deployed domain isn't recorded in the repo (see [ROADMAP 3.3](./ROADMAP.md#33-qr-code-and-share-link-fixes)) |
 | Server | Render.com free plan, Docker | Toast text in [AppToaster.tsx](../Client/app/AppToaster.tsx); [Dockerfile](../Server/Dockerfile) exposes 8000 |
-| STUN/TURN | Public relays hard-coded in client | [ShareCard.tsx](../Client/app/ShareCard.tsx#L127-L144) |
+| STUN/TURN | Caller: two public TURN entries hard-coded in the client (one dead), no STUN, because its `config` replaces simple-peer's default. Callee: no config, so simple-peer's default STUN (Google, Twilio), no TURN | [ShareCard.tsx](../Client/app/ShareCard.tsx#L127-L144) |
 
 Render's free plan sleeps idle services, so the first socket connection after idle can take several seconds. The app warns about this with a toast on load.
 
@@ -187,7 +187,7 @@ Render's free plan sleeps idle services, so the first socket connection after id
 | `PORT` | Server | `8000` | HTTP/Socket.io listen port |
 | `NODE_ENV` | Server | none | Only passed to `dotenv`'s `silent` option |
 
-CORS origins are hard-coded in [index.js](../Server/index.js#L10-L15). The `"*"` entry has no effect because, in an array, `cors` matches each entry as a literal string.
+CORS is hard-coded in [index.js](../Server/index.js#L10-L33): Express gets `["*"]`, which matches no origin (in an array, `cors` compares entries as literal strings); Socket.io gets `origin: "*"`, which allows every origin. See [API.md §1](./API.md#cors).
 
 ## 8. Scaling and limits
 
@@ -217,7 +217,7 @@ flowchart LR
         DISK[("Disk<br/>File System Access API<br/>or StreamSaver")]
     end
 
-    SIG["Signaling server (TypeScript)<br/>Express + Socket.io<br/>validation · rate limits · pino<br/>/health · /ice-servers · room codes"]
+    SIG["Signaling server (TypeScript)<br/>Express + Socket.io<br/>validation · rate limits · pino<br/>/health · ICE config over the socket · room codes"]
     STUN["STUN<br/>stun.l.google.com:19302"]
     TURN["TURN (coturn or Metered)<br/>fallback relay"]
 
@@ -242,10 +242,12 @@ What changes compared with §1:
 | Flow control | None | Wait for `drain` / `bufferedamountlow` | 1.2 |
 | Receiver storage | All chunks in worker memory, one Blob | Streamed to disk as it arrives | 1.3 |
 | Integrity | None | Incremental SHA-256, checked at the end | 1.4 |
-| ICE | Demo TURN on caller only, no STUN, non-trickle | STUN + TURN from server env on both sides, trickle | 1.5 |
+| ICE | Caller: demo TURN only (no STUN); callee: simple-peer default STUN only; non-trickle | STUN + TURN from server env on both sides, trickle | 1.5 |
 | Identity | Client-chosen 10-char token, trusted blindly | Server-bound to `socket.id`; later server-issued `ZIP-XXXX` codes | 2.4, 3.4 |
 | Server | ~110 lines of JS, `console.log` of SDP | TypeScript, validated inputs, error events, rate limits, pino, `/health`, graceful shutdown | 2.1–2.7 |
 | Transfers | One file, no control | Queue of files/folders, pause/resume/cancel, resume after drop | 3.1, 3.2 |
+| Consent and trust | Accept only; a second request can replace a live connection; no way to detect a swapped connection; page can be framed | Decline and busy; a safety code (≥ 64 bits) from DTLS fingerprints that detects a swapped connection; `frame-ancestors 'none'` | 3.9, 3.8, 2.8 |
+| Peer library | simple-peer behind one `createPeer` (from 1.0) | simple-peer, or native `RTCPeerConnection` if the 1.2 benchmark gate calls for it | 1.0, 1.6 |
 
 ### 9.2 Transfer pipeline
 
@@ -276,6 +278,7 @@ Zippy/
 ├── .gitignore                    root ignore file (5.1)
 ├── .nvmrc                        Node 24 LTS (5.4)
 ├── docker-compose.yml            client + server + coturn (4.4)
+├── shared/protocol.ts            socket event names, payloads, error codes for client and server (2.1)
 ├── .github/workflows/ci.yml      lint, type-check, unit, build, E2E (4.3)
 ├── Client/
 │   ├── app/
@@ -285,7 +288,7 @@ Zippy/
 │   │   ├── FileDownload.tsx      was FD.tsx
 │   │   ├── receiveWorker.ts      was w.ts (later replaced by the disk sink + hash worker)
 │   │   └── truncate.ts           was f.ts
-│   ├── lib/transfer/             frame codec, sender, receiver, sinks, hashing, speed/ETA (Phase 1, 3)
+│   ├── lib/transfer/             peer.ts (1.0), protocol.ts frame codec + constants (1.1), progress.ts throttled store (1.1); later sender, receiver, sinks, hashing, speed/ETA (Phase 1, 3)
 │   ├── tests/ and e2e/           Vitest unit tests, Playwright E2E + benchmark harness (4.1, 4.2, 4.5)
 │   └── public/                   PWA manifest, icons, StreamSaver mitm/sw files (1.3, 3.6)
 ├── Server/
@@ -295,7 +298,7 @@ Zippy/
 └── docs/
 ```
 
-`lib/transfer/` and `src/` module names are suggestions; the PRs that create them decide.
+`lib/transfer/peer.ts`, `protocol.ts`, `progress.ts` and `shared/protocol.ts` are decided ([ROADMAP](./ROADMAP.md) 1.0, 1.1, 2.1). Other module names under `lib/transfer/` and `Server/src/` are suggestions; the PRs that create them decide.
 
 ### 9.4 Configuration after the plan
 
