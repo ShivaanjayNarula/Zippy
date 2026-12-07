@@ -1,59 +1,78 @@
 # CLAUDE.md
 
-Guide for Claude Code (and humans) working in this repository.
+Guide for Claude Code (and humans) working in this repository. It loads in every session and every agent, so keep it short.
 
 ## What Zippy is
 
-Browser-to-browser file sharing. A small Socket.io **signaling server** introduces two browsers; files and chat then go **directly between the browsers** over a WebRTC data channel (`simple-peer`). The server never sees file bytes. There is no database.
+Browser-to-browser file sharing. A small Socket.io **signaling server** introduces two browsers. Files and chat then go **directly between the browsers** over a WebRTC data channel (`simple-peer`). The server never sees file bytes, and there is no database.
 
-- Live client: Vercel (`zippy-two.vercel.app` is hard-coded in share links; `zippy-iota.vercel.app` appears only in a commented-out server line; not settled yet). Server: Docker on Render free tier (cold starts).
+- Live client: Vercel. Share links hard-code `zippy-two.vercel.app`; `zippy-iota.vercel.app` appears only in a commented-out server line. Which one is final isn't settled yet. Server: Docker on Render free tier (cold starts).
 - GitHub: https://github.com/ShivaanjayNarula/Zippy
 
-## Docs are the source of truth
+## Project facts
+
+- Reuse existing code first (helpers, components, types, constants, error handling). Never duplicate (see Engineering principles).
+- Never break existing code. Improve it only when the task needs it, and keep its current behaviour: lint, type-check, build and any existing tests still pass, and socket events and data channel messages stay the same unless the docs say otherwise. List every such change in the brief.
+- Client and server deploy separately. Protocol changes must stay backward compatible on the server for one release, and the server deploys first.
+- New env variables go into a `.env.example` with a safe default. Never write secrets.
+- `docs/` is the source of truth. If two docs conflict, or a doc conflicts with the code, ask the user. The facts in this file override all docs.
+
+## Docs (`docs/`)
 
 Read the relevant doc before changing behaviour, and **update it in the same PR**.
 
 | Doc | Use it for |
 |---|---|
-| [docs/ROADMAP.md](docs/ROADMAP.md) | The improvement plan. Every item has an ID (`1.1`, `2.4`, `B2` …), acceptance criteria and a recommended order |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | The improvement plan. Every item has an ID (`1.1`, `2.4`, `B2` …), acceptance criteria and a recommended order. Start here |
 | [docs/Architecture.md](docs/Architecture.md) | How it works now (§1–8) and the target design (§9) |
 | [docs/API.md](docs/API.md) | Socket.io events, data channel messages, planned v2 protocol (§7) |
 | [docs/Events.md](docs/Events.md) | Every event with file:line, sequence diagrams, planned v2 flows (§6) |
 | [docs/Technical_Decisions.md](docs/Technical_Decisions.md) | ADRs. 001–012 describe today's code; 013+ are *Proposed* for the plan |
 | [docs/Database.md](docs/Database.md) | In-memory server and browser state (no DB) |
-| [docs/PRD.md](docs/PRD.md) | User stories, requirements, targets, release plan |
+| [docs/PRD.md](docs/PRD.md) | User stories, requirements, targets, release plan (the "why") |
 | [docs/Benchmarks.md](docs/Benchmarks.md) | How transfer speed and memory are measured, and the results (baseline v0.1; "after" numbers once 1.1–1.4 land) |
+| `docs/superpowers/plans/` | Implementation plans for upcoming items |
 
-Each doc separates **current (v0.1)** from **planned** sections. When a PR implements something planned: move it into the "current" section, mark the ADR *Accepted* (and the old one *Superseded*), and tick the roadmap item. File links in docs use line anchors (`ShareCard.tsx#L120`); fix them when code moves.
+- Each doc separates **current (v0.1)** from **planned** sections. When a change implements something planned: move it into the "current" section, mark the ADR *Accepted* (and the old one *Superseded*), and tick the roadmap item.
+- File links in docs use line anchors (`ShareCard.tsx#L120`). Fix them when code moves.
+- Before any task, read the item's entry in ROADMAP.md, then only the docs for the task type:
+  - Signaling / data channel → API.md and Events.md
+  - Transfer engine / performance → Architecture.md §9, the ADR, Benchmarks.md
+  - Design choice → Technical_Decisions.md
+  - "Why" → PRD.md
+- Don't open large docs whole: list headings with `grep -n '^#' <doc>` and read only the section's lines. (`graphify section` doesn't work on this graph: doc nodes are concepts, not headings.) Every brief to an agent names the exact doc files and sections, and the agent reads them before writing code or tests.
 
-## Working agreement
+## Roadmap order and tracking
 
-- **One roadmap item → one GitHub issue → one PR.** Don't bundle items. Issues #1–#33 (and newer ones for items added later) map to roadmap items (each item in ROADMAP.md links its issue); [#34](https://github.com/ShivaanjayNarula/Zippy/issues/34) tracks them in the recommended order. Tick it when a PR merges.
+- **One roadmap item → one GitHub issue → one branch → one PR.** Don't bundle items. Issues #1–#33 (and newer ones for later items) map to roadmap items, and each item in ROADMAP.md links its issue. [#34](https://github.com/ShivaanjayNarula/Zippy/issues/34) tracks them in the recommended order; tick it when a PR merges.
+- Follow the **recommended order** in ROADMAP.md.
+  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4.
+  - Next: security patches (5.4 A, 2.6 A), bugs B5/B6/B7/B9, accessible names (4.6), E2E smoke (4.2 A), then 1.0 (one peer module), then unit tests and CI guards (4.1 A, 4.3 B) before the rest of Phase 1. The server moves to TypeScript (2.1) and gets the origin check (2.3) before 1.5.
+  - If an item's dependency in this order isn't done, flag it.
 - Branch: `<type>/<id>-<slug>`, e.g. `perf/1.1-binary-chunks`. Never commit straight to `main`.
 - Issue title: `[<id>] <title>`. PR body: `Closes #<n>`, what changed, how it was tested, which docs were updated.
 - Labels: `phase-1`…`phase-5`, `bug`/`perf`/`security`/`feature`/`tooling`/`docs`, `client`/`server`/`infra`.
-- Follow the **recommended order** in ROADMAP.md. Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4. Next: security patches (5.4 A, 2.6 A), bugs B5/B6/B7/B9, accessible names (4.6), E2E smoke (4.2 A), then 1.0 (one peer module), then unit tests and CI guards (4.1 A, 4.3 B) before the rest of Phase 1. The server moves to TypeScript (2.1) before 1.5.
 - `gh` must be logged in (`gh auth login`) before creating issues or PRs.
 
 ## Engineering principles: no duplication, optimised by default
 
-These are review criteria for every PR, not nice-to-haves.
+These are review criteria for every change, not nice-to-haves.
 
 **Don't duplicate**
-- Before writing a helper, component, type or constant, search the repo for an existing one and reuse or extend it. If two places need the same logic, extract it once and import it; don't copy it.
+- Before writing a helper, component, type or constant, search the repo for an existing one and reuse or extend it. If two places need the same logic, extract it once and import it.
 - One source of truth for shared values: chunk size, protocol version, frame types, ICE config, share-URL builder, error codes. Each lives in one module and both sides import it.
 - Client and server share socket event names and payload types from one place (ROADMAP 2.1), not two hand-kept copies.
 - Peer setup exists once: one `createPeer()` with one data handler, used by caller and callee (ROADMAP 1.0).
 - One toast system (`react-hot-toast` via `AppToaster`), one loading indicator (`LoadingDots`), one shimmer button. Don't add `_v2` copies of components; add a prop instead.
-- Delete dead code rather than leaving it "for later": unused components, unused deps, unused socket events. Git history keeps it.
+- Delete dead code rather than leaving it "for later": unused components, deps and socket events. Git history keeps it.
 
 **Optimise**
 - Never put file bytes through JSON, and never hold a whole file in memory. Stream, respect backpressure, and keep memory bounded (Phase 1).
-- Keep per-chunk work off React state. Throttle progress, speed and ETA updates (≤ ~10/s, e.g. `requestAnimationFrame`) and keep them in a small component so the whole card doesn't re-render.
+- Keep per-chunk work out of React state. Throttle progress, speed and ETA updates (≤ ~10/s, e.g. `requestAnimationFrame`) and keep them in a small component so the whole card doesn't re-render.
 - CPU-heavy work (hashing) runs in a Web Worker.
 - Heavy visual effects (`tsparticles`, `framer-motion` backgrounds) load lazily with `next/dynamic` and never block `/share`. Add a dependency only if nothing in the repo or platform already does the job, and check its bundle cost.
 - Clean up every listener, timer, worker and object URL in effect cleanup. No leaks on reconnect or unmount.
-- Performance claims need numbers: run `npm run bench` (ROADMAP 4.5) for transfer-engine changes and compare with the baseline in [docs/Benchmarks.md](docs/Benchmarks.md) in the PR.
+- Performance claims need numbers: run `npm run bench` (ROADMAP 4.5) for transfer-engine changes and compare with the baseline in [docs/Benchmarks.md](docs/Benchmarks.md).
 
 ## Layout
 
@@ -73,7 +92,7 @@ Client/   Next.js 14 App Router, React 18, TS strict, Tailwind, shadcn/ui (new-y
   bench/               Transfer benchmark (Playwright); results in bench/results/
   playwright.config.ts Starts server + production client; projects: bench (E2E is added in 4.2)
 Server/   Express + Socket.io 4 signaling server, one file: index.js (~110 lines), Dockerfile
-docs/     Project documentation (see above); docs/superpowers/plans/ holds implementation plans for upcoming items
+docs/     Project documentation (see above)
 ```
 
 Path alias: `@/*` → `Client/*`.
@@ -95,11 +114,11 @@ npm start              # runs nodemon (also in Docker, see ROADMAP 2.7)
 curl localhost:8000/   # "hello from server"
 ```
 
-Env: `Client/.env` (git-ignored) needs `NEXT_PUBLIC_SOCKET_SERVER_URL=http://localhost:8000`. The server reads `PORT` (default 8000). CORS is hard-coded in `Server/index.js`: Express gets `["*"]` (matches nothing), Socket.io gets `"*"` (allows every origin). Moving to `CORS_ORIGINS`, ROADMAP 2.3.
-
-CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every PR and on pushes to `main`: client `npm ci` → lint → type-check → build; server `npm ci` → `node --check`. Run the same commands locally before pushing. **No tests exist yet** (Vitest + Playwright are planned, 4.1/4.2). To check a change by hand: run both apps, open `/share` in two browser windows, connect one to the other's token, accept, send a file, and compare the downloaded file.
-
-Use Node 22+ locally (Node 20 is end-of-life; Docker/CI move to 24 LTS in 5.4). The README's "Node v14" is wrong.
+- Env: `Client/.env` (git-ignored) needs `NEXT_PUBLIC_SOCKET_SERVER_URL=http://localhost:8000`. The server reads `PORT` (default 8000).
+- CORS is hard-coded in `Server/index.js`: Express gets `["*"]` (matches nothing), Socket.io gets `"*"` (allows every origin). Moving to `CORS_ORIGINS` is ROADMAP 2.3.
+- CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every PR and on pushes to `main`: client `npm ci` → lint → type-check → build; server `npm ci` → `node --check`. Run the same commands locally before committing.
+- **No tests exist yet** (Vitest + Playwright are planned, 4.1/4.2). Manual check: run both apps, open `/share` in two browser windows, connect one to the other's token, accept, send a file, and compare the downloaded file.
+- Use Node 22+ locally (Node 20 is end-of-life; Docker/CI move to 24 LTS in 5.4). The README's "Node v14" is wrong.
 
 ## Gotchas
 
@@ -107,10 +126,107 @@ Use Node 22+ locally (Node 20 is end-of-life; Docker/CI move to 24 LTS in 5.4). 
 - `simple-peer` may hand text messages to `on("data")` as a `Buffer`. Don't tell control messages from file bytes by `typeof`; the v2 protocol uses a 1-byte frame type (ADR-013).
 - The current wire format JSON-encodes bytes (`Array.from(uint8)`), there is no backpressure, and the receiver holds the whole file in memory. That's Phase 1, not a style issue to fix in passing.
 - Peers use `trickle: false`. The caller's ICE config (dead/demo TURN, no STUN) replaces simple-peer's default; the callee passes none and gets simple-peer's default STUN. Phase 1.5.
-- Known bugs in the code today: see B2 and B5–B10 in ROADMAP.md (upload while disconnected or twice corrupts the received file, download before the file is complete, connecting to your own token, chat history across sessions, copy on non-secure origins, missed registration). Also the worker uses chunk size 16 000 vs the sender's 16 384, so receive progress stops short of 100% (≈ 97% computed, 92–97% observed; ROADMAP 1.1 counts bytes instead).
+- Known bugs: B2 and B5–B10 in ROADMAP.md (upload while disconnected or twice corrupts the received file, download before the file is complete, connecting to your own token, chat history across sessions, copy on non-secure origins, missed registration). Also the worker uses chunk size 16 000 vs the sender's 16 384, so receive progress stops short of 100% (≈ 97% computed, 92–97% observed; ROADMAP 1.1 counts bytes instead).
 - The server trusts the `socketId` sent by the client and logs full SDP (contains IPs). Never add logging of SDP, ICE candidates or tokens.
-- Client and server deploy separately: protocol changes must be backward compatible on the server for one release, and the server deploys first.
-- Toasts: `react-hot-toast` only, through the single `<AppToaster />` in the root layout. Don't mount another `<Toaster />`; it would show every toast twice.
-- `components/ui/` is copied shadcn/Aceternity code. Prefer composing it over rewriting it, and delete anything that becomes unused.
+- Toasts: `react-hot-toast` only, through the single `<AppToaster />` in the root layout. Another `<Toaster />` would show every toast twice.
+- `components/ui/` is copied shadcn/Aceternity code. Compose it rather than rewriting it, and delete anything that becomes unused.
 - Existing duplication to remove, not copy: `callUser` and `acceptUser` in `ShareCard.tsx` repeat the same `data`/`close`/`error` handlers (fixed by ROADMAP 1.0).
 - Dependencies: `npm audit --omit=dev` reports critical/high advisories in both packages. ROADMAP 5.4 A fixes what patch/minor updates can; Next.js's own advisories need the major upgrade in 5.4 B. Don't add packages with known advisories.
+
+## graphify
+
+This project has a knowledge graph at `graphify-out/` with god nodes, community structure and cross-file relationships.
+
+- When `graphify-out/graph.json` exists, use the graph before your first grep, search or source-file read for a codebase question, and put this rule in every agent brief that explores code.
+- Precise structural lookups (terse `file:line` output): `graphify def NAME`, `graphify callers NAME` / `graphify callees NAME` (add `--depth 3` for callers of callers), `graphify chain FROM TO`, `graphify importers FILE`, `graphify tests NAME`, `graphify outline FILE`. `callers` cross-checks with rg when ripgrep is installed; if it prints "rg cross-check skipped", confirm call sites with grep.
+- Broad questions: `graphify query "<question>"`. Relationships: `graphify path "<A>" "<B>"`. Focused concepts: `graphify explain "<concept>"`.
+- Read raw files only for the lines these commands point to. Grep large files; never read them whole.
+- If `graphify-out/wiki/index.md` exists, use it for broad navigation. Read `graphify-out/GRAPH_REPORT.md` only for broad architecture review or when query/path/explain don't surface enough.
+- After modifying code, run `graphify update .` (AST-only, no API cost). It doesn't refresh doc nodes; after big doc changes run `/graphify . --update` (uses LLM tokens).
+- A committed `graphify-out/graph.json` is rewritten whole on every build, so a large diff to it is expected. Don't flag it as churn or suggest skipping the rebuild or its hooks.
+
+## How to reply
+
+- Short points, plain words, minimal words. No long paragraphs.
+- If the message is only a greeting ("hello", "hi"): reply with exactly 5 points from the progress file: 1) working on 2) done 3) in progress 4) pending 5) next step / blockers (including open questions). No progress yet → say so and ask for the task inputs.
+
+## Task inputs (per person)
+
+Each person keeps their inputs in `CLAUDE.local.md` (never committed):
+
+```text
+Roadmap item: 1.1          (ID from docs/ROADMAP.md)
+GitHub issue: #<n>
+Work on: <part of the item, or: all>
+```
+
+- Before any work: if the file or any value is missing, ask for it, then write it there yourself. Never assume.
+- First run on a machine: add `CLAUDE.local.md` and `progress/` to `.git/info/exclude`.
+
+## Progress (resume point, this machine only)
+
+- One file per roadmap item: `progress/<id>.md`. Create it on first use; update it after every step. Never commit it.
+- New chat: read it and continue from "Next step" automatically.
+
+```markdown
+# <id> - <title>
+Issue: #<n> · Branch: <branch> · Base commit: <hash> · Depends on: <ids>
+## Scope (acceptance criteria from ROADMAP.md)
+| Criterion | Files | Status | Commit |
+(Status: Not started / Briefed / Building / QA / Fixing / Done / Reviewed / Rework)
+## Briefs
+## Decisions & answers
+## QA
+## Next step
+```
+
+## Workflow (main session)
+
+1. **Check inputs.** Run `git fetch` and tell the user if the branch is behind (don't pull or merge). Read the progress file. Check the item's place in the recommended order.
+2. **Brief first, no code.**
+   - Scope = every acceptance criterion of the roadmap item. Cover all of them. "Work on" picks what to do now; the rest stay listed as pending. If a criterion can't be done (missing info, blocked), write why.
+   - Read the docs as in "Docs" and look up the affected code with graphify. Reply in points:
+     - What: the task
+     - Why: the user or performance reason (PRD, ROADMAP)
+     - Required: inputs, outputs, rules, socket events / data channel messages, client and server sides, backward compatibility
+     - Where it helps: code it plugs into, how users will notice it
+     - Affected: files, client/server/infra, docs to update
+     - Reuse: existing code to build on, and any existing code that must change (what, why, how its behaviour is kept)
+     - Verification: lint/typecheck/build, bench numbers if transfer engine, tests or manual check
+     - Questions: gaps, each with a suggested answer and who should answer it
+   - Save it to the progress file. Wait for the user's "go" (and answers).
+3. **Branch.** If not already on it, create `<type>/<id>-<slug>` from `main`.
+4. **Build:** `developer` agent.
+5. **Verify:** `qa` agent, one pass.
+6. **Defects:** stage the task files, then a new `developer` fixes all in one go, then a new `qa` re-checks only those. After 2 failed rounds, stop and ask the user.
+7. **QA PASS:** commit only the task's code, tests and doc updates (`<type>(<id>): <title>`). Never push or open a PR unless the user asks.
+8. **All acceptance criteria done:** `architect` reviews `git diff <base commit>..HEAD`. Findings get one fix round as in step 6. After APPROVED, the `docs` agent updates `docs/` and the commit is amended or followed by a `docs(<id>)` commit.
+9. **Report in points:** criteria done vs pending, commits, open questions, and the PR body draft (`Closes #<n>`, what changed, how tested, docs updated).
+
+You coordinate; don't implement or test yourself.
+
+## Agents
+
+Spawn general-purpose sub-agents with these models; no forks. Where the karpathy-guidelines skill conflicts with this file, this file wins (e.g. delete dead code the task makes unused; don't just mention it). Briefs ≤10 lines, pointing to the progress file and the doc sections, and including the graphify rule. Agents read this file automatically and end with ≤10 lines: STATUS, FILES, EVIDENCE, QUESTIONS.
+
+| Role | Model | Job |
+| :--- | :--- | :--- |
+| `developer` | `sonnet` | Build or fix |
+| `qa` | `sonnet` | Test and review, one pass |
+| `architect` | `opus` | Item review |
+| `docs` | `haiku` | Update `docs/` for the item |
+
+**developer**: Invoke the karpathy-guidelines skill first. Read the doc sections in the brief, then only the code you need (graphify first). Build only what the brief asks; reuse, don't duplicate. Change existing code only where the brief lists it, keeping its behaviour. No comments unless the logic is non-obvious; no commented-out code, TODOs or debug logs; never drop validation or error handling to save lines. Unclear point, new package or change outside the task → stop and return a QUESTION. Never edit tests to make them pass. Run `npm run lint`, `npm run typecheck` and `npm run build` (client) or `node --check` (server) once; no test runs. Run `graphify update .` after changes. No commits, no secrets.
+
+**qa**: Invoke the karpathy-guidelines skill first. Check the change against the brief, the acceptance criteria and the docs, not the code. Where a test setup exists (Vitest, Playwright E2E, `tests/support/`), write tests there: success path, each rule, error and edge cases (disconnects, reconnects, own token, empty and large files), and cleanup of listeners/timers/workers. Run lint, type-check, build and the full suite once; report failures only. For transfer-engine changes run `npm run bench` and compare with docs/Benchmarks.md. Where no tests exist yet, do the manual two-window check and compare the downloaded file. Any existing check that now fails is a defect. Review uncommitted changes (on re-check: only the unstaged fix diff): nothing beyond the brief, no unlisted changes to existing code, no duplication, no needless comments, Engineering principles met. Write results and numbered defects (steps, expected, actual, file hint) in the progress file's QA section; after PASS, shrink it to one line. Never weaken an assertion; a flaky test is a defect.
+
+**architect**: Review only; never edit code. Run lint, type-check, build and the full suite once, and smoke-test the item's main flow (two browsers, send a file, chat): `npm run e2e` once 4.2 A lands; until then `BENCH_SIZES=1 BENCH_RUNS=1 BENCH_LABEL=smoke npm run bench` (one real transfer; delete `bench/results/smoke.*` after) plus a manual chat check. Check against the docs and ADRs: every acceptance criterion covered or explained; consistency (naming, event names, frame types, error codes, single source of truth); backward compatibility for the server; security basics (no SDP/ICE/token logging, no secrets, no packages with advisories); memory and performance (Engineering principles); simplicity. Write APPROVED or numbered findings in the progress file.
+
+**docs**: Update the docs the item touches, per the Docs rules: move planned → current, mark ADRs *Accepted* / *Superseded*, tick the roadmap item, fix line anchors, add bench numbers to Benchmarks.md if measured. Change only what the item changed.
+
+## Stop on user decisions
+
+- A step that needs a user decision (QA or agent QUESTIONS, a conflict between docs and code, a change to existing behaviour or a protocol change) is a hard stop. Don't start the next agent until the user answers.
+- Ask at the moment it comes up, as the only thing in the reply, with a recommended answer. Never bury it in a report.
+- After an agent returns, put its QUESTIONS first, before the status.
+- Never write "see chat" in the progress file. List each question under "Decisions & answers" with the status "Open", and block the next step while any are Open.
