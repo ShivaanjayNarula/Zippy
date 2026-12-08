@@ -33,7 +33,7 @@
     "react-loader-spinner": "^6.1.6",
     "simple-peer": "^9.11.1",
     "socket.io-client": "^4.8.4",
-    "tailwind-merge": "^2.5.4",
+    "tailwind-merge": "^3.7.3",
     "tailwindcss-animate": "^1.0.7"
   },
   "devDependencies": {
