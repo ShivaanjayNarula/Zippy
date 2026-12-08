@@ -58,16 +58,6 @@ const ShareCard = () => {
 
   const workerRef = useRef<Worker | undefined>(undefined);
 
-  const addUserToSocketDB = () => {
-    userDetails.socket.on("connect", () => {
-      setuserId(userDetails.userId);
-      userDetails.socket.emit("details", {
-        socketId: userDetails.socket.id,
-        uniqueId: userDetails.userId,
-      });
-    });
-  };
-
   function CopyToClipboard(value: any) {
     setisCopied(true);
     toast.success("Copied");
@@ -80,7 +70,15 @@ const ShareCard = () => {
   useEffect(() => {
     workerRef.current = new Worker(new URL("./receiveWorker.ts", import.meta.url));
 
-    addUserToSocketDB();
+    const register = () => {
+      setuserId(userDetails.userId);
+      userDetails.socket.emit("details", {
+        socketId: userDetails.socket.id,
+        uniqueId: userDetails.userId,
+      });
+    };
+    userDetails.socket.on("connect", register);
+    if (userDetails.socket.connected) register();
 
     if (searchParams.get("code")) {
       setpartnerId(String(searchParams.get("code")));
@@ -104,6 +102,7 @@ const ShareCard = () => {
     console.log(userDetails.socket);
 
     return () => {
+      userDetails.socket.off("connect", register);
       peerRef.current?.destroy();
       if (peerRef.current) {
         setacceptCaller(false);
