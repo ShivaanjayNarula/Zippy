@@ -91,7 +91,7 @@ Client/   Next.js 14 App Router, React 18, TS strict, Tailwind, shadcn/ui (new-y
   tests/support/       Playwright helpers shared by bench and E2E: SharePage (selectors), test files, browser settings
   bench/               Transfer benchmark (Playwright); results in bench/results/
   playwright.config.ts Starts server + production client; projects: bench (E2E is added in 4.2)
-Server/   Express + Socket.io 4 signaling server, one file: index.js (~110 lines), Dockerfile
+Server/   Express + Socket.io 4 signaling server, one file: index.js (~90 lines), Dockerfile
 docs/     Project documentation (see above)
 ```
 
@@ -127,7 +127,7 @@ curl localhost:8000/   # "hello from server"
 - The current wire format JSON-encodes bytes (`Array.from(uint8)`), there is no backpressure, and the receiver holds the whole file in memory. That's Phase 1, not a style issue to fix in passing.
 - Peers use `trickle: false`. The caller's ICE config (dead/demo TURN, no STUN) replaces simple-peer's default; the callee passes none and gets simple-peer's default STUN. Phase 1.5.
 - Known bugs: B2 and B5–B10 in ROADMAP.md (upload while disconnected or twice corrupts the received file, download before the file is complete, connecting to your own token, chat history across sessions, copy on non-secure origins, missed registration). Also the worker uses chunk size 16 000 vs the sender's 16 384, so receive progress stops short of 100% (≈ 97% computed, 92–97% observed; ROADMAP 1.1 counts bytes instead).
-- The server trusts the `socketId` sent by the client and logs full SDP (contains IPs). Never add logging of SDP, ICE candidates or tokens.
+- The server trusts the `socketId` sent by the client. Never add logging of SDP, ICE candidates or tokens.
 - Toasts: `react-hot-toast` only, through the single `<AppToaster />` in the root layout. Another `<Toaster />` would show every toast twice.
 - `components/ui/` is copied shadcn/Aceternity code. Compose it rather than rewriting it, and delete anything that becomes unused.
 - Existing duplication to remove, not copy: `callUser` and `acceptUser` in `ShareCard.tsx` repeat the same `data`/`close`/`error` handlers (fixed by ROADMAP 1.0).

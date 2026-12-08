@@ -44,7 +44,7 @@ Last updated: 2026-12-08.
 
 **Consequences.**
 - ➕ No storage or bandwidth cost for file bytes. Encrypted in transit (DTLS) by default. LAN transfers can be very fast.
-- ➕ The server stays tiny (~110 lines).
+- ➕ The server stays tiny (~90 lines).
 - ➖ Connectivity depends on NAT traversal. Strict networks need TURN ([ADR-009](#adr-009-hard-coded-public-turn-servers), [ADR-017](#adr-017-ice-configuration-from-the-server-and-trickle-ice)).
 - ➖ Both people must be online at the same time. No asynchronous "send and forget".
 

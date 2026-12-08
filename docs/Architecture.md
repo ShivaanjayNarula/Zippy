@@ -35,7 +35,7 @@ flowchart LR
 | Concern | Where it happens |
 |---|---|
 | Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L32-L34)) |
-| Discovery / signaling | Socket.io server, in-memory maps ([index.js](../Server/index.js#L36-L105)) |
+| Discovery / signaling | Socket.io server, in-memory maps ([index.js](../Server/index.js#L36-L86)) |
 | File transfer | WebRTC data channel via `simple-peer` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L273-L331)) |
 | File reassembly | Dedicated Web Worker ([receiveWorker.ts](../Client/app/receiveWorker.ts)) |
 | Chat | Same WebRTC data channel ([Chat.tsx](../Client/app/Chat.tsx)) |
@@ -70,7 +70,7 @@ Zippy/
 │   ├── bench/                  Transfer benchmark (ROADMAP 4.5), results in bench/results/
 │   └── playwright.config.ts    Starts the server and a production client for Playwright
 ├── Server/                     Socket.io signaling server, deployed via Docker (Render.com)
-│   ├── index.js                Whole server (~110 lines)
+│   ├── index.js                Whole server (~90 lines)
 │   └── Dockerfile
 └── docs/                       This documentation
 ```
@@ -115,7 +115,7 @@ The server has one HTTP route (`GET /`) and one Socket.io namespace (`/`). It do
 2. **Relay:** forwards a WebRTC offer (`send-signal` → `signaling`) and answer (`accept-signal` → `callAccepted`) to the socket that owns the target token.
 3. **Cleanup:** removes registry entries on `disconnect`.
 
-It never sees file contents or chat messages. It does see SDP offers and answers, and it currently logs them with `console.log`.
+It never sees file contents or chat messages. It does see SDP offers and answers, but it does not log them (2.6 A).
 
 The `joinRoom` / `message` / `roomMsg` / `ack` handlers implement room broadcast, but the client never uses them. See [Events.md](./Events.md).
 
@@ -244,7 +244,7 @@ What changes compared with §1:
 | Integrity | None | Incremental SHA-256, checked at the end | 1.4 |
 | ICE | Caller: demo TURN only (no STUN); callee: simple-peer default STUN only; non-trickle | STUN + TURN from server env on both sides, trickle | 1.5 |
 | Identity | Client-chosen 10-char token, trusted blindly | Server-bound to `socket.id`; later server-issued `ZIP-XXXX` codes | 2.4, 3.4 |
-| Server | ~110 lines of JS, `console.log` of SDP | TypeScript, validated inputs, error events, rate limits, pino, `/health`, graceful shutdown | 2.1–2.7 |
+| Server | ~90 lines of JS, startup log only | TypeScript, validated inputs, error events, rate limits, pino, `/health`, graceful shutdown | 2.1–2.7 |
 | Transfers | One file, no control | Queue of files/folders, pause/resume/cancel, resume after drop | 3.1, 3.2 |
 | Consent and trust | Accept only; a second request can replace a live connection; no way to detect a swapped connection; page can be framed | Decline and busy; a safety code (≥ 64 bits) from DTLS fingerprints that detects a swapped connection; `frame-ancestors 'none'` | 3.9, 3.8, 2.8 |
 | Peer library | simple-peer behind one `createPeer` (from 1.0) | simple-peer, or native `RTCPeerConnection` if the 1.2 benchmark gate calls for it | 1.0, 1.6 |

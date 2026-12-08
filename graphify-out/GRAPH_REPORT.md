@@ -1,12 +1,19 @@
 # Graph Report - Zippy  (2026-12-08)
 
 ## Corpus Check
-- Corpus is ~44,607 words - fits in a single context window. You may not need a graph.
+- 69 files · ~44,625 words
+- Verdict: corpus is large enough that graph structure adds value.
+- Unclassified: 5 file(s) not represented in the graph (top: (none) 4, .ico 1)
 
 ## Summary
-- 575 nodes · 920 edges · 50 communities (27 shown, 23 thin omitted)
+- 575 nodes · 940 edges · 44 communities (26 shown, 18 thin omitted)
 - Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 48 edges (avg confidence: 0.83)
 - Token cost: 290,805 input · 0 output
+
+## Graph Freshness
+- Built from commit: `0e0f5871`
+- Run `git rev-parse HEAD` and compare to check if the graph is stale.
+- Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - Share UI Components
@@ -19,7 +26,6 @@
 - Root Layout and Toasts
 - Data Channel Transfer Protocol
 - TypeScript Config
-- Share Page and Socket Context
 - shadcn Config
 - Requirements and UX Items
 - Server Hardening Items
@@ -48,11 +54,6 @@
 - CORS and Deployment
 - Unused Room Events
 - Bench Methodology
-- API Doc
-- Architecture Doc
-- Benchmarks Doc
-- Database Doc
-- Events Doc
 - UI Events Inventory
 - Wake Lock Item
 - Repo Hygiene Item
@@ -73,36 +74,36 @@
 10. `Input` - 10 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Simplicity first` --semantically_similar_to--> `Engineering principles: no duplication, optimised by default`  [INFERRED] [semantically similar]
-  .claude/skills/karpathy-guidelines/SKILL.md → CLAUDE.md
 - `/graphify skill trigger` --semantically_similar_to--> `graphify usage rule`  [INFERRED] [semantically similar]
   .claude/CLAUDE.md → CLAUDE.md
 - `Zippy-Client README` --semantically_similar_to--> `Zippy README (P2P file sharing app)`  [INFERRED] [semantically similar]
   Client/README.md → README.md
-- `Zippy Backend Server README` --conceptually_related_to--> `Socket.io signaling server`  [INFERRED]
-  Server/README.md → CLAUDE.md
-- `Transfer benchmark baseline v0.1` --rationale_for--> `Engineering principles: no duplication, optimised by default`  [INFERRED]
-  Client/bench/results/baseline-v0.1.md → CLAUDE.md
+- `Simplicity first` --semantically_similar_to--> `Engineering principles: no duplication, optimised by default`  [INFERRED] [semantically similar]
+  .claude/skills/karpathy-guidelines/SKILL.md → CLAUDE.md
+- `Findings F1-F25 (doc/code inconsistencies)` --conceptually_related_to--> `docs/ as source of truth`  [INFERRED]
+  docs/superpowers/plans/2026-12-07-roadmap-revision.md → CLAUDE.md
+- `Revised roadmap order` --conceptually_related_to--> `One roadmap item, one issue, one branch, one PR`  [INFERRED]
+  docs/superpowers/plans/2026-12-07-roadmap-revision.md → CLAUDE.md
 
 ## Import Cycles
 - None detected.
 
 ## Hyperedges (group relationships)
-- **Phase 1 transfer engine items (1.0-1.4) build in sequence** — docs_roadmap_1_0, docs_roadmap_1_1, docs_roadmap_1_2, docs_roadmap_1_3, docs_roadmap_1_4 [EXTRACTED 1.00]
-- **Items implementing ADR-018 server hardening** — docs_roadmap_2_1, docs_roadmap_2_3, docs_roadmap_2_4, docs_roadmap_2_5, docs_roadmap_2_6, docs_roadmap_2_7 [EXTRACTED 1.00]
-- **v0.1 ADRs replaced by proposed ADRs** — docs_technical_decisions_adr_005, docs_technical_decisions_adr_006, docs_technical_decisions_adr_007, docs_technical_decisions_adr_009 [EXTRACTED 1.00]
 - **Planned v2 transfer protocol (frames, control messages, flow)** — docs_api_binary_frames_v2, docs_api_control_messages_v2, docs_events_file_transfer_v2_flow, docs_architecture_target_transfer_pipeline [EXTRACTED 0.95]
-- **v0.1 signaling handshake** — docs_api_details_event, docs_api_send_signal_event, docs_api_signaling_event, docs_api_accept_signal_event, docs_api_callaccepted_event [EXTRACTED 1.00]
-- **Server in-memory registry maps** — docs_database_uniqueidmap, docs_database_useridmap, docs_database_userroommap [EXTRACTED 1.00]
-- **Karpathy coding guideline principles** — _claude_skills_karpathy_guidelines_skill_think_first, _claude_skills_karpathy_guidelines_skill_simplicity, _claude_skills_karpathy_guidelines_skill_surgical, _claude_skills_karpathy_guidelines_skill_goal_driven [EXTRACTED 1.00]
-- **Roadmap revision decisions shaping the v2 protocol** — docs_superpowers_plans_2026_12_07_roadmap_revision_d3_ice_socket, docs_superpowers_plans_2026_12_07_roadmap_revision_d4_protocol, docs_superpowers_plans_2026_12_07_roadmap_revision_d5_frame_size, docs_superpowers_plans_2026_12_07_roadmap_revision_d6_progress_store, docs_superpowers_plans_2026_12_07_roadmap_revision_d7_shared_types [EXTRACTED 1.00]
 - **Baseline v0.1 benchmark size results** — client_bench_results_baseline_v0_1_10mb, client_bench_results_baseline_v0_1_100mb, client_bench_results_baseline_v0_1_1gb [EXTRACTED 1.00]
+- **Karpathy coding guideline principles** — _claude_skills_karpathy_guidelines_skill_think_first, _claude_skills_karpathy_guidelines_skill_simplicity, _claude_skills_karpathy_guidelines_skill_surgical, _claude_skills_karpathy_guidelines_skill_goal_driven [EXTRACTED 1.00]
+- **Phase 1 transfer engine items (1.0-1.4) build in sequence** — docs_roadmap_1_0, docs_roadmap_1_1, docs_roadmap_1_2, docs_roadmap_1_3, docs_roadmap_1_4 [EXTRACTED 1.00]
+- **Roadmap revision decisions shaping the v2 protocol** — docs_superpowers_plans_2026_12_07_roadmap_revision_d3_ice_socket, docs_superpowers_plans_2026_12_07_roadmap_revision_d4_protocol, docs_superpowers_plans_2026_12_07_roadmap_revision_d5_frame_size, docs_superpowers_plans_2026_12_07_roadmap_revision_d6_progress_store, docs_superpowers_plans_2026_12_07_roadmap_revision_d7_shared_types [EXTRACTED 1.00]
+- **Items implementing ADR-018 server hardening** — docs_roadmap_2_1, docs_roadmap_2_3, docs_roadmap_2_4, docs_roadmap_2_5, docs_roadmap_2_6, docs_roadmap_2_7 [EXTRACTED 1.00]
+- **Server in-memory registry maps** — docs_database_uniqueidmap, docs_database_useridmap, docs_database_userroommap [EXTRACTED 1.00]
+- **v0.1 ADRs replaced by proposed ADRs** — docs_technical_decisions_adr_005, docs_technical_decisions_adr_006, docs_technical_decisions_adr_007, docs_technical_decisions_adr_009 [EXTRACTED 1.00]
+- **v0.1 signaling handshake** — docs_api_details_event, docs_api_send_signal_event, docs_api_signaling_event, docs_api_accept_signal_event, docs_api_callaccepted_event [EXTRACTED 1.00]
 
-## Communities (50 total, 23 thin omitted)
+## Communities (44 total, 18 thin omitted)
 
 ### Community 0 - "Share UI Components"
-Cohesion: 0.07
-Nodes (56): Chat(), FileDownload(), fileDownloadProps, FileUpload(), fileUploadProps, fileUploadBtn, FileUploadBtn(), SiteFooter() (+48 more)
+Cohesion: 0.06
+Nodes (67): Chat(), FileDownload(), fileDownloadProps, FileUpload(), fileUploadProps, fileUploadBtn, FileUploadBtn(), SiteFooter() (+59 more)
 
 ### Community 1 - "Benchmark Harness"
 Cohesion: 0.06
@@ -140,10 +141,6 @@ Nodes (20): Binary frames (0x01 control, 0x02 data), v2 control messages (hello,
 Cohesion: 0.11
 Nodes (17): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib, module (+9 more)
 
-### Community 10 - "Share Page and Socket Context"
-Cohesion: 0.18
-Nodes (11): page(), Share(), SocketContext, SocketProvider(), getRandomStartPoint(), ShootingStar, ShootingStars(), ShootingStarsProps (+3 more)
-
 ### Community 11 - "shadcn Config"
 Cohesion: 0.12
 Nodes (16): aliases, components, hooks, lib, ui, utils, rsc, $schema (+8 more)
@@ -175,8 +172,8 @@ Cohesion: 0.29
 Nodes (10): Target personas, User stories US-1 to US-24, 1.3 Stream received files to disk, 1.4 SHA-256 integrity check, 3.1 Multiple files and folders with a queue, 3.2 Pause, resume, cancel, resume after drop, 3.6 PWA (optional), ADR-015 Stream received files to disk (+2 more)
 
 ### Community 18 - "Product Goals and Roadmap"
-Cohesion: 0.22
-Nodes (7): Product Requirements Document: Zippy, Goals G1-G4, Release plan v0.1.x to v1.0, Zippy Roadmap, Recommended order, Technical Decisions (ADRs), ADR-001 WebRTC data channels for file transfer
+Cohesion: 0.30
+Nodes (12): API Reference doc, Architecture doc, Benchmarks doc, Database doc, Events doc, Product Requirements Document: Zippy, Goals G1-G4, Release plan v0.1.x to v1.0 (+4 more)
 
 ### Community 19 - "Throughput and Native Peer"
 Cohesion: 0.31
@@ -211,24 +208,24 @@ Cohesion: 0.50
 Nodes (4): v2 error codes, Planned protocol v2, Local docker compose stack (client, server, coturn), Target architecture after improvement plan
 
 ## Knowledge Gaps
-- **78 isolated node(s):** `next/core-web-vitals`, `next/typescript`, `2.5 Rate limiting`, `2.6 Structured logging`, `2.7 Health check, graceful shutdown, production start` (+73 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 223 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **23 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **72 isolated node(s):** `next/core-web-vitals`, `next/typescript`, `UX flow: landing, share, pair, transfer`, `2.8 Security headers`, `B6 Download before file complete` (+67 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 217 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **18 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `@playwright/test` connect `Benchmark Harness` to `Client Dev Tooling`?**
   _High betweenness centrality (0.063) - this node is a cross-community bridge._
-- **What connects `next/core-web-vitals`, `next/typescript`, `2.5 Rate limiting` to the rest of the system?**
-  _78 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **What connects `next/core-web-vitals`, `next/typescript`, `UX flow: landing, share, pair, transfer` to the rest of the system?**
+  _72 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Share UI Components` be split into smaller, more focused modules?**
-  _Cohesion score 0.06739811912225706 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `Share UI Components` to `Share Page and Socket Context`, `Client Runtime Dependencies`, `Client Dev Tooling`, `Root Layout and Toasts`?**
+  _Cohesion score 0.056043956043956046 - nodes in this community are weakly interconnected._
+- **Why does `react` connect `Share UI Components` to `Client Runtime Dependencies`, `Client Dev Tooling`, `Root Layout and Toasts`?**
   _High betweenness centrality (0.044) - this node is a cross-community bridge._
 - **Should `Benchmark Harness` be split into smaller, more focused modules?**
   _Cohesion score 0.06352941176470588 - nodes in this community are weakly interconnected._
-- **Why does `ShareCard()` connect `Share UI Components` to `Share Page and Socket Context`?**
-  _High betweenness centrality (0.018) - this node is a cross-community bridge._
 - **Should `Agent Workflow and Guidelines` be split into smaller, more focused modules?**
   _Cohesion score 0.050170068027210885 - nodes in this community are weakly interconnected._
+- **Should `CI Workflow` be split into smaller, more focused modules?**
+  _Cohesion score 0.06156156156156156 - nodes in this community are weakly interconnected._

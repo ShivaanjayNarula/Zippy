@@ -25,11 +25,11 @@ Payload types are in [API.md](./API.md).
 |---|---|---|---|---|
 | `connect` | built-in, client | socket.io-client | [ShareCard.tsx:63](../Client/app/ShareCard.tsx#L63) | ✅ |
 | `details` | C → S | [ShareCard.tsx:65](../Client/app/ShareCard.tsx#L65) | [index.js:52](../Server/index.js#L52) | ✅ |
-| `send-signal` | C → S | [ShareCard.tsx:148](../Client/app/ShareCard.tsx#L148) | [index.js:64](../Server/index.js#L64) | ✅ |
-| `signaling` | S → C | [index.js:68](../Server/index.js#L68) | [ShareCard.tsx:90](../Client/app/ShareCard.tsx#L90) | ✅ |
-| `accept-signal` | C → S | [ShareCard.tsx:199](../Client/app/ShareCard.tsx#L199) | [index.js:75](../Server/index.js#L75) | ✅ |
-| `callAccepted` | S → C | [index.js:80](../Server/index.js#L80) | [ShareCard.tsx:169](../Client/app/ShareCard.tsx#L169) | ✅ |
-| `disconnect` | built-in, server | socket.io | [index.js:86](../Server/index.js#L86) | ✅ |
+| `send-signal` | C → S | [ShareCard.tsx:148](../Client/app/ShareCard.tsx#L148) | [index.js:60](../Server/index.js#L60) | ✅ |
+| `signaling` | S → C | [index.js:63](../Server/index.js#L63) | [ShareCard.tsx:90](../Client/app/ShareCard.tsx#L90) | ✅ |
+| `accept-signal` | C → S | [ShareCard.tsx:199](../Client/app/ShareCard.tsx#L199) | [index.js:70](../Server/index.js#L70) | ✅ |
+| `callAccepted` | S → C | [index.js:73](../Server/index.js#L73) | [ShareCard.tsx:169](../Client/app/ShareCard.tsx#L169) | ✅ |
+| `disconnect` | built-in, server | socket.io | [index.js:79](../Server/index.js#L79) | ✅ |
 | `joinRoom` | C → S | none | [index.js:41](../Server/index.js#L41) | ❌ dead code |
 | `ack` | S → C | [index.js:44](../Server/index.js#L44) | none | ❌ dead code |
 | `message` | C → S | none | [index.js:47](../Server/index.js#L47) | ❌ dead code |
@@ -39,10 +39,10 @@ Payload types are in [API.md](./API.md).
 
 | Event received | Reads | Writes | Emits |
 |---|---|---|---|
-| `details` | none | `userIdMap[socketId] = uniqueId`, `uniqueIdMap[uniqueId] = socketId` | none (logs the whole map) |
+| `details` | none | `userIdMap[socketId] = uniqueId`, `uniqueIdMap[uniqueId] = socketId` | none |
 | `send-signal` | `uniqueIdMap[to]` | none | `signaling` → target socket |
 | `accept-signal` | `uniqueIdMap[to]` | none | `callAccepted` → target socket |
-| `disconnect` | `userIdMap[socket.id]` | deletes both entries | none (logs both maps) |
+| `disconnect` | `userIdMap[socket.id]` | deletes both entries | none |
 | `joinRoom` | none | `userRoomMap[socket.id] = n`; `socket.join(n)` | `ack` → sender |
 | `message` | `userRoomMap[socket.id]` | none | `roomMsg` → room |
 

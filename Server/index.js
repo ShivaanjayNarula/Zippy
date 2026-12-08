@@ -55,14 +55,9 @@ io.on("connection", (socket) => {
 
     userIdMap.set(userSocketId, uniqueId);
     uniqueIdMap.set(uniqueId, userSocketId);
-    console.log("New User added");
-    for (let [key, value] of userIdMap) {
-      console.log(`${key} = ${value}`);
-    }
   });
 
   socket.on("send-signal", (signalData) => {
-    console.log(signalData);
     const targetUniqueId = signalData.to;
     const partnerSocketId = uniqueIdMap.get(targetUniqueId);
     io.to(partnerSocketId).emit("signaling", {
@@ -73,10 +68,8 @@ io.on("connection", (socket) => {
   });
 
   socket.on("accept-signal", (signalData) => {
-    console.log(signalData);
     const targetUniqueId = signalData.to;
     const partnerSocketId = uniqueIdMap.get(targetUniqueId);
-    console.log(partnerSocketId);
     io.to(partnerSocketId).emit("callAccepted", {
       signalData: signalData.signalData,
       to: signalData.to,
@@ -84,22 +77,11 @@ io.on("connection", (socket) => {
   });
 
   socket.on("disconnect", () => {
-    console.log(`Socket disconnected: ${socket.id}`);
     const userSocketId = socket.id;
     const associatedUniqueId = userIdMap.get(userSocketId);
 
     userIdMap.delete(userSocketId);
     uniqueIdMap.delete(associatedUniqueId);
-
-    console.log("Updated userIdMap:");
-    for (let [key, value] of userIdMap) {
-      console.log(`${key} = ${value}`);
-    }
-
-    console.log("Updated uniqueIdMap:");
-    for (let [key, value] of uniqueIdMap) {
-      console.log(`${key} = ${value}`);
-    }
   });
 });
 
