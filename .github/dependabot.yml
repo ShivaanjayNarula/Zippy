@@ -7,6 +7,10 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    # Majors come through roadmap items (e.g. ROADMAP 5.4 B), not Dependabot.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /Server
     schedule:
@@ -14,6 +18,10 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    # Majors come through roadmap items (e.g. ROADMAP 5.4 B), not Dependabot.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
