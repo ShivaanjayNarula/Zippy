@@ -107,7 +107,7 @@ RootLayout (ThemeProvider, Navbar, AppToaster: react-hot-toast outlet + cold-sta
 
 ## 4. Backend (Server)
 
-**Stack:** Node.js (`node:lts-alpine` in Docker), Express 4, Socket.io 4.7, `cors`, `dotenv`.
+**Stack:** Node.js (`node:lts-alpine` in Docker), Express 4, Socket.io 4.8, `cors`, `dotenv`.
 
 The server has one HTTP route (`GET /`) and one Socket.io namespace (`/`). It does three things:
 

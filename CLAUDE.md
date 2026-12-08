@@ -46,8 +46,8 @@ Read the relevant doc before changing behaviour, and **update it in the same PR*
 
 - **One roadmap item → one GitHub issue → one branch → one PR.** Don't bundle items. Issues #1–#33 (and newer ones for later items) map to roadmap items, and each item in ROADMAP.md links its issue. [#34](https://github.com/ShivaanjayNarula/Zippy/issues/34) tracks them in the recommended order; tick it when a PR merges.
 - Follow the **recommended order** in ROADMAP.md.
-  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4.
-  - Next: security patches (5.4 A, 2.6 A), bugs B5/B6/B7/B9, accessible names (4.6), E2E smoke (4.2 A), then 1.0 (one peer module), then unit tests and CI guards (4.1 A, 4.3 B) before the rest of Phase 1. The server moves to TypeScript (2.1) and gets the origin check (2.3) before 1.5.
+  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4, security patches (5.4 A) and SDP logging removal (2.6 A).
+  - Next: Next.js major upgrade (5.4 B), bugs B5/B6/B7/B9, accessible names (4.6), E2E smoke (4.2 A), then 1.0 (one peer module), then unit tests and CI guards (4.1 A, 4.3 B) before the rest of Phase 1. The server moves to TypeScript (2.1) and gets the origin check (2.3) before 1.5.
   - If an item's dependency in this order isn't done, flag it.
 - Branch: `<type>/<id>-<slug>`, e.g. `perf/1.1-binary-chunks`. Never commit straight to `main`.
 - Issue title: `[<id>] <title>`. PR body: `Closes #<n>`, what changed, how it was tested, which docs were updated.
@@ -131,7 +131,7 @@ curl localhost:8000/   # "hello from server"
 - Toasts: `react-hot-toast` only, through the single `<AppToaster />` in the root layout. Another `<Toaster />` would show every toast twice.
 - `components/ui/` is copied shadcn/Aceternity code. Compose it rather than rewriting it, and delete anything that becomes unused.
 - Existing duplication to remove, not copy: `callUser` and `acceptUser` in `ShareCard.tsx` repeat the same `data`/`close`/`error` handlers (fixed by ROADMAP 1.0).
-- Dependencies: `npm audit --omit=dev` reports critical/high advisories in both packages. ROADMAP 5.4 A fixes what patch/minor updates can; Next.js's own advisories need the major upgrade in 5.4 B. Don't add packages with known advisories.
+- Dependencies: the server has no `npm audit --omit=dev` advisories. The client's remaining ones need the Next.js major (5.4 B, step 6) or have no in-range fix; `images.unoptimized` stays on until then. Don't add packages with known advisories.
 
 ## graphify
 

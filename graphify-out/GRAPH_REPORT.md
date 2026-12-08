@@ -1,17 +1,17 @@
 # Graph Report - Zippy  (2026-12-08)
 
 ## Corpus Check
-- 69 files · ~44,625 words
+- 70 files · ~44,662 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 5 file(s) not represented in the graph (top: (none) 4, .ico 1)
 
 ## Summary
-- 575 nodes · 940 edges · 44 communities (26 shown, 18 thin omitted)
+- 585 nodes · 949 edges · 46 communities (28 shown, 18 thin omitted)
 - Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 48 edges (avg confidence: 0.83)
 - Token cost: 290,805 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `0e0f5871`
+- Built from commit: `a73f1eb8`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -26,6 +26,7 @@
 - Root Layout and Toasts
 - Data Channel Transfer Protocol
 - TypeScript Config
+- Share.tsx
 - shadcn Config
 - Requirements and UX Items
 - Server Hardening Items
@@ -54,6 +55,7 @@
 - CORS and Deployment
 - Unused Room Events
 - Bench Methodology
+- updates
 - UI Events Inventory
 - Wake Lock Item
 - Repo Hygiene Item
@@ -99,11 +101,11 @@
 - **v0.1 ADRs replaced by proposed ADRs** — docs_technical_decisions_adr_005, docs_technical_decisions_adr_006, docs_technical_decisions_adr_007, docs_technical_decisions_adr_009 [EXTRACTED 1.00]
 - **v0.1 signaling handshake** — docs_api_details_event, docs_api_send_signal_event, docs_api_signaling_event, docs_api_accept_signal_event, docs_api_callaccepted_event [EXTRACTED 1.00]
 
-## Communities (44 total, 18 thin omitted)
+## Communities (46 total, 18 thin omitted)
 
 ### Community 0 - "Share UI Components"
-Cohesion: 0.06
-Nodes (67): Chat(), FileDownload(), fileDownloadProps, FileUpload(), fileUploadProps, fileUploadBtn, FileUploadBtn(), SiteFooter() (+59 more)
+Cohesion: 0.08
+Nodes (47): Chat(), FileDownload(), fileDownloadProps, FileUpload(), fileUploadProps, fileUploadBtn, FileUploadBtn(), ShareCard() (+39 more)
 
 ### Community 1 - "Benchmark Harness"
 Cohesion: 0.06
@@ -130,8 +132,8 @@ Cohesion: 0.12
 Nodes (22): devDependencies, eslint@^8, eslint-config-next@14.2.15, postcss@^8, @types/file-saver@^2.0.7, @types/node@^20, @types/react@^18, @types/react-dom@^18 (+14 more)
 
 ### Community 7 - "Root Layout and Toasts"
-Cohesion: 0.15
-Nodes (12): AppToaster(), inter, metadata, RootLayout(), Navbar(), ThemeButton(), ThemeProvider(), LettersPullUp() (+4 more)
+Cohesion: 0.10
+Nodes (21): AppToaster(), SiteFooter(), inter, metadata, RootLayout(), Navbar(), Home(), ThemeButton() (+13 more)
 
 ### Community 8 - "Data Channel Transfer Protocol"
 Cohesion: 0.11
@@ -140,6 +142,10 @@ Nodes (20): Binary frames (0x01 control, 0x02 data), v2 control messages (hello,
 ### Community 9 - "TypeScript Config"
 Cohesion: 0.11
 Nodes (17): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib, module (+9 more)
+
+### Community 10 - "Share.tsx"
+Cohesion: 0.18
+Nodes (11): page(), Share(), SocketContext, SocketProvider(), getRandomStartPoint(), ShootingStar, ShootingStars(), ShootingStarsProps (+3 more)
 
 ### Community 11 - "shadcn Config"
 Cohesion: 0.12
@@ -207,25 +213,29 @@ Nodes (6): 2.1 Migrate server to TypeScript, 4.1 Unit and integration tests (Vit
 Cohesion: 0.50
 Nodes (4): v2 error codes, Planned protocol v2, Local docker compose stack (client, server, coturn), Target architecture after improvement plan
 
+### Community 39 - "updates"
+Cohesion: 0.20
+Nodes (9): minor-and-patch, update-types, interval, updates, directory, groups, package-ecosystem, schedule (+1 more)
+
 ## Knowledge Gaps
 - **72 isolated node(s):** `next/core-web-vitals`, `next/typescript`, `UX flow: landing, share, pair, transfer`, `2.8 Security headers`, `B6 Download before file complete` (+67 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 217 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 222 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **18 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `@playwright/test` connect `Benchmark Harness` to `Client Dev Tooling`?**
-  _High betweenness centrality (0.063) - this node is a cross-community bridge._
+  _High betweenness centrality (0.060) - this node is a cross-community bridge._
 - **What connects `next/core-web-vitals`, `next/typescript`, `UX flow: landing, share, pair, transfer` to the rest of the system?**
   _72 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Share UI Components` be split into smaller, more focused modules?**
-  _Cohesion score 0.056043956043956046 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `Share UI Components` to `Client Runtime Dependencies`, `Client Dev Tooling`, `Root Layout and Toasts`?**
-  _High betweenness centrality (0.044) - this node is a cross-community bridge._
+  _Cohesion score 0.0782472613458529 - nodes in this community are weakly interconnected._
+- **Why does `react` connect `Root Layout and Toasts` to `Share UI Components`, `Share.tsx`, `Client Runtime Dependencies`, `Client Dev Tooling`?**
+  _High betweenness centrality (0.043) - this node is a cross-community bridge._
 - **Should `Benchmark Harness` be split into smaller, more focused modules?**
   _Cohesion score 0.06352941176470588 - nodes in this community are weakly interconnected._
+- **Why does `ShareCard()` connect `Share UI Components` to `Share.tsx`?**
+  _High betweenness centrality (0.017) - this node is a cross-community bridge._
 - **Should `Agent Workflow and Guidelines` be split into smaller, more focused modules?**
   _Cohesion score 0.050170068027210885 - nodes in this community are weakly interconnected._
-- **Should `CI Workflow` be split into smaller, more focused modules?**
-  _Cohesion score 0.06156156156156156 - nodes in this community are weakly interconnected._

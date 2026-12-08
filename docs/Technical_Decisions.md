@@ -75,7 +75,7 @@ Last updated: 2026-12-08.
 
 **Consequences.**
 - ➕ Automatic reconnection, polling fallback, and room support built in.
-- ➖ Clients must use a matching `socket.io-client` (client 4.8 / server 4.7, compatible).
+- ➖ Clients must use a matching `socket.io-client` (client and server 4.8, compatible).
 - ➖ A long-running stateful process doesn't fit serverless platforms, which led to [ADR-011](#adr-011-split-deployment-vercel--render-docker).
 
 ---
