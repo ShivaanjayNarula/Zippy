@@ -24,3 +24,7 @@ coverage/
 graphify-out/.graphify_python
 graphify-out/.graphify_root
 graphify-out/cache/hook_sessions/
+graphify-out/.graphify_build_state.json
+graphify-out/.graphify_partition_cache.json
+graphify-out/.graphify_labels.json.sig
+graphify-out/20*/
