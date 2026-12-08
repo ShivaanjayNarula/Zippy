@@ -17,7 +17,7 @@ To get started with z1ppie, follow these steps:
 
 Make sure you have the following installed:
 
-- Node.js (v14 or later)
+- Node.js 22 or later (24 LTS recommended)
 - npm (v6 or later) or Yarn
 
 ### Installation

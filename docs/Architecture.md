@@ -36,7 +36,7 @@ flowchart LR
 |---|---|
 | Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L32-L34)) |
 | Discovery / signaling | Socket.io server, in-memory maps ([index.js](../Server/index.js#L36-L86)) |
-| File transfer | WebRTC data channel via `simple-peer` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L273-L331)) |
+| File transfer | WebRTC data channel via `simple-peer` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L272-L330)) |
 | File reassembly | Dedicated Web Worker ([receiveWorker.ts](../Client/app/receiveWorker.ts)) |
 | Chat | Same WebRTC data channel ([Chat.tsx](../Client/app/Chat.tsx)) |
 | Persistence | None. See [Database.md](./Database.md) |
@@ -49,7 +49,7 @@ Zippy/
 ├── CLAUDE.md                   Guide for Claude Code / contributors working in this repo
 ├── .github/workflows/ci.yml    CI: client lint, type-check, build; server install + syntax check
 ├── .gitignore                  Root ignore file (.DS_Store, .idea/, .env*, node_modules/ …)
-├── Client/                     Next.js 14 (App Router) frontend, deployed to Vercel
+├── Client/                     Next.js 16 (App Router) frontend, deployed to Vercel
 │   ├── app/
 │   │   ├── layout.tsx          Root layout: ThemeProvider, Navbar, AppToaster
 │   │   ├── page.tsx            Landing page "/"
@@ -77,7 +77,7 @@ Zippy/
 
 ## 3. Frontend (Client)
 
-**Stack:** Next.js 14.2 (App Router), React 18, TypeScript (strict), Tailwind CSS 3, shadcn/ui (`new-york` style), Radix primitives, framer-motion and tsparticles for effects, `next-themes` (dark by default).
+**Stack:** Next.js 16.5 (App Router, Turbopack), React 19, TypeScript (strict), Tailwind CSS 3, shadcn/ui (`new-york` style), Radix primitives, framer-motion and tsparticles for effects, `next-themes` (dark by default).
 
 ### Component tree for `/share`
 
@@ -107,7 +107,7 @@ RootLayout (ThemeProvider, Navbar, AppToaster: react-hot-toast outlet + cold-sta
 
 ## 4. Backend (Server)
 
-**Stack:** Node.js (`node:lts-alpine` in Docker), Express 4, Socket.io 4.8, `cors`, `dotenv`.
+**Stack:** Node.js 24 (`node:24-alpine` in Docker), Express 4, Socket.io 4.8, `cors`, `dotenv`.
 
 The server has one HTTP route (`GET /`) and one Socket.io namespace (`/`). It does three things:
 
@@ -175,7 +175,7 @@ All four are addressed by [Phase 1 of the roadmap](./ROADMAP.md#-phase-1-fix-the
 |---|---|---|
 | Client | Vercel | Share links hard-code `https://zippy-two.vercel.app` ([ShareLink.tsx](../Client/app/ShareLink.tsx#L19)); `zippy-iota.vercel.app` appears only in a commented-out server line. The deployed domain isn't recorded in the repo (see [ROADMAP 3.3](./ROADMAP.md#33-qr-code-and-share-link-fixes)) |
 | Server | Render.com free plan, Docker | Toast text in [AppToaster.tsx](../Client/app/AppToaster.tsx); [Dockerfile](../Server/Dockerfile) exposes 8000 |
-| STUN/TURN | Caller: two public TURN entries hard-coded in the client (one dead), no STUN, because its `config` replaces simple-peer's default. Callee: no config, so simple-peer's default STUN (Google, Twilio), no TURN | [ShareCard.tsx](../Client/app/ShareCard.tsx#L127-L144) |
+| STUN/TURN | Caller: two public TURN entries hard-coded in the client (one dead), no STUN, because its `config` replaces simple-peer's default. Callee: no config, so simple-peer's default STUN (Google, Twilio), no TURN | [ShareCard.tsx](../Client/app/ShareCard.tsx#L126-L143) |
 
 Render's free plan sleeps idle services, so the first socket connection after idle can take several seconds. The app warns about this with a toast on load.
 
@@ -276,7 +276,7 @@ Zippy/
 ├── README.md                     rewritten: demo, diagram, benchmarks, GIF, setup (5.3)
 ├── CLAUDE.md
 ├── .gitignore                    root ignore file (5.1)
-├── .nvmrc                        Node 24 LTS (5.4)
+├── .nvmrc                        Node 24 LTS (5.4 B, done)
 ├── docker-compose.yml            client + server + coturn (4.4)
 ├── shared/protocol.ts            socket event names, payloads, error codes for client and server (2.1)
 ├── .github/workflows/ci.yml      lint, type-check, unit, build, E2E (4.3)
