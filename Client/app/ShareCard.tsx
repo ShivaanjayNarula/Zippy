@@ -16,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { Check, CopyIcon } from "lucide-react";
 import { useSocket } from "./SocketProvider";
 import toast from "react-hot-toast";
-import { TailSpin } from "react-loader-spinner";
 import Peer from "simple-peer";
 import FileUpload from "./FileUpload";
 import FileUploadBtn from "./FileUploadButton";
@@ -32,13 +31,13 @@ const ShareCard = () => {
   const [isLoading, setisLoading] = useState(false);
   const [isCopied, setisCopied] = useState(false);
   const [currentConnection, setcurrentConnection] = useState(false);
-  const peerRef = useRef<any>();
+  const peerRef = useRef<any>(null);
   const [userId, setuserId] = useState<any>();
   const [signalingData, setsignalingData] = useState<any>();
   const [acceptCaller, setacceptCaller] = useState(false);
   const [terminateCall, setterminateCall] = useState(false);
   const [fileUpload, setfileUpload] = useState<any>();
-  const fileInputRef = useRef<any>();
+  const fileInputRef = useRef<any>(null);
   const [downloadFile, setdownloadFile] = useState<any>();
   const [fileUploadProgress, setfileUploadProgress] = useState<number>(0);
   const [fileDownloadProgress, setfileDownloadProgress] = useState<number>(0);
@@ -57,7 +56,7 @@ const ShareCard = () => {
     return () => clearTimeout(timer);
   }, []);
 
-  const workerRef = useRef<Worker>();
+  const workerRef = useRef<Worker | undefined>(undefined);
 
   const addUserToSocketDB = () => {
     userDetails.socket.on("connect", () => {
@@ -388,14 +387,7 @@ const ShareCard = () => {
                     disabled={terminateCall}
                   >
                     {isLoading ? (
-                      <>
-                        <div className="scale-0 hidden dark:flex dark:scale-100">
-                          <TailSpin color="white" height={18} width={18} />
-                        </div>
-                        <div className="scale-100 flex dark:scale-0 dark:hidden">
-                          <TailSpin color="black" height={18} width={18} />
-                        </div>
-                      </>
+                      <LoadingDots />
                     ) : (
                       <p>Connect</p>
                     )}

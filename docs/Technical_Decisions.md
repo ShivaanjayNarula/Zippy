@@ -29,7 +29,7 @@ Last updated: 2026-12-08.
 | [018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs) | Server hardening: TypeScript, validation, rate limits, structured logs | **Proposed** (2.1–2.7) |
 | [019](#adr-019-server-issued-short-room-codes) | Server-issued short room codes | **Proposed** (3.4) |
 | [020](#adr-020-testing-and-ci-stack) | Testing and CI stack | Partly accepted (4.3 part 1); rest **Proposed** (4.1–4.3) |
-| [021](#adr-021-runtime-and-framework-versions) | Runtime and framework versions | **Proposed** (5.4) |
+| [021](#adr-021-runtime-and-framework-versions) | Runtime and framework versions | Accepted (5.4 B) |
 | [022](#adr-022-native-rtcpeerconnection-instead-of-simple-peer) | Native `RTCPeerConnection` instead of simple-peer | **Proposed**, gated (1.6) |
 
 ---
@@ -154,7 +154,7 @@ Last updated: 2026-12-08.
 
 **Context.** Peers behind symmetric NAT or strict firewalls can't connect directly.
 
-**Decision.** The caller's `Peer` config lists two free public TURN servers with credentials in the source ([ShareCard.tsx:127-144](../Client/app/ShareCard.tsx#L127-L144)). The callee uses `simple-peer`'s defaults.
+**Decision.** The caller's `Peer` config lists two free public TURN servers with credentials in the source ([ShareCard.tsx:126-143](../Client/app/ShareCard.tsx#L126-L143)). The callee uses `simple-peer`'s defaults.
 
 **Consequences.**
 - ➕ Zero cost.
@@ -168,14 +168,14 @@ Last updated: 2026-12-08.
 
 **Context.** A small team wants a polished landing page and a single interactive page, deployed easily.
 
-**Decision.** Next.js 14 App Router with TypeScript and Tailwind. shadcn/ui (Radix-based, `new-york` style) for form controls, dialogs, and toasts. Aceternity-style animated components (sparkles, beams, shooting stars, typewriter) for visual flair.
+**Decision.** Next.js 16 App Router with TypeScript and Tailwind. shadcn/ui (Radix-based, `new-york` style) for form controls, dialogs, and toasts. Aceternity-style animated components (sparkles, beams, shooting stars, typewriter) for visual flair.
 
 **Consequences.**
 - ➕ Zero-config Vercel deploys and good looks for little effort. Components are copied into the repo, so they are fully editable.
 - ➖ The share page is fully client-rendered (`"use client"`, browser-only APIs), so the App Router's server features bring little benefit there.
 - ➖ The `tsparticles` and `framer-motion` effects add bundle weight to a utility page.
 - Toasts use `react-hot-toast` only (the shadcn toast was removed in ROADMAP 5.5).
-- Lint used to be skipped during builds (`eslint.ignoreDuringBuilds: true`). Since [ROADMAP 4.3](./ROADMAP.md#43-github-actions-ci) it runs again, and CI blocks lint errors.
+- Lint is its own step (`npm run lint`, ESLint 9 flat config since [ROADMAP 5.4](./ROADMAP.md#54-upgrade-dependencies) B), and CI blocks lint errors. `next build` doesn't lint.
 - Version upgrade: [ADR-021](#adr-021-runtime-and-framework-versions).
 
 ---
@@ -184,14 +184,14 @@ Last updated: 2026-12-08.
 
 **Context.** Vercel serverless functions can't hold long-lived WebSocket connections.
 
-**Decision.** Deploy the client to Vercel and the signaling server separately as a Docker container (`node:lts-alpine`, port 8000) on Render's free plan. The client finds the server through `NEXT_PUBLIC_SOCKET_SERVER_URL`.
+**Decision.** Deploy the client to Vercel and the signaling server separately as a Docker container (`node:24-alpine`, port 8000) on Render's free plan. The client finds the server through `NEXT_PUBLIC_SOCKET_SERVER_URL`.
 
 **Consequences.**
 - ➕ Each part runs on a platform that suits it, and both are free.
 - ➖ Render's free plan sleeps when idle, causing a multi-second cold start. A toast warns users on every page load.
 - ➖ Two deploys must stay in sync: CORS origins in the server, and the server URL in the client env.
 - ➖ The container runs `nodemon` (a dev tool) as its start command. Fixed by [ROADMAP 2.7](./ROADMAP.md#27-health-check-graceful-shutdown-production-start).
-- `node:lts-alpine` is a moving tag; pin a major version ([ADR-021](#adr-021-runtime-and-framework-versions)).
+- The image is pinned to `node:24-alpine`, not a moving tag ([ADR-021](#adr-021-runtime-and-framework-versions)).
 
 ---
 
@@ -205,6 +205,25 @@ Last updated: 2026-12-08.
 - ➕ Consent is required, and unknown requests can be ignored.
 - ➖ There is no explicit "Decline". Ignored requests leave the caller waiting until the timeout added in [ROADMAP 2.4](./ROADMAP.md#24-validate-inputs-and-report-errors).
 - Kept by the improvement plan. With short room codes ([ADR-019](#adr-019-server-issued-short-room-codes)), which are easier to guess, explicit accept matters more.
+
+---
+
+### ADR-021: Runtime and framework versions
+
+**Status.** Accepted (5.4 B) · [ROADMAP 5.4](./ROADMAP.md#54-upgrade-dependencies)
+
+**Context.** The README said Node v14, and the app ran Next 14 with Node 20 in Docker. Node 20 reached end-of-life in April 2026, and Next.js 16 has been out since late 2025.
+
+**Decision.**
+- **Node:** **24 LTS** in Docker (`node:24-alpine`, pinned major), CI (24) and `.nvmrc` (24). `engines` is `>=22` in both packages.
+- **Next.js 16.5.1** (Turbopack) with **React 19.3**, and matching `@types/react`, Radix, framer-motion and `next-themes`. ESLint 9 with the flat config in `Client/eslint.config.mjs`.
+- Codemods and the upgrade went in their own PR, with no feature changes mixed in.
+- **Security patches don't wait for the majors:** [ROADMAP 5.4](./ROADMAP.md#54-upgrade-dependencies) A (patch/minor) landed first; this ADR's majors are part B.
+
+**Consequences.**
+- ➕ Supported runtimes and current security fixes.
+- ➖ React 19 peer-dependency churn across the UI libraries.
+- ➖ `next build` no longer runs lint; lint is its own step (`npm run lint`).
 
 ---
 
@@ -368,24 +387,6 @@ Last updated: 2026-12-08.
 **Consequences.**
 - ➕ Regressions in the transfer engine are caught automatically; hashes make E2E assertions exact.
 - ➖ E2E in CI needs both servers started and Chromium installed (adds a few minutes per run).
-
----
-
-### ADR-021: Runtime and framework versions
-
-**Status.** Proposed · [ROADMAP 5.4](./ROADMAP.md#54-upgrade-dependencies)
-
-**Context.** The README says Node v14. The plan says Next 14 → 15 and Node 20+. As of December 2026, Node 20 is end-of-life (April 2026) and Next.js 16 has been released (late 2025).
-
-**Decision.**
-- **Node:** 22 LTS minimum, **24 LTS** in Docker (`node:24-alpine`, pinned major) and CI. Add `engines` and `.nvmrc`.
-- **Next.js:** upgrade to 15 as planned, or straight to 16; decide at upgrade time after reading both upgrade guides. Both mean **React 19** and matching versions of Radix, framer-motion, `next-themes` and `@types/react`.
-- Use the official codemods (`npx @next/codemod`) and upgrade in its own PR, with no feature changes mixed in.
-- **Security patches don't wait for the majors:** [ROADMAP 5.4](./ROADMAP.md#54-upgrade-dependencies) A first moves every package to the latest patch/minor in its current major and adds Dependabot; this ADR's major upgrades are part B.
-
-**Consequences.**
-- ➕ Supported runtimes and current security fixes.
-- ➖ React 19 peer-dependency churn across the UI libraries.
 
 ---
 

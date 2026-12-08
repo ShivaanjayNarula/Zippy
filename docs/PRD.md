@@ -147,7 +147,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | Security | Explicit consent before connecting; DTLS-encrypted data channel | ✅ Met (WebRTC default) | ✅ Kept, plus per-file accept (1.3) |
 | Security | Server must not allow token impersonation | ❌ Server trusts client-sent socket id | ✅ Bound to `socket.id` (2.4) |
 | Security | Abuse limits on signaling | ❌ None; Socket.io accepts every origin | ✅ Rate limits, CORS allowlist from env (2.3, 2.5) |
-| Security | No known critical/high advisories in production dependencies | ❌ `npm audit --omit=dev` reports several in client and server | ⚠️ Server clean and Dependabot on (5.4 A); client's Next.js advisories remain until 5.4 B |
+| Security | No known critical/high advisories in production dependencies | ✅ Client: only `ws` left (Node-only path, no fix in range). Server: 2 moderate via `nodemon` until 2.7. Dependabot on (5.4 A) |
 | Security | The user can check that nobody intercepted the connection; consent can't be clickjacked | ❌ | ✅ Safety code (3.8), `frame-ancestors 'none'` (2.8) |
 | Performance | UI stays responsive during large transfers | ⚠️ Partial: reassembly runs in a worker, JSON parsing runs on the main thread | ✅ No per-chunk JSON; hashing in a worker |
 | Performance | Throughput on a LAN | 4.9–6.7 MB/s between two local browsers (baseline v0.1); JSON adds 3–4× to the wire | ≥ 3× the v0.1 baseline (≥ 20 MB/s at 100 MB), measured in 4.5 B |
@@ -193,7 +193,7 @@ Landing "/" ──"Start sharing files"──► /share
 | R6 | Short room codes are guessable | Rate-limit lookups, expire codes, keep explicit accept ([ADR-019](./Technical_Decisions.md#adr-019-server-issued-short-room-codes)) |
 | R7 | The v2 data channel protocol is not compatible with v0.1 | Both peers load the same deployed client; `hello {v}` detects a stale tab. The server must accept old and new socket events for one release ([API.md §7.2](./API.md#72-socketio-v2)) |
 | Q4 | Which domain is canonical for the live demo: `zippy-iota` or `zippy-two`? | Needed for 3.3 and the README (5.3) |
-| Q5 | Next 15 (as planned) or straight to Next 16? | Decide in [5.4](./ROADMAP.md#54-upgrade-dependencies) B |
+| Q5 | Next 15 (as planned) or straight to Next 16? | **Answered:** Next 16.5 (5.4 B) |
 | R8 | The safety code (3.8) only protects users who compare it | Keep it visible but unobtrusive, with one line on when to compare |
 | R9 | Moving shared types to a repo-root `shared/` changes both deploy setups (Render build context, Vercel files outside the root) | Verify both deploys in the 2.1 PR ([ADR-018](./Technical_Decisions.md#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs)) |
 
@@ -201,7 +201,7 @@ Landing "/" ──"Start sharing files"──► /share
 
 | Release | Contents | User-visible result |
 |---|---|---|
-| v0.1.x | Done: repo hygiene, renames and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3), baseline benchmark (4.5 A), bug fixes B1, B3, B4, security patches (5.4 A), SDP logging removed (2.6 A). Next: Next.js major upgrade (5.4 B), bugs B5, B6, B7, B9, accessible names (4.6), E2E smoke (4.2 A), one peer module (1.0, fixes B2, B8, B10), unit tests and CI guards (4.1 A, 4.3 B) | Fewer crashes, stuck states and corrupt files; patched dependencies |
+| v0.1.x | Done: repo hygiene, renames and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3), baseline benchmark (4.5 A), bug fixes B1, B3, B4, security patches (5.4 A), SDP logging removed (2.6 A), Next.js 16 / React 19 / Node 24 upgrade (5.4 B). Next: B10 (#46, own PR), bugs B5, B6, B7, B9, accessible names (4.6), E2E smoke (4.2 A), one peer module (1.0, fixes B2, B8, B10), unit tests and CI guards (4.1 A, 4.3 B) | Fewer crashes, stuck states and corrupt files; patched dependencies |
 | v0.2 | 1.1–1.4 (1.6 if the 1.2 benchmark gate calls for it), Firefox E2E (4.2 B), benchmark after (4.5 B) | Faster transfers, multi-GB files, "verified ✓" |
 | v0.3 | Server in TypeScript (2.1), origin allowlist incl. WebSockets (2.3), ICE + trickle (1.5), 2.2, 2.4–2.8, server tests (4.1 B), bundle and render performance (5.6), early server wake-up (5.7) | Cross-network connections, clear error messages, a safer server |
 | v0.4 | Phase 3 (3.1–3.9) | Multi-file and folder queue, pause/resume, room codes, speed and ETA, decline/busy, safety code, keep-alive, installable app |

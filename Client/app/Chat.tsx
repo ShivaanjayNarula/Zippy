@@ -7,7 +7,7 @@ import { useSocket } from "./SocketProvider";
 const Chat = () => {
   const [messages, setMessages] = useState<any[]>([]);
   const [newMessage, setNewMessage] = useState<any>("");
-  const inputRef = useRef<any>();
+  const inputRef = useRef<any>(null);
   const Socket = useSocket();
 
   const handleSendMessage = () => {
