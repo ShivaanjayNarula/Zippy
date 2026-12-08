@@ -29,7 +29,7 @@ export async function randomFile(megabytes: number): Promise<TestFile> {
   for (let written = 0; written < bytes; written += BLOCK) {
     const block = randomBytes(Math.min(BLOCK, bytes - written));
     hash.update(block);
-    if (!out.write(block)) await new Promise((resolve) => out.once("drain", resolve));
+    if (!out.write(block)) await new Promise<void>((resolve) => out.once("drain", () => resolve()));
   }
   await new Promise<void>((resolve, reject) => out.end((err?: Error | null) => (err ? reject(err) : resolve())));
   const sha256 = hash.digest("hex");
