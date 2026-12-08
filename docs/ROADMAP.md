@@ -239,7 +239,7 @@ Limit connections per IP and signaling events per socket (token bucket, in memor
 ### 2.6 Structured logging
 `security` `server` · Issue [#12](https://github.com/ShivaanjayNarula/Zippy/issues/12)
 
-- **Part A (now, in JS, step 5):** delete the `console.log(signalData)` lines (they print SDP, which contains IP addresses), the `partnerSocketId` log and the full map dumps. Keep one startup line.
+- **✅ Done: Part A (in JS, step 5):** delete the `console.log(signalData)` lines (they print SDP, which contains IP addresses), the `partnerSocketId` log and the full map dumps. Keep one startup line.
 - **Part B (after 2.1):** `pino` with levels; log event names and socket ids only, never SDP, ICE candidates or tokens at `info`.
 
 **Acceptance:** A: no SDP, token or map dump reaches the logs during a pairing (checked by running the server locally). B: `grep console.log Server/` finds nothing; logs are JSON lines.
