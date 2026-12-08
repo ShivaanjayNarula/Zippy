@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "bench": "playwright test --project=bench"
   },
@@ -24,13 +24,13 @@
     "file-saver": "^2.0.5",
     "framer-motion": "^11.18.2",
     "lucide-react": "^0.577.0",
-    "next": "14.2.35",
+    "nanoid": "^6.0.2",
+    "next": "^16.5.1",
     "next-themes": "^0.4.6",
     "qrcode.react": "^4.2.0",
-    "react": "^18",
-    "react-dom": "^18",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "react-hot-toast": "^2.6.1",
-    "react-loader-spinner": "^6.1.6",
     "simple-peer": "^9.11.1",
     "socket.io-client": "^4.8.4",
     "tailwind-merge": "^2.6.2",
@@ -39,14 +39,17 @@
   "devDependencies": {
     "@playwright/test": "^1.65.2",
     "@types/file-saver": "^2.0.7",
-    "@types/node": "^20",
-    "@types/react": "^18",
-    "@types/react-dom": "^18",
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "@types/simple-peer": "^9.11.9",
-    "eslint": "^8",
-    "eslint-config-next": "14.2.35",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.1",
     "postcss": "^8",
     "tailwindcss": "^3.4.19",
     "typescript": "^5"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

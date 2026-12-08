@@ -29,7 +29,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: Client/package-lock.json
 
@@ -50,8 +50,7 @@ jobs:
             nextjs-${{ runner.os }}-${{ hashFiles('Client/package-lock.json') }}-
 
       - name: Build
-        # Lint already ran above; don't run it a second time inside the build.
-        run: npm run build -- --no-lint
+        run: npm run build
 
   server:
     name: Server (install, syntax check)
@@ -64,7 +63,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: Server/package-lock.json
 
