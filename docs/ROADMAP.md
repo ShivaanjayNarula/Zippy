@@ -369,6 +369,8 @@ Open two browser contexts, pair them, transfer a real file, compare SHA-256 of s
 - **Part A (step 7, before 1.0):** an `e2e` Playwright project reusing `tests/support/` (pair, transfer a 1 MB file and compare SHA-256, chat both ways, chat during a transfer, a double click on Upload sends one intact file (B5)), `npm run e2e`, and an `e2e` job in CI (Chrome).
 - **Part B (with 1.3):** a Firefox project for the StreamSaver path.
 
+**Selectors (from 4.6):** use the role/label helpers in `tests/support/sharePage.ts`. Chat input: `getByRole("textbox", { name: "Message", exact: true })` (`getByLabel("Message")` also matches the Send button). Status: `getByRole("status", { name: "Connection Status" })`; react-hot-toast also renders `role="status"`, so a bare `getByRole("status")` is ambiguous.
+
 **Acceptance:** E2E passes locally and in CI against a locally started client and server.
 
 ### 4.3 GitHub Actions CI
@@ -403,6 +405,8 @@ Measure transfer speed and peak memory for 10 MB, 100 MB and 1 GB files **before
 
 ### 4.6 Accessible names and stable selectors
 `tooling` `client` · Issue [#52](https://github.com/ShivaanjayNarula/Zippy/issues/52)
+
+**Status: ✅ Done.** Every icon-only button on `/share` has an `aria-label` (Copy token, Share link, Copy link, Send file, Download file, Send message, Toggle theme, Connect while loading). Inputs and labels are paired (`peer-token`, `aria-labelledby` on the token and status boxes, chat "Message", "Share link URL"). The connection status is a `role="status"` live region. Progress bars are named ("Upload progress" / "Download progress") and expose `aria-valuenow`. `tests/support/sharePage.ts` uses `getByRole` / `getByLabel`. Lighthouse accessibility on `/share` (prod build): 100.
 
 Icon-only buttons (copy token, share, copy link, upload, download, send) have no accessible name, three labels share `htmlFor="name"` while only one input has that id, and connection status changes aren't announced. The test helpers fall back to lucide icon classes and CSS for the same reason.
 
