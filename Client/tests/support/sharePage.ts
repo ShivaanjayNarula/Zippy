@@ -24,7 +24,7 @@ export class SharePage {
   /** Caller side: enter the peer's token and press Connect. */
   async connectTo(peerToken: string) {
     await this.page.getByLabel("Peer's Token").fill(peerToken);
-    await this.page.getByRole("button", { name: "Connect" }).click();
+    await this.page.getByRole("button", { name: "Connect", exact: true }).click();
   }
 
   /** Callee side: accept the incoming connection request. */
@@ -48,10 +48,11 @@ export class SharePage {
 
   /** Receiver side: download progress in percent (0–100), or null when no bar is shown. */
   async receiveProgress(): Promise<number | null> {
-    const bar = this.page.getByRole("progressbar", { name: "Download progress" });
-    if ((await bar.count()) === 0) return null;
-    const value = await bar.last().getAttribute("aria-valuenow");
-    return value === null ? null : Number(value);
+    const values = await this.page
+      .getByRole("progressbar", { name: "Download progress" })
+      .evaluateAll((bars) => bars.map((b) => b.getAttribute("aria-valuenow")));
+    const value = values.at(-1);
+    return value == null ? null : Number(value);
   }
 
   /** Receiver side: true once the file is assembled and the row shows its name instead of "Receiving...". */
