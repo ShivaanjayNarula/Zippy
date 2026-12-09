@@ -9,6 +9,7 @@ type fileUploadProps = {
   fileProgress: number;
   handleClick: any;
   showProgress: boolean;
+  disabled: boolean;
 };
 
 const FileUpload = ({
@@ -16,6 +17,7 @@ const FileUpload = ({
   fileProgress,
   handleClick,
   showProgress,
+  disabled,
 }: fileUploadProps) => {
   return (
     <div className="flex flex-col border rounded-lg  px-3 py-3 text-sm w-full gap-y-2">
@@ -24,7 +26,7 @@ const FileUpload = ({
         <div className="flex">
           <Button
             type="button"
-            
+            disabled={disabled}
             className="h-[30px] px-2"
             onClick={() => {
               handleClick();

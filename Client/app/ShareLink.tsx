@@ -12,7 +12,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Link2, Share } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import toast from "react-hot-toast";
+import { copyText } from "./copyText";
 import { useTheme } from "next-themes";
 
 // Single source for share links. ROADMAP 3.3 (#16) switches this to window.location.origin.
@@ -24,10 +24,6 @@ const buildShareUrl = (code: string) =>
 const ShareLink = ({ userCode }: { userCode: string }) => {
   const { theme } = useTheme();
   const shareUrl = buildShareUrl(userCode);
-  const handleCopyClick = () => {
-    navigator.clipboard.writeText(shareUrl);
-    toast.success("Link Copied");
-  };
   return (
     <>
       <Dialog>
@@ -66,7 +62,7 @@ const ShareLink = ({ userCode }: { userCode: string }) => {
                 />
                 <Button
                   type="button"
-                  onClick={handleCopyClick}
+                  onClick={() => copyText(shareUrl, "link")}
                   className="px-3"
                 >
                   <Link2 className="h-4 w-4" />

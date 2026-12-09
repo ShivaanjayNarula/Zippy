@@ -39,6 +39,7 @@ const FileDownload = ({
                 type="button"
                 // variant="outline"
                 className="h-[30px] px-2"
+                disabled={!fileRawData}
                 onClick={() => handleFileDownload(fileRawData, fileName)}
               >
                 <Download size={15} />
