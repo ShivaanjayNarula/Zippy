@@ -46,8 +46,8 @@ Read the relevant doc before changing behaviour, and **update it in the same PR*
 
 - **One roadmap item → one GitHub issue → one branch → one PR.** Don't bundle items. Issues #1–#33 (and newer ones for later items) map to roadmap items, and each item in ROADMAP.md links its issue. [#34](https://github.com/ShivaanjayNarula/Zippy/issues/34) tracks them in the recommended order; tick it when a PR merges.
 - Follow the **recommended order** in ROADMAP.md.
-  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4, security patches (5.4 A), SDP logging removal (2.6 A) and the Next.js 16 / React 19 / Node 24 major upgrade (5.4 B).
-  - Next: B10 (#46, token registration race, own PR), then bugs B5/B6/B7/B9, accessible names (4.6), E2E smoke (4.2 A), then 1.0 (one peer module), then unit tests and CI guards (4.1 A, 4.3 B) before the rest of Phase 1. The server moves to TypeScript (2.1) and gets the origin check (2.3) before 1.5.
+  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4/B10, security patches (5.4 A), SDP logging removal (2.6 A) and the Next.js 16 / React 19 / Node 24 major upgrade (5.4 B).
+  - Next: bugs B5/B6/B7/B9, accessible names (4.6), E2E smoke (4.2 A), then 1.0 (one peer module), then unit tests and CI guards (4.1 A, 4.3 B) before the rest of Phase 1. The server moves to TypeScript (2.1) and gets the origin check (2.3) before 1.5.
   - If an item's dependency in this order isn't done, flag it.
 - Branch: `<type>/<id>-<slug>`, e.g. `perf/1.1-binary-chunks`. Never commit straight to `main`.
 - Issue title: `[<id>] <title>`. PR body: `Closes #<n>`, what changed, how it was tested, which docs were updated.
@@ -128,7 +128,7 @@ curl localhost:8000/   # "hello from server"
 - `simple-peer` may hand text messages to `on("data")` as a `Buffer`. Don't tell control messages from file bytes by `typeof`; the v2 protocol uses a 1-byte frame type (ADR-013).
 - The current wire format JSON-encodes bytes (`Array.from(uint8)`), there is no backpressure, and the receiver holds the whole file in memory. That's Phase 1, not a style issue to fix in passing.
 - Peers use `trickle: false`. The caller's ICE config (dead/demo TURN, no STUN) replaces simple-peer's default; the callee passes none and gets simple-peer's default STUN. Phase 1.5.
-- Known bugs: B2 and B5–B10 in ROADMAP.md (upload while disconnected or twice corrupts the received file, download before the file is complete, connecting to your own token, chat history across sessions, copy on non-secure origins, missed registration). Also the worker uses chunk size 16 000 vs the sender's 16 384, so receive progress stops short of 100% (≈ 97% computed, 92–97% observed; ROADMAP 1.1 counts bytes instead).
+- Known bugs: B2, B5–B9 and B11 in ROADMAP.md (upload while disconnected or twice corrupts the received file, download before the file is complete, connecting to your own token, chat history across sessions, copy on non-secure origins, token unreachable after a reconnect when the old socket disconnects late, B11). Also the worker uses chunk size 16 000 vs the sender's 16 384, so receive progress stops short of 100% (≈ 97% computed, 92–97% observed; ROADMAP 1.1 counts bytes instead).
 - The server trusts the `socketId` sent by the client. Never add logging of SDP, ICE candidates or tokens.
 - Toasts: `react-hot-toast` only, through the single `<AppToaster />` in the root layout. Another `<Toaster />` would show every toast twice.
 - `components/ui/` is copied shadcn/Aceternity code. Compose it rather than rewriting it, and delete anything that becomes unused.

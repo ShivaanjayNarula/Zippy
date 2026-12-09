@@ -154,7 +154,7 @@ Last updated: 2026-12-08.
 
 **Context.** Peers behind symmetric NAT or strict firewalls can't connect directly.
 
-**Decision.** The caller's `Peer` config lists two free public TURN servers with credentials in the source ([ShareCard.tsx:126-143](../Client/app/ShareCard.tsx#L126-L143)). The callee uses `simple-peer`'s defaults.
+**Decision.** The caller's `Peer` config lists two free public TURN servers with credentials in the source ([ShareCard.tsx:125-142](../Client/app/ShareCard.tsx#L125-L142)). The callee uses `simple-peer`'s defaults.
 
 **Consequences.**
 - ➕ Zero cost.

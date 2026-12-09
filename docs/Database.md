@@ -57,7 +57,7 @@ page load ──► socket "connect" ──► emit "details" ──► INSERT b
 tab closed / network drop ──► "disconnect" ──────────────► DELETE both maps
 ```
 
-On a Socket.io reconnect the client fires `connect` again and re-sends `details` with the **same token** and a **new socket id**, so the entry is updated in place. The `disconnect` for the old socket then deletes the token from `uniqueIdMap`. If the reconnect registration arrives before that delete, the token becomes unreachable until the next reconnect.
+On a Socket.io reconnect the client fires `connect` again and re-sends `details` with the **same token** and a **new socket id**, so the entry is updated in place. The `disconnect` for the old socket then deletes the token from `uniqueIdMap`. If the reconnect registration arrives before that delete, the token becomes unreachable until the next reconnect (bug [B11](./ROADMAP.md#bugs-found-in-code-review)).
 
 ### Integrity rules
 
