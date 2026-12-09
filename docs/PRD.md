@@ -201,7 +201,7 @@ Landing "/" ──"Start sharing files"──► /share
 
 | Release | Contents | User-visible result |
 |---|---|---|
-| v0.1.x | Done: repo hygiene, renames and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3), baseline benchmark (4.5 A), bug fixes B1, B3, B4, security patches (5.4 A), SDP logging removed (2.6 A), Next.js 16 / React 19 / Node 24 upgrade (5.4 B), B10 (#46). Next: bugs B5, B6, B7, B9, accessible names (4.6), E2E smoke (4.2 A), one peer module (1.0, fixes B2, B8), unit tests and CI guards (4.1 A, 4.3 B) | Fewer crashes, stuck states and corrupt files; patched dependencies |
+| v0.1.x | Done: repo hygiene, renames and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3), baseline benchmark (4.5 A), bug fixes B1, B3, B4, security patches (5.4 A), SDP logging removed (2.6 A), Next.js 16 / React 19 / Node 24 upgrade (5.4 B), B10 (#46), B5, B6, B7, B9. Next: accessible names (4.6), E2E smoke (4.2 A), one peer module (1.0, fixes B2, B8), unit tests and CI guards (4.1 A, 4.3 B) | Fewer crashes, stuck states and corrupt files; patched dependencies |
 | v0.2 | 1.1–1.4 (1.6 if the 1.2 benchmark gate calls for it), Firefox E2E (4.2 B), benchmark after (4.5 B) | Faster transfers, multi-GB files, "verified ✓" |
 | v0.3 | Server in TypeScript (2.1), origin allowlist incl. WebSockets (2.3), ICE + trickle (1.5), 2.2, 2.4–2.8, server tests (4.1 B), bundle and render performance (5.6), early server wake-up (5.7) | Cross-network connections, clear error messages, a safer server |
 | v0.4 | Phase 3 (3.1–3.9) | Multi-file and folder queue, pause/resume, room codes, speed and ETA, decline/busy, safety code, keep-alive, installable app |

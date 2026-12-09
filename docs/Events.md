@@ -23,12 +23,12 @@ Payload types are in [API.md](./API.md).
 
 | Event | Direction | Emitted in | Handled in | Used by client? |
 |---|---|---|---|---|
-| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:80](../Client/app/ShareCard.tsx#L80) | ✅ |
-| `details` | C → S | [ShareCard.tsx:75](../Client/app/ShareCard.tsx#L75) | [index.js:52](../Server/index.js#L52) | ✅ |
-| `send-signal` | C → S | [ShareCard.tsx:146](../Client/app/ShareCard.tsx#L146) | [index.js:60](../Server/index.js#L60) | ✅ |
-| `signaling` | S → C | [index.js:63](../Server/index.js#L63) | [ShareCard.tsx:87](../Client/app/ShareCard.tsx#L87) | ✅ |
-| `accept-signal` | C → S | [ShareCard.tsx:197](../Client/app/ShareCard.tsx#L197) | [index.js:70](../Server/index.js#L70) | ✅ |
-| `callAccepted` | S → C | [index.js:73](../Server/index.js#L73) | [ShareCard.tsx:167](../Client/app/ShareCard.tsx#L167) | ✅ |
+| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:81](../Client/app/ShareCard.tsx#L81) | ✅ |
+| `details` | C → S | [ShareCard.tsx:76](../Client/app/ShareCard.tsx#L76) | [index.js:52](../Server/index.js#L52) | ✅ |
+| `send-signal` | C → S | [ShareCard.tsx:149](../Client/app/ShareCard.tsx#L149) | [index.js:60](../Server/index.js#L60) | ✅ |
+| `signaling` | S → C | [index.js:63](../Server/index.js#L63) | [ShareCard.tsx:88](../Client/app/ShareCard.tsx#L88) | ✅ |
+| `accept-signal` | C → S | [ShareCard.tsx:200](../Client/app/ShareCard.tsx#L200) | [index.js:70](../Server/index.js#L70) | ✅ |
+| `callAccepted` | S → C | [index.js:73](../Server/index.js#L73) | [ShareCard.tsx:170](../Client/app/ShareCard.tsx#L170) | ✅ |
 | `disconnect` | built-in, server | socket.io | [index.js:79](../Server/index.js#L79) | ✅ |
 | `joinRoom` | C → S | none | [index.js:41](../Server/index.js#L41) | ❌ dead code |
 | `ack` | S → C | [index.js:44](../Server/index.js#L44) | none | ❌ dead code |
@@ -138,16 +138,16 @@ Notes:
 
 | Trigger | Component | Action |
 |---|---|---|
-| Click copy icon | `ShareCard` | Copy own token; toast "Copied" |
+| Click copy icon | `ShareCard` | Copy own token; toast "Token copied", or "Couldn't copy the token" on failure |
 | Click share icon | `ShareLink` | Open dialog with link and QR code |
-| Click link icon in dialog | `ShareLink` | Copy share URL; toast "Link Copied" |
+| Click link icon in dialog | `ShareLink` | Copy share URL; toast "Link copied", or "Couldn't copy the link" on failure |
 | Type in "Peer's Token" | `ShareCard` | `setpartnerId` |
-| Click **Connect** | `ShareCard` | Validate length is 10, then `callUser()` |
+| Click **Connect** | `ShareCard` | Own token → toast "That's your own token" (no call); otherwise validate length is 10, then `callUser()` |
 | Click "Click here to connect to …" | `ShareCard` footer | `acceptUser()` |
 | Click **Terminate** | `ShareCard` | `peerRef.current.destroy()` → `close` on both sides |
 | Click **Select File** | `FileUploadButton` | Opens hidden `<input type="file">` |
 | File chosen | `FileUploadButton` | `setfileUpload(e.target.files)` |
-| Click upload icon | `FileUpload` | `handleWebRTCUpload()` |
+| Click upload icon | `FileUpload` | `handleWebRTCUpload()`; button disabled unless connected and idle |
 | Click download icon | `FileDownload` | `saveAs(blob, fileName)` |
 | `Enter` in the chat input | `Chat` | Sends the message (ignored while an IME is composing) |
 | `Enter` in "Peer's Token" | `ShareCard` form `onSubmit` | Same as **Connect** (no page reload); ignored while connected |
@@ -160,7 +160,9 @@ Notes:
 | Message | Type | Trigger |
 |---|---|---|
 | 📌 The backend is hosted on Render's free plan… | default, 8 s | Every page load |
-| Copied / Link Copied | success | Copy actions |
+| Token copied / Link copied | success | Copy actions, after the write resolves |
+| Couldn't copy the token / Couldn't copy the link | error | Copy actions when `navigator.clipboard` is unavailable (non-secure origin) or the write fails |
+| That's your own token | error | Connect with your own token |
 | Invalid token entered. | error | Connect with a token whose length isn't 10 |
 | Successful connection with <id> | success | Both sides: peer `connect` (data channel open) |
 | <id> disconnected | error | Peer `close` |
