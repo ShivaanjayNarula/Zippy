@@ -1,7 +1,7 @@
 # Graph Report - Zippy  (2026-12-09)
 
 ## Corpus Check
-- 72 files · ~45,174 words
+- 72 files · ~45,180 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 7 file(s) not represented in the graph (top: (none) 6, .ico 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 290,805 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `6c023dab`
+- Built from commit: `0a8a8d72`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -80,10 +80,10 @@
 ## Surprising Connections (you probably didn't know these)
 - `/graphify skill trigger` --semantically_similar_to--> `graphify usage rule`  [INFERRED] [semantically similar]
   .claude/CLAUDE.md → CLAUDE.md
-- `Simplicity first` --semantically_similar_to--> `Engineering principles: no duplication, optimised by default`  [INFERRED] [semantically similar]
-  .claude/skills/karpathy-guidelines/SKILL.md → CLAUDE.md
 - `Zippy-Client README` --semantically_similar_to--> `Zippy README (P2P file sharing app)`  [INFERRED] [semantically similar]
   Client/README.md → README.md
+- `Simplicity first` --semantically_similar_to--> `Engineering principles: no duplication, optimised by default`  [INFERRED] [semantically similar]
+  .claude/skills/karpathy-guidelines/SKILL.md → CLAUDE.md
 - `Findings F1-F25 (doc/code inconsistencies)` --conceptually_related_to--> `docs/ as source of truth`  [INFERRED]
   docs/superpowers/plans/2026-12-07-roadmap-revision.md → CLAUDE.md
 - `Revised roadmap order` --conceptually_related_to--> `One roadmap item, one issue, one branch, one PR`  [INFERRED]
