@@ -26,6 +26,7 @@ const FileUpload = ({
         <div className="flex">
           <Button
             type="button"
+            aria-label="Send file"
             disabled={disabled}
             className="h-[30px] px-2"
             onClick={() => {
@@ -39,7 +40,7 @@ const FileUpload = ({
 
       {showProgress ? (
         <div>
-          <Progress value={fileProgress} className="h-1" />
+          <Progress aria-label="Upload progress" value={fileProgress} className="h-1" />
         </div>
       ) : null}
     </div>

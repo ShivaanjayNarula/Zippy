@@ -94,11 +94,13 @@ const Chat = () => {
                     }
                   }}
                   ref={inputRef}
+                  aria-label="Message"
                   placeholder={`Send a message`}
                 />
               </div>
               <div className="">
                 <Button
+                  aria-label="Send message"
                   className="p-3"
                   onClick={handleSendMessage}
                 >

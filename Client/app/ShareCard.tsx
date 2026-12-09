@@ -358,13 +358,14 @@ const ShareCard = () => {
           >
             <div className="grid w-full items-center gap-4">
               <div className="flex flex-col gap-y-1">
-                <Label htmlFor="name">My Token</Label>
+                <Label id="my-token-label">My Token</Label>
                 <div className="flex flex-row justify-left items-center space-x-2">
-                  <div className="flex border rounded-md px-3 py-2 text-sm h-10 w-full bg-muted">
+                  <div aria-labelledby="my-token-label" className="flex border rounded-md px-3 py-2 text-sm h-10 w-full bg-muted">
                     {showContent && userId ? userId : <LoadingDots />}
                   </div>
                   <Button
                     type="button"
+                    aria-label="Copy token"
                     className="p-4"
                     onClick={() => CopyToClipboard(userDetails?.userId)}
                     disabled={userId ? false : true}
@@ -380,10 +381,10 @@ const ShareCard = () => {
               </div>
 
               <div className="flex flex-col gap-y-1">
-                <Label htmlFor="name">Peer's Token</Label>
+                <Label htmlFor="peer-token">Peer's Token</Label>
                 <div className="flex flex-row justify-left items-center space-x-2">
                   <Input
-                    id="name"
+                    id="peer-token"
                     placeholder="Input Peer's Token"
                     onChange={(e) => setpartnerId(e.target.value)}
                     disabled={terminateCall}
@@ -395,6 +396,7 @@ const ShareCard = () => {
                     className="flex items-center justify-center p-4 w-[160px]"
                     onClick={handleConnectionMaking}
                     disabled={terminateCall}
+                    aria-label="Connect"
                   >
                     {isLoading ? (
                       <LoadingDots />
@@ -406,9 +408,9 @@ const ShareCard = () => {
               </div>
 
               <div className="flex flex-col gap-y-1">
-                <Label htmlFor="name">Connection Status</Label>
+                <Label id="connection-status-label">Connection Status</Label>
                 <div className="flex flex-row justify-left items-center space-x-2">
-                  <div className=" border rounded-lg  px-3 py-2 text-sm h-10 w-full ease-in-out duration-500 transition-all select-none">
+                  <div role="status" aria-labelledby="connection-status-label" className=" border rounded-lg  px-3 py-2 text-sm h-10 w-full ease-in-out duration-500 transition-all select-none">
                     {currentConnection
                       ? `Connected to ${partnerId}`
                       : terminateCall

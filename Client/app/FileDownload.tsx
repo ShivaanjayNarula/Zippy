@@ -37,6 +37,7 @@ const FileDownload = ({
             <div className="flex">
               <Button
                 type="button"
+                aria-label="Download file"
                 // variant="outline"
                 className="h-[30px] px-2"
                 disabled={!fileRawData}
@@ -49,7 +50,7 @@ const FileDownload = ({
 
           {fileReceivingStatus ? (
             <div>
-              <Progress value={fileProgress} className="h-1" />
+              <Progress aria-label="Download progress" value={fileProgress} className="h-1" />
             </div>
           ) : null}
         </div>

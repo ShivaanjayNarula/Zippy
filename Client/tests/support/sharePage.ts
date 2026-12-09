@@ -4,8 +4,8 @@ import { expect, type Download, type Page } from "@playwright/test";
  * Drives the /share page the way a user does. Shared by the benchmark (bench/)
  * and the end-to-end tests (ROADMAP 4.2), so selectors live in one place.
  *
- * The UI has no test ids yet, so selectors use visible text, placeholders and
- * lucide icon classes. If the UI changes, update them here only.
+ * Selectors use roles, accessible names and labels only. If the UI changes,
+ * update them here only.
  */
 export class SharePage {
   constructor(readonly page: Page) {}
@@ -16,20 +16,20 @@ export class SharePage {
 
   /** The 10-character token shown under "My Token", once the socket is registered. */
   async token(): Promise<string> {
-    const box = this.page.locator("div.bg-muted").first();
+    const box = this.page.getByLabel("My Token");
     await expect(box).toHaveText(/^[A-Za-z0-9_-]{10}$/, { timeout: 30_000 });
     return (await box.innerText()).trim();
   }
 
   /** Caller side: enter the peer's token and press Connect. */
   async connectTo(peerToken: string) {
-    await this.page.getByPlaceholder("Input Peer's Token").fill(peerToken);
+    await this.page.getByLabel("Peer's Token").fill(peerToken);
     await this.page.getByRole("button", { name: "Connect" }).click();
   }
 
   /** Callee side: accept the incoming connection request. */
   async acceptIncoming() {
-    await this.page.getByText(/Click here to connect to/).click({ timeout: 30_000 });
+    await this.page.getByRole("button", { name: /Click here to connect to/ }).click({ timeout: 30_000 });
   }
 
   async waitUntilConnected(peerToken: string) {
@@ -43,28 +43,23 @@ export class SharePage {
 
   /** Sender side: press the upload button for the chosen file. */
   async startUpload() {
-    await this.page.locator("button:has(svg.lucide-upload)").click();
+    await this.page.getByRole("button", { name: "Send file" }).click();
   }
 
   /** Receiver side: download progress in percent (0–100), or null when no bar is shown. */
   async receiveProgress(): Promise<number | null> {
-    return this.page.evaluate(() => {
-      const bars = Array.from(document.querySelectorAll<HTMLElement>('[role="progressbar"] > div'));
-      const bar = bars.at(-1);
-      if (!bar) return null;
-      const match = /translateX\(-?([\d.]+)%\)/.exec(bar.style.transform);
-      return match ? 100 - Number(match[1]) : null;
-    });
+    const bar = this.page.getByRole("progressbar", { name: "Download progress" });
+    if ((await bar.count()) === 0) return null;
+    const value = await bar.last().getAttribute("aria-valuenow");
+    return value === null ? null : Number(value);
   }
 
   /** Receiver side: true once the file is assembled and the row shows its name instead of "Receiving...". */
   async isReceived(fileName: string): Promise<boolean> {
-    return this.page.evaluate(
-      (name) =>
-        !document.body.innerText.includes("Receiving...") &&
-        document.querySelector("button svg.lucide-download") !== null &&
-        document.body.innerText.includes(name),
-      fileName,
+    return (
+      (await this.page.getByText("Receiving...").count()) === 0 &&
+      (await this.page.getByRole("button", { name: "Download file", disabled: false }).count()) > 0 &&
+      (await this.page.getByText(fileName).count()) > 0
     );
   }
 
@@ -72,7 +67,7 @@ export class SharePage {
   async download(): Promise<Download> {
     const [download] = await Promise.all([
       this.page.waitForEvent("download"),
-      this.page.locator("button:has(svg.lucide-download)").click(),
+      this.page.getByRole("button", { name: "Download file" }).click(),
     ]);
     return download;
   }

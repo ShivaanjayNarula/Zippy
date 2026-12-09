@@ -29,6 +29,7 @@ const ShareLink = ({ userCode }: { userCode: string }) => {
       <Dialog>
         <DialogTrigger asChild>
           <Button
+            aria-label="Share link"
             className="p-3"
             disabled={userCode ? false : true}
           >
@@ -57,11 +58,13 @@ const ShareLink = ({ userCode }: { userCode: string }) => {
               <div className="flex w-full justify-center gap-x-1">
                 <Input
                   id="link"
+                  aria-label="Share link URL"
                   value={shareUrl}
                   readOnly
                 />
                 <Button
                   type="button"
+                  aria-label="Copy link"
                   onClick={() => copyText(shareUrl, "link")}
                   className="px-3"
                 >
