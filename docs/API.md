@@ -63,7 +63,7 @@ Namespace `/`, Socket.io v4. There is no authentication; any client that can con
 
 #### `details`
 
-Registers the caller's token so other peers can reach it. The client sends it on every `connect` event.
+Registers the caller's token so other peers can reach it. The client sends it on every `connect` event, and once on mount if the socket is already connected.
 
 ```ts
 socket.emit("details", {

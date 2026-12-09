@@ -23,12 +23,12 @@ Payload types are in [API.md](./API.md).
 
 | Event | Direction | Emitted in | Handled in | Used by client? |
 |---|---|---|---|---|
-| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:62](../Client/app/ShareCard.tsx#L62) | ✅ |
-| `details` | C → S | [ShareCard.tsx:64](../Client/app/ShareCard.tsx#L64) | [index.js:52](../Server/index.js#L52) | ✅ |
-| `send-signal` | C → S | [ShareCard.tsx:147](../Client/app/ShareCard.tsx#L147) | [index.js:60](../Server/index.js#L60) | ✅ |
-| `signaling` | S → C | [index.js:63](../Server/index.js#L63) | [ShareCard.tsx:89](../Client/app/ShareCard.tsx#L89) | ✅ |
-| `accept-signal` | C → S | [ShareCard.tsx:198](../Client/app/ShareCard.tsx#L198) | [index.js:70](../Server/index.js#L70) | ✅ |
-| `callAccepted` | S → C | [index.js:73](../Server/index.js#L73) | [ShareCard.tsx:168](../Client/app/ShareCard.tsx#L168) | ✅ |
+| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:80](../Client/app/ShareCard.tsx#L80) | ✅ |
+| `details` | C → S | [ShareCard.tsx:75](../Client/app/ShareCard.tsx#L75) | [index.js:52](../Server/index.js#L52) | ✅ |
+| `send-signal` | C → S | [ShareCard.tsx:146](../Client/app/ShareCard.tsx#L146) | [index.js:60](../Server/index.js#L60) | ✅ |
+| `signaling` | S → C | [index.js:63](../Server/index.js#L63) | [ShareCard.tsx:87](../Client/app/ShareCard.tsx#L87) | ✅ |
+| `accept-signal` | C → S | [ShareCard.tsx:197](../Client/app/ShareCard.tsx#L197) | [index.js:70](../Server/index.js#L70) | ✅ |
+| `callAccepted` | S → C | [index.js:73](../Server/index.js#L73) | [ShareCard.tsx:167](../Client/app/ShareCard.tsx#L167) | ✅ |
 | `disconnect` | built-in, server | socket.io | [index.js:79](../Server/index.js#L79) | ✅ |
 | `joinRoom` | C → S | none | [index.js:41](../Server/index.js#L41) | ❌ dead code |
 | `ack` | S → C | [index.js:44](../Server/index.js#L44) | none | ❌ dead code |
@@ -50,7 +50,7 @@ Payload types are in [API.md](./API.md).
 
 | Listener | Registered | Removed |
 |---|---|---|
-| `connect` | `ShareCard` mount (`addUserToSocketDB`) | `socket.off()` on unmount, only if a peer existed |
+| `connect` | `ShareCard` mount as `register`, which also runs once on mount if the socket is already connected | `socket.off("connect", register)` in the mount effect cleanup |
 | `signaling` | `ShareCard` mount | same |
 | `callAccepted` | each `callUser()` call | never individually. Repeated connect attempts add duplicate listeners ([ROADMAP B2](./ROADMAP.md#bugs-found-in-code-review)) |
 

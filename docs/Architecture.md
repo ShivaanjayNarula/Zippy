@@ -36,7 +36,7 @@ flowchart LR
 |---|---|
 | Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L32-L34)) |
 | Discovery / signaling | Socket.io server, in-memory maps ([index.js](../Server/index.js#L36-L86)) |
-| File transfer | WebRTC data channel via `simple-peer` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L272-L330)) |
+| File transfer | WebRTC data channel via `simple-peer` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L271-L329)) |
 | File reassembly | Dedicated Web Worker ([receiveWorker.ts](../Client/app/receiveWorker.ts)) |
 | Chat | Same WebRTC data channel ([Chat.tsx](../Client/app/Chat.tsx)) |
 | Persistence | None. See [Database.md](./Database.md) |
@@ -175,7 +175,7 @@ All four are addressed by [Phase 1 of the roadmap](./ROADMAP.md#-phase-1-fix-the
 |---|---|---|
 | Client | Vercel | Share links hard-code `https://zippy-two.vercel.app` ([ShareLink.tsx](../Client/app/ShareLink.tsx#L19)); `zippy-iota.vercel.app` appears only in a commented-out server line. The deployed domain isn't recorded in the repo (see [ROADMAP 3.3](./ROADMAP.md#33-qr-code-and-share-link-fixes)) |
 | Server | Render.com free plan, Docker | Toast text in [AppToaster.tsx](../Client/app/AppToaster.tsx); [Dockerfile](../Server/Dockerfile) exposes 8000 |
-| STUN/TURN | Caller: two public TURN entries hard-coded in the client (one dead), no STUN, because its `config` replaces simple-peer's default. Callee: no config, so simple-peer's default STUN (Google, Twilio), no TURN | [ShareCard.tsx](../Client/app/ShareCard.tsx#L126-L143) |
+| STUN/TURN | Caller: two public TURN entries hard-coded in the client (one dead), no STUN, because its `config` replaces simple-peer's default. Callee: no config, so simple-peer's default STUN (Google, Twilio), no TURN | [ShareCard.tsx](../Client/app/ShareCard.tsx#L125-L142) |
 
 Render's free plan sleeps idle services, so the first socket connection after idle can take several seconds. The app warns about this with a toast on load.
 
