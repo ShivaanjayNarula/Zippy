@@ -283,6 +283,7 @@ const ShareCard = () => {
     let offset = 0;
 
     const readAndSendChunk = () => {
+      if (peer.destroyed) return;
       const chunk = file.slice(offset, offset + chunkSize);
 
       const reader = new FileReader();
@@ -299,6 +300,7 @@ const ShareCard = () => {
       }
 
       reader.onload = (event) => {
+        if (peer.destroyed) return;
         if (event.target?.result) {
           const chunkData: any = event.target.result;
           const uint8ArrayChunk = new Uint8Array(chunkData);
