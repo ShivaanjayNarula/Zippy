@@ -1,7 +1,7 @@
 # Graph Report - Zippy  (2026-12-10)
 
 ## Corpus Check
-- 72 files · ~45,332 words
+- 72 files · ~45,333 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 7 file(s) not represented in the graph (top: (none) 6, .ico 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 290,805 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `bb06e725`
+- Built from commit: `c9e5a11f`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
