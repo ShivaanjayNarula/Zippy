@@ -116,3 +116,33 @@ jobs:
 
       - name: Syntax check
         run: node --check index.js
+
+  guards:
+    name: Guards (unused code, duplication, links)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: Client/package-lock.json
+
+      - run: npm ci
+        working-directory: Client
+
+      - name: Unused code (knip)
+        run: npm run knip
+        working-directory: Client
+
+      - name: Duplication (jscpd)
+        run: npm run dup
+        working-directory: Client
+
+      - name: Markdown links and anchors (lychee)
+        uses: lycheeverse/lychee-action@v2
+        with:
+          lycheeVersion: v0.24.2
+          args: --offline --include-fragments --no-progress docs CLAUDE.md README.md Client/README.md Server/README.md
+          fail: true

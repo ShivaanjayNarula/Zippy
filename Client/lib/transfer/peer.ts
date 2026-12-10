@@ -1,6 +1,6 @@
 import Peer from "simple-peer";
 
-export const ICE_SERVERS: RTCIceServer[] = [
+const ICE_SERVERS: RTCIceServer[] = [
   {
     urls: "turn:openrelay.metered.ca:80",
     username: "openrelayproject",
