@@ -1,3 +1,5 @@
 *.html linguist-detectable=false
 *.htm linguist-detectable=false
 *.HTML linguist-detectable=false
+# graphify output is generated; keeps graph.html out of language stats
+graphify-out/** linguist-generated
