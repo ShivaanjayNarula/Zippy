@@ -164,7 +164,7 @@ const ShareCard = () => {
 
   const receiveData = (bytes: Uint8Array) => {
     const incoming = incomingRef.current;
-    if (!incoming || incoming.received + bytes.length > incoming.size) return;
+    if (bytes.length === 0 || !incoming || incoming.received + bytes.length > incoming.size) return;
     incoming.received += bytes.length;
     workerRef.current?.postMessage(bytes, [bytes.buffer]);
     downloadProgress.set((incoming.received / incoming.size) * 100);
@@ -200,6 +200,10 @@ const ShareCard = () => {
 
     peer.on("close", () => {
       if (peerRef.current !== connection) return;
+      incomingRef.current = null;
+      workerRef.current?.postMessage("reset");
+      downloadProgress.reset();
+      setfileReceiving(false);
       setcurrentConnection(false);
       toast.error(`${partnerId} disconnected`);
       setfileUpload(false);
