@@ -41,6 +41,9 @@ jobs:
       - name: Type-check
         run: npm run typecheck
 
+      - name: Unit
+        run: npm test
+
       # Reuse Next's build cache between runs to speed up builds.
       - uses: actions/cache@v6
         with:
