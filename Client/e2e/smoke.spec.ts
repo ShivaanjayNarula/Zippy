@@ -8,17 +8,20 @@ import { pair, SharePage } from "../tests/support/sharePage";
 
 type Peers = { a: SharePage; b: SharePage; pageErrors: string[] };
 
-const test = base.extend<{ peers: Peers }>({
-  peers: async ({ browser, baseURL }, provide) => {
-    const pageErrors: string[] = [];
-    const contexts = await Promise.all([newPeer(browser, baseURL!, "A", pageErrors), newPeer(browser, baseURL!, "B", pageErrors)]);
-    const [a, b] = contexts.map((c) => c.share);
-    await Promise.all([a.open(), b.open()]);
-    await pair(a, b);
-    await provide({ a, b, pageErrors });
-    await Promise.all(contexts.map((c) => c.close()));
-    expect(pageErrors).toEqual([]);
-  },
+async function openPeers(browser: Browser, baseURL: string, provide: (peers: Peers) => Promise<void>, paired: boolean) {
+  const pageErrors: string[] = [];
+  const contexts = await Promise.all([newPeer(browser, baseURL, "A", pageErrors), newPeer(browser, baseURL, "B", pageErrors)]);
+  const [a, b] = contexts.map((c) => c.share);
+  await Promise.all([a.open(), b.open()]);
+  if (paired) await pair(a, b);
+  await provide({ a, b, pageErrors });
+  await Promise.all(contexts.map((c) => c.close()));
+  expect(pageErrors).toEqual([]);
+}
+
+const test = base.extend<{ peers: Peers; unpairedPeers: Peers }>({
+  peers: ({ browser, baseURL }, provide) => openPeers(browser, baseURL!, provide, true),
+  unpairedPeers: ({ browser, baseURL }, provide) => openPeers(browser, baseURL!, provide, false),
 });
 
 async function newPeer(browser: Browser, baseURL: string, role: string, pageErrors: string[]) {
@@ -65,4 +68,34 @@ test("double click on Upload sends one intact file (B5)", async ({ peers: { a, b
   await a.chooseFile(file.path);
   await a.startUpload({ clickCount: 2 });
   await expectDownloadMatches(b, file);
+});
+
+test("connect clicked twice still pairs", async ({ unpairedPeers: { a, b } }) => {
+  const [aToken, bToken] = await Promise.all([a.token(), b.token()]);
+  await a.connectTo(bToken);
+  await a.connectTo(bToken);
+  await b.acceptIncoming();
+  await Promise.all([a.waitUntilConnected(bToken), b.waitUntilConnected(aToken)]);
+  await a.sendMessage("after double connect");
+  await b.waitForMessage("after double connect");
+  expect(await b.chatMessageCount("after double connect")).toBe(1);
+  await expect(a.page.getByText(/disconnected/)).toHaveCount(0);
+});
+
+test("reconnect after terminate delivers chat once (B2, B8)", async ({ peers: { a, b } }) => {
+  await a.sendMessage("first session");
+  await b.waitForMessage("first session");
+  await a.terminate();
+  await Promise.all([a.waitUntilDisconnected(), b.waitUntilDisconnected()]);
+  await pair(a, b);
+  await a.sendMessage("second session");
+  await b.waitForMessage("second session");
+  expect(await b.chatMessageCount("second session")).toBe(1);
+  expect(await b.chatMessageCount("first session")).toBe(0);
+  expect(await a.chatMessageCount("first session")).toBe(0);
+});
+
+test("leaving the page disconnects the peer", async ({ peers: { a, b } }) => {
+  await a.goHome();
+  await b.waitUntilDisconnected();
 });
