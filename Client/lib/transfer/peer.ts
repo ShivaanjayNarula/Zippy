@@ -1,4 +1,5 @@
 import Peer from "simple-peer";
+import { decodeFrame, encodeControl, encodeData, type ControlInput, type Frame } from "./protocol";
 
 const ICE_SERVERS: RTCIceServer[] = [
   {
@@ -13,13 +14,11 @@ const ICE_SERVERS: RTCIceServer[] = [
   },
 ];
 
-// v0.1 JSON messages; the typed envelope replaces this in 1.1.
-export type PeerMessage = Record<string, any>;
-
 export type PeerConnection = {
   peer: Peer.Instance;
-  send(message: PeerMessage): void;
-  subscribe(handler: (message: PeerMessage) => void): () => void;
+  send(message: ControlInput): void;
+  sendData(bytes: Uint8Array): void;
+  subscribe(handler: (frame: Frame) => void): () => void;
 };
 
 export function createPeer({ initiator }: { initiator: boolean }): PeerConnection {
@@ -29,16 +28,17 @@ export function createPeer({ initiator }: { initiator: boolean }): PeerConnectio
     trickle: false,
     config: initiator ? { iceServers: ICE_SERVERS } : undefined,
   });
-  const handlers = new Set<(message: PeerMessage) => void>();
+  const handlers = new Set<(frame: Frame) => void>();
 
   peer.on("data", (data) => {
-    const message = JSON.parse(data);
-    handlers.forEach((handler) => handler(message));
+    const frame = decodeFrame(data);
+    if (frame) handlers.forEach((handler) => handler(frame));
   });
 
   return {
     peer,
-    send: (message) => peer.write(JSON.stringify(message)),
+    send: (message) => peer.write(encodeControl(message)),
+    sendData: (bytes) => peer.write(encodeData(bytes)),
     subscribe: (handler) => {
       handlers.add(handler);
       return () => {

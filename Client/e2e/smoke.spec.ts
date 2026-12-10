@@ -44,6 +44,13 @@ test("sends a 1 MB file intact", async ({ peers: { a, b } }) => {
   await expectDownloadMatches(b, file);
 });
 
+test("sends an empty file intact", async ({ peers: { a, b } }) => {
+  const file = await randomFile(0);
+  await a.chooseFile(file.path);
+  await a.startUpload();
+  await expectDownloadMatches(b, file);
+});
+
 test("chat works both ways", async ({ peers: { a, b } }) => {
   await a.sendMessage("hello from A");
   await b.waitForMessage("hello from A");
