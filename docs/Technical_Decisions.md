@@ -377,16 +377,18 @@ Last updated: 2026-12-08.
 
 ### ADR-020: Testing and CI stack
 
-**Status.** Partly accepted: the CI workflow (lint, type-check, build, client unit tests) and the Playwright E2E smoke tests (CI `e2e` job) exist. Vitest is accepted for the client (`npm test`, unit step in CI, 4.1 A); server Vitest is still proposed (4.1 B) · [ROADMAP 4.1–4.3](./ROADMAP.md#-phase-4-engineering-quality)
+**Status.** Partly accepted: the CI workflow (lint, type-check, build, client unit tests), the Playwright E2E smoke tests (CI `e2e` job) and the `guards` job (knip, jscpd, lychee; 4.3 B) exist. Vitest is accepted for the client (`npm test`, unit step in CI, 4.1 A); server Vitest is still proposed (4.1 B) · [ROADMAP 4.1–4.3](./ROADMAP.md#-phase-4-engineering-quality)
 
 **Decision.**
 - **Vitest** for unit tests in both packages (frame codec, chunking, hashing, speed/ETA, truncate) and for server integration tests with `socket.io-client` against a server on a random port.
 - **Playwright** for end-to-end tests: two browser contexts pair and transfer a generated file; the test compares SHA-256 of sent and received bytes. The benchmark harness ([ROADMAP 4.5](./ROADMAP.md#45-benchmarks)) reuses this setup.
 - **GitHub Actions** on every PR: lint → type-check → unit → build → E2E, on the Node version from [ADR-021](#adr-021-runtime-and-framework-versions), with npm caching.
+- **Guards** (`guards` job, Client only until 2.1): `knip` fails on unused files, exports and dependencies; `jscpd` fails on any clone of 5+ lines / 50+ tokens (threshold 0, `components/ui/` included); `lychee --offline --include-fragments` checks file links and heading anchors in `docs/`, `CLAUDE.md` and the READMEs.
 
 **Consequences.**
 - ➕ Regressions in the transfer engine are caught automatically; hashes make E2E assertions exact.
 - ➖ E2E in CI needs both servers started and Chromium installed (adds a few minutes per run).
+- ➕ Dead code, copy-paste and broken doc anchors fail the PR instead of relying on review.
 
 ---
 

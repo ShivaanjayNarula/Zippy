@@ -21,7 +21,7 @@ Last updated: 2026-12-08. Progress is tracked in [issue #34](https://github.com/
 | Docs | A PR that changes behaviour, protocol, events or config updates the matching doc in `docs/` **in the same PR** |
 | No duplication | Reuse before you write: search for an existing helper, component, type or constant first. Shared values (chunk size, frame types, ICE config, event names, error codes) live in one module. No `_v2` copies of components. Delete dead code instead of keeping it |
 | Optimised | No file bytes through JSON, no whole files in memory, bounded buffers. Per-chunk work stays out of React state (progress throttled to ≤ ~10 updates/s). Heavy effects load lazily. Transfer-engine PRs include before/after numbers from [4.5](#45-benchmarks) |
-| Done | Acceptance criteria below are met, CI is green, no new duplication or unused code (checked by CI once [4.3](#43-github-actions-ci) B lands; by review until then), docs updated |
+| Done | Acceptance criteria below are met, CI is green, no new duplication or unused code (checked by CI's guards job, [4.3](#43-github-actions-ci) B), docs updated |
 
 ### Labels
 
@@ -47,7 +47,7 @@ The phases are grouped by theme, not by the order they should be done in. Some i
 | 6 | [5.4](#54-upgrade-dependencies) B, [B5, B6, B7, B9](#bugs-found-in-code-review) | ✅ 5.4 B and B5, B6, B7, B9 done (B5's E2E check is in 4.2 A). 5.4 B moved up: Next.js's own advisories apply to this app (App Router RSC, image optimizer). Small user-facing bugs, one of them silent data corruption (B5). B8 sits in code that 1.0 rewrites, so 1.0 fixes it, as with B2. B10 ([#46](https://github.com/ShivaanjayNarula/Zippy/issues/46)) shipped as its own PR right after 5.4 B (done): in dev the token never shows when arriving from the landing page link, and production can lose the same race |
 | 7 | [4.6](#46-accessible-names-and-stable-selectors), then [4.2](#42-end-to-end-tests-playwright) A | ✅ Done. Accessible names give the E2E tests stable role-based selectors; the E2E smoke test, running in CI, then guards 1.0 and Phase 1 |
 | 8 | [1.0](#10-one-peer-module-shared-by-caller-and-callee) (fixes B2, B8) | ✅ Done. Removes the duplicated caller/callee code so every later item changes one place, not two |
-| 9 | [4.1](#41-unit-and-integration-tests-vitest) A, [4.3](#43-github-actions-ci) B | ✅ 4.1 A done. A unit-test runner before 1.1's codec test; duplication, unused-code and link guards before the big rewrites |
+| 9 | [4.1](#41-unit-and-integration-tests-vitest) A, [4.3](#43-github-actions-ci) B | ✅ Done (4.1 A and 4.3 B). A unit-test runner before 1.1's codec test; duplication, unused-code and link guards before the big rewrites |
 | 10 | [1.1](#11-send-raw-bytes-not-json) → [1.2](#12-backpressure) → [1.6](#16-replace-simple-peer-with-a-native-peer-module) gate → [1.3](#13-stream-received-files-to-disk) (with [4.2](#42-end-to-end-tests-playwright) B) → [1.4](#14-sha-256-integrity-check) | Each builds on the previous one. The 1.6 gate uses 1.2's benchmark to decide whether simple-peer stays |
 | 11 | [4.5](#45-benchmarks) part B: "after" numbers | Produces the README table |
 | 12 | [2.1](#21-migrate-the-server-to-typescript) (starts 4.1 B) → [2.3](#23-cors-allowlist-from-env) → [1.5](#15-ice-servers-stun-turn-from-env-trickle-ice) → [2.2](#22-fix-the-userroommap-leak) → [2.4](#24-validate-inputs-and-report-errors) → [2.5](#25-rate-limiting) → [2.6](#26-structured-logging) B → [2.7](#27-health-check-graceful-shutdown-production-start) → [2.8](#28-security-headers) | The server moves to TypeScript before 1.5 rewrites signaling, so that code is written once. 2.3 comes before 1.5 so the server checks origins before it hands out TURN credentials. 1.5 doesn't affect the benchmark (same machine, no TURN), so it can wait |
@@ -384,11 +384,11 @@ Open two browser contexts, pair them, transfer a real file, compare SHA-256 of s
 ### 4.3 GitHub Actions CI
 `tooling` `infra` · Issue [#22](https://github.com/ShivaanjayNarula/Zippy/issues/22)
 
-**Status: part 1 done.** [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every PR and push to `main`: client `npm ci` → lint → type-check → build (Next build cache reused); server `npm ci` → `node --check`. Lint is its own step (`eslint .`, flat config in `eslint.config.mjs` since 5.4 B; Next 16 builds no longer lint), and lint is at 0 errors. The E2E job already runs ([4.2](#42-end-to-end-tests-playwright) A); the client job runs a `Unit` step (`npm test`) since [4.1](#41-unit-and-integration-tests-vitest) A. The issue stays open until part B lands.
+**Status: done** (part 1 and part B; [#22](https://github.com/ShivaanjayNarula/Zippy/issues/22) closes with part B). [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every PR and push to `main`: client `npm ci` → lint → type-check → build (Next build cache reused); server `npm ci` → `node --check`. Lint is its own step (`eslint .`, flat config in `eslint.config.mjs` since 5.4 B; Next 16 builds no longer lint), and lint is at 0 errors. The E2E job already runs ([4.2](#42-end-to-end-tests-playwright) A); the client job runs a `Unit` step (`npm test`) since [4.1](#41-unit-and-integration-tests-vitest) A. 
 
 **Part B (step 9): guards** for the no-duplication rule and the docs:
 - `knip`: fails on unused files, exports and dependencies.
-- `jscpd`: fails when copy-pasted blocks exceed a small threshold (excluding `components/ui/` vendor code at first).
+- `jscpd`: fails on any copy-paste clone of 5+ lines / 50+ tokens in `app`, `lib`, `components` (including `components/ui/`), `tests`, `e2e` and `bench`.
 - Offline Markdown link check (`lychee --offline --include-fragments`) over `docs/`, `CLAUDE.md` and the READMEs: catches broken file links and heading anchors after renames.
 
 The bundle-size report moved to [5.6](#56-bundle-and-render-performance).
@@ -486,7 +486,7 @@ Found before the change:
 | `file-saver`, the receive worker's Blob assembly | Replaced by 1.3; delete in that PR |
 | Two toast systems (shadcn `Toaster` + `react-hot-toast`) | ✅ `AppToaster` (in the root layout) is the only toast outlet and shows the cold-start notice; shadcn `toast.tsx`, `toaster.tsx` and `hooks/use-toast.ts` deleted |
 
-**Acceptance:** `knip` reports no unused files or dependencies; build and manual smoke test pass. (Checked with an import scan; `knip` itself is added to CI in 4.3.)
+**Acceptance:** `knip` reports no unused files or dependencies; build and manual smoke test pass. (Checked with an import scan; `knip` runs in CI since 4.3 B.)
 
 ### 5.6 Bundle and render performance
 `perf` `client` · Issue [#30](https://github.com/ShivaanjayNarula/Zippy/issues/30)
