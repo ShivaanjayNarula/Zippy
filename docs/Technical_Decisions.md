@@ -377,7 +377,7 @@ Last updated: 2026-12-08.
 
 ### ADR-020: Testing and CI stack
 
-**Status.** Partly accepted: the CI workflow (lint, type-check, build) exists; Vitest and Playwright are still proposed · [ROADMAP 4.1–4.3](./ROADMAP.md#-phase-4-engineering-quality)
+**Status.** Partly accepted: the CI workflow (lint, type-check, build) and the Playwright E2E smoke tests (CI `e2e` job) exist; Vitest is still proposed · [ROADMAP 4.1–4.3](./ROADMAP.md#-phase-4-engineering-quality)
 
 **Decision.**
 - **Vitest** for unit tests in both packages (frame codec, chunking, hashing, speed/ETA, truncate) and for server integration tests with `socket.io-client` against a server on a random port.

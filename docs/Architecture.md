@@ -68,7 +68,8 @@ Zippy/
 │   ├── lib/utils.ts            cn() class-name helper
 │   ├── tests/support/          Playwright helpers shared by the benchmark and E2E tests
 │   ├── bench/                  Transfer benchmark (ROADMAP 4.5), results in bench/results/
-│   └── playwright.config.ts    Starts the server and a production client for Playwright
+│   ├── e2e/                    Playwright E2E smoke tests (ROADMAP 4.2 A), run with `npm run e2e`
+│   └── playwright.config.ts    Starts the server and a production client; projects: bench, e2e (ports: PW_CLIENT_PORT, PW_SERVER_PORT)
 ├── Server/                     Socket.io signaling server, deployed via Docker (Render.com)
 │   ├── index.js                Whole server (~90 lines)
 │   └── Dockerfile
