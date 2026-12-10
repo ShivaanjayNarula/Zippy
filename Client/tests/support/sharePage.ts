@@ -64,6 +64,11 @@ export class SharePage {
     );
   }
 
+  /** Receiver side: assert the file is still being received ("Receiving..." shown). */
+  async expectReceiving() {
+    await expect(this.page.getByText("Receiving...")).toBeVisible();
+  }
+
   /** Receiver side: wait until the file is fully received. */
   async waitUntilReceived(fileName: string, timeout = 60_000) {
     await expect.poll(() => this.isReceived(fileName), { timeout, intervals: [100, 250, 500] }).toBe(true);

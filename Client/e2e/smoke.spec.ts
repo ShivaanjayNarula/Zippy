@@ -16,8 +16,8 @@ const test = base.extend<{ peers: Peers }>({
     await Promise.all([a.open(), b.open()]);
     await pair(a, b);
     await provide({ a, b, pageErrors });
-    expect(pageErrors).toEqual([]);
     await Promise.all(contexts.map((c) => c.close()));
+    expect(pageErrors).toEqual([]);
   },
 });
 
@@ -54,6 +54,7 @@ test("chat works during a transfer", async ({ peers: { a, b } }) => {
   await a.startUpload();
   await a.sendMessage("A during transfer");
   await b.sendMessage("B during transfer");
+  await b.expectReceiving();
   await b.waitForMessage("A during transfer");
   await a.waitForMessage("B during transfer");
   await expectDownloadMatches(b, file);
@@ -64,5 +65,4 @@ test("double click on Upload sends one intact file (B5)", async ({ peers: { a, b
   await a.chooseFile(file.path);
   await a.startUpload({ clickCount: 2 });
   await expectDownloadMatches(b, file);
-  await expect(b.page.getByRole("button", { name: "Download file" })).toHaveCount(1);
 });

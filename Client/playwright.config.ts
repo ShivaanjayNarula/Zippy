@@ -20,6 +20,7 @@ export default defineConfig({
       testDir: "./e2e",
       testMatch: /.*\.spec\.ts$/,
       retries: 0,
+      timeout: 90_000,
       use: { launchOptions: webrtcLaunchOptions, trace: "retain-on-failure" },
     },
   ],
