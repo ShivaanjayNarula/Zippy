@@ -46,8 +46,8 @@ Read the relevant doc before changing behaviour, and **update it in the same PR*
 
 - **One roadmap item → one GitHub issue → one branch → one PR.** Don't bundle items. Issues #1–#33 (and newer ones for later items) map to roadmap items, and each item in ROADMAP.md links its issue. [#34](https://github.com/ShivaanjayNarula/Zippy/issues/34) tracks them in the recommended order; tick it when a PR merges.
 - Follow the **recommended order** in ROADMAP.md.
-  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4/B5/B6/B7/B9/B10, one peer module (1.0, fixes B2 and B8), security patches (5.4 A), SDP logging removal (2.6 A), the Next.js 16 / React 19 / Node 24 major upgrade (5.4 B), accessible names with stable selectors (4.6), and E2E smoke (4.2 A).
-  - Next: unit tests and CI guards (4.1 A, 4.3 B) before the rest of Phase 1. The server moves to TypeScript (2.1) and gets the origin check (2.3) before 1.5.
+  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4/B5/B6/B7/B9/B10, one peer module (1.0, fixes B2 and B8), security patches (5.4 A), SDP logging removal (2.6 A), the Next.js 16 / React 19 / Node 24 major upgrade (5.4 B), accessible names with stable selectors (4.6), E2E smoke (4.2 A), and Vitest unit tests (4.1 A).
+  - Next: CI guards (4.3 B) before the rest of Phase 1. The server moves to TypeScript (2.1) and gets the origin check (2.3) before 1.5.
   - If an item's dependency in this order isn't done, flag it.
 - Branch: `<type>/<id>-<slug>`, e.g. `perf/1.1-binary-chunks`. Never commit straight to `main`.
 - Issue title: `[<id>] <title>`. PR body: `Closes #<n>`, what changed, how it was tested, which docs were updated.
@@ -91,6 +91,7 @@ Client/   Next.js 16 App Router, React 19, TS strict, Tailwind, shadcn/ui (new-y
   lib/transfer/peer.ts Peer setup for caller and callee: one simple-peer, ICE (caller only), one data listener fanning out to subscribers
   app/ShareLink.tsx    Share dialog with link + QR code; buildShareUrl() is the only place share URLs are made
   components/ui/       shadcn primitives + Aceternity-style effects (copied-in source); LoadingDots in dots.tsx
+  tests/unit/          Vitest unit tests (4.1 A), run with npm test; vitest.config.ts (node env, tests/unit only)
   tests/support/       Playwright helpers shared by bench and E2E: SharePage (role/label selectors, no CSS or test ids), test files, browser settings
   bench/               Transfer benchmark (Playwright); results in bench/results/
   e2e/                 Playwright E2E smoke tests (4.2 A), run with npm run e2e
@@ -109,6 +110,7 @@ cd Client && npm install
 npm run dev
 npm run lint           # eslint . (must report 0 errors)
 npm run typecheck      # next typegen && tsc --noEmit (Next 16 generates image/route types first)
+npm test               # Vitest unit tests (tests/unit)
 npm run build          # next build
 npm run bench          # transfer benchmark: builds + starts client and server, needs Google Chrome; see docs/Benchmarks.md
 npm run e2e            # E2E smoke: builds + starts client and server, needs Google Chrome; PW_CLIENT_PORT / PW_SERVER_PORT for spare ports
@@ -121,8 +123,8 @@ curl localhost:8000/   # "hello from server"
 
 - Env: `Client/.env` (git-ignored) needs `NEXT_PUBLIC_SOCKET_SERVER_URL=http://localhost:8000`. The server reads `PORT` (default 8000).
 - CORS is hard-coded in `Server/index.js`: Express gets `["*"]` (matches nothing), Socket.io gets `"*"` (allows every origin). Moving to `CORS_ORIGINS` is ROADMAP 2.3.
-- CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every PR and on pushes to `main`: client `npm ci` → lint → type-check → build; server `npm ci` → `node --check`; the `e2e` job runs `npm run e2e` on the runner's Chrome. Run the same commands locally before committing.
-- **E2E smoke tests exist** (`npm run e2e`, Playwright). Vitest unit tests are planned (4.1). Manual check: run both apps, open `/share` in two browser windows, connect one to the other's token, accept, send a file, and compare the downloaded file.
+- CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every PR and on pushes to `main`: client `npm ci` → lint → type-check → unit (`npm test`) → build; server `npm ci` → `node --check`; the `e2e` job runs `npm run e2e` on the runner's Chrome. Run the same commands locally before committing.
+- **E2E smoke tests exist** (`npm run e2e`, Playwright). Client unit tests exist (`npm test`, Vitest); server ones come with 4.1 B. Manual check: run both apps, open `/share` in two browser windows, connect one to the other's token, accept, send a file, and compare the downloaded file.
 - Use Node 24 LTS locally (`.nvmrc` is 24; `engines` is `>=22`). Docker and CI run 24. The README's "Node v14" is wrong.
 
 ## Gotchas
