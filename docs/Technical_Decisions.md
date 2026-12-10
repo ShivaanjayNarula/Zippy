@@ -21,7 +21,7 @@ Last updated: 2026-12-08.
 | [010](#adr-010-nextjs-app-router-with-shadcnui-and-aceternity-components) | Next.js App Router with shadcn/ui and Aceternity components | Accepted |
 | [011](#adr-011-split-deployment-vercel--render-docker) | Split deployment: Vercel + Render (Docker) | Accepted |
 | [012](#adr-012-explicit-accept-before-connecting) | Explicit accept before connecting | Accepted |
-| [013](#adr-013-binary-frames-with-a-typed-control-envelope) | Binary frames with a typed control envelope | **Proposed** (ROADMAP 1.1) |
+| [013](#adr-013-binary-frames-with-a-typed-control-envelope) | Binary frames with a typed control envelope | Accepted (1.1) |
 | [014](#adr-014-sender-backpressure) | Sender backpressure | **Proposed** (1.2) |
 | [015](#adr-015-stream-received-files-to-disk) | Stream received files to disk | **Proposed** (1.3) |
 | [016](#adr-016-incremental-sha-256-integrity-check) | Incremental SHA-256 integrity check | **Proposed** (1.4) |
@@ -95,6 +95,8 @@ Last updated: 2026-12-08.
 ---
 
 ### ADR-005: JSON-encoded chunks on the data channel
+
+**Status.** Superseded by [ADR-013](#adr-013-binary-frames-with-a-typed-control-envelope) (1.1). Kept for history.
 
 **Context.** One channel carries file metadata, file bytes, and chat.
 
@@ -231,7 +233,7 @@ Last updated: 2026-12-08.
 
 ### ADR-013: Binary frames with a typed control envelope
 
-**Status.** Proposed · [ROADMAP 1.1](./ROADMAP.md#11-send-raw-bytes-not-json) · replaces [ADR-005](#adr-005-json-encoded-chunks-on-the-data-channel)
+**Status.** Accepted (implemented in [ROADMAP 1.1](./ROADMAP.md#11-send-raw-bytes-not-json)) · replaces [ADR-005](#adr-005-json-encoded-chunks-on-the-data-channel)
 
 **Context.** JSON number arrays make the wire 3–4× bigger and cost CPU on both sides. Receivers dispatch on whichever key is truthy. `simple-peer` may deliver text messages as `Buffer`s, so the receiver can't rely on `typeof data === "string"`.
 
@@ -239,14 +241,16 @@ Last updated: 2026-12-08.
 - Every data channel message is binary and starts with a **1-byte frame type**:
   - `0x01` **control**: the rest is UTF-8 JSON `{ v: 2, type, ... }`
   - `0x02` **data**: the rest is raw file bytes for the file currently being sent
-- A frame is at most `FRAME_SIZE = 16 * 1024` bytes **including** the type byte, so a data frame carries up to `FRAME_SIZE - 1` = 16 383 file bytes. 16 KiB works between all browsers; try 64 KiB in benchmarks. `FRAME_SIZE` and the frame types live once, in `Client/lib/transfer/protocol.ts`, imported by sender, receiver and worker (this also replaces the worker's separate 16 000).
+- A data frame is at most `FRAME_SIZE = 16 * 1024` bytes **including** the type byte, so it carries up to `FRAME_SIZE - 1` = 16 383 file bytes. `FRAME_SIZE` caps data frames only: control frames are small JSON and are not capped (chat text and file names are unbounded for now). 16 KiB works between all browsers; try 64 KiB in benchmarks. `FRAME_SIZE` and the frame types live once, in `Client/lib/transfer/protocol.ts`, imported by sender, receiver and worker (this also replaces the worker's separate 16 000).
 - Data frames carry no file id or offset: the data channel is ordered and reliable, and only one file is in flight at a time. Offsets come from counting bytes, and `ack` control messages confirm them ([ADR-015](#adr-015-stream-received-files-to-disk)).
 - Control message types, and the item that introduces each, are listed in [API.md §7.3](./API.md#73-data-channel-v2). This ADR's item (1.1) adds `hello`, `chat`, `file-offer` and `file-end`.
 
 **Consequences.**
 - ➕ Wire size ≈ file size. No per-chunk JSON work.
 - ➕ One explicit, versioned protocol for files and chat; unknown types can be ignored safely.
-- ➖ Breaking change: v0.1 and v2 clients can't talk to each other. Acceptable, because both peers load the same deployed client. `v` lets us detect a mismatch and show an error.
+- ➖ Breaking change: v0.1 and v2 clients can't talk to each other. Acceptable, because both peers load the same deployed client.
+- ➖ Detection is one-way. `hello {v, type: "hello", features}` is sent on `connect`; a v2 peer that receives a different `v` shows "The other side runs a different version of Zippy. Please reload the page." and ends the connection. A v0.1 tab never sends `hello` and its JSON parse fails on binary frames, so it stays silent. Its user has to reload.
+- ➖ The `hello` shape must stay stable in every future version (`v` a number, `features` a string array). If a newer `hello` no longer has that shape it is dropped, and the mismatch toast never shows.
 - ➖ Copying each chunk into a frame with a header costs one 16 KiB copy per frame, which is negligible.
 
 **Alternatives.** Separate data channels for control and data (no header needed, but two channels to manage and order between them is lost). Strings for control and `ArrayBuffer` for data (breaks because of the `Buffer` conversion above).

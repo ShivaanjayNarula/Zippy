@@ -23,12 +23,12 @@ Payload types are in [API.md](./API.md).
 
 | Event | Direction | Emitted in | Handled in | Used by client? |
 |---|---|---|---|---|
-| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:92](../Client/app/ShareCard.tsx#L92) | ✅ |
-| `details` | C → S | [ShareCard.tsx:76](../Client/app/ShareCard.tsx#L76) | [index.js:52](../Server/index.js#L52) | ✅ |
-| `send-signal` | C → S | [ShareCard.tsx:151](../Client/app/ShareCard.tsx#L151) | [index.js:60](../Server/index.js#L60) | ✅ |
-| `signaling` | S → C | [index.js:63](../Server/index.js#L63) | [ShareCard.tsx:93](../Client/app/ShareCard.tsx#L93) | ✅ |
-| `accept-signal` | C → S | [ShareCard.tsx:157](../Client/app/ShareCard.tsx#L157) | [index.js:70](../Server/index.js#L70) | ✅ |
-| `callAccepted` | S → C | [index.js:73](../Server/index.js#L73) | [ShareCard.tsx:94](../Client/app/ShareCard.tsx#L94) | ✅ |
+| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:94](../Client/app/ShareCard.tsx#L94) | ✅ |
+| `details` | C → S | [ShareCard.tsx:78](../Client/app/ShareCard.tsx#L78) | [index.js:52](../Server/index.js#L52) | ✅ |
+| `send-signal` | C → S | [ShareCard.tsx:182](../Client/app/ShareCard.tsx#L182) | [index.js:60](../Server/index.js#L60) | ✅ |
+| `signaling` | S → C | [index.js:63](../Server/index.js#L63) | [ShareCard.tsx:95](../Client/app/ShareCard.tsx#L95) | ✅ |
+| `accept-signal` | C → S | [ShareCard.tsx:188](../Client/app/ShareCard.tsx#L188) | [index.js:70](../Server/index.js#L70) | ✅ |
+| `callAccepted` | S → C | [index.js:73](../Server/index.js#L73) | [ShareCard.tsx:96](../Client/app/ShareCard.tsx#L96) | ✅ |
 | `disconnect` | built-in, server | socket.io | [index.js:79](../Server/index.js#L79) | ✅ |
 | `joinRoom` | C → S | none | [index.js:41](../Server/index.js#L41) | ❌ dead code |
 | `ack` | S → C | [index.js:44](../Server/index.js#L44) | none | ❌ dead code |
@@ -63,7 +63,7 @@ Both peers are created by `createPeer()` in `lib/transfer/peer.ts` with `trickle
 | Event | Caller (`callUser()`, `startPeer(true)`) | Callee (`acceptUser()`, `startPeer(false)`) |
 |---|---|---|
 | `signal` | Emit `send-signal` with the offer | Emit `accept-signal` with the answer; hide the accept button; status shows "Connecting to …" |
-| `data` | `createPeer` parses JSON once and fans out to subscribers: `ShareCard` dispatches file messages, `Chat` takes chat | Same |
+| `data` | `createPeer` decodes each binary frame once (`decodeFrame`) and fans it out to subscribers: `ShareCard` handles `hello` and file frames, `Chat` takes `chat` | Same |
 | `close` | Reset partner, connection, upload state; toast "<id> disconnected"; `setpeerState(undefined)` | Same. A `close` from a replaced peer is ignored |
 | `error` | `console.log(err)` | Same |
 | `connect` | `onPeerConnected`: stop spinner, status "Connected to …", publish peer via `setpeerState`, toast success | Same |
@@ -76,7 +76,7 @@ Success is reported only on `connect`, when the data channel is open, on both si
 
 ## 3. Data channel messages
 
-All messages are JSON strings. A file transfer looks like this:
+All messages are binary frames: byte 0 is the type (`0x01` control with UTF-8 JSON, `0x02` data with raw file bytes). The wire format and field list are in [API.md §3](./API.md#3-webrtc-data-channel-protocol). A file transfer looks like this:
 
 ```mermaid
 sequenceDiagram
@@ -84,27 +84,34 @@ sequenceDiagram
     participant R as Receiver (ShareCard)
     participant W as Receiver Worker (receiveWorker.ts)
 
-    S->>R: {info:true, fileName, fileSize, fileType}
-    R->>W: {status:"fileInfo", fileSize}
-    loop for each 16 KiB slice
-        S->>R: {chunk:number[], progress}
-        R->>W: number[]
-        W-->>R: {progress} (only when the whole-percent value changes)
+    S->>R: 0x01 {type:"file-offer", fileId, name, size, mime}
+    R->>W: "reset"
+    Note over R: download bar shown, expected size recorded
+    loop until size bytes are sent (16 383 bytes per frame)
+        S->>R: 0x02 file bytes
+        R->>W: bytes (transferred, not copied)
+        Note over R: received += bytes.length → downloadProgress (throttled)
     end
-    S->>R: {done:true, fileName, fileSize, fileType}
-    R->>W: "download"
-    W-->>R: {blob, timeTaken}
-    Note over R: toast "File received successfully"<br/>Download button → saveAs(blob, fileName)
+    S->>R: 0x01 {type:"file-end", fileId}
+    alt received === size
+        R->>W: "download"
+        W-->>R: {blob}
+        Note over R: progress 100%, toast "File received successfully"<br/>Download button → saveAs(blob, name)
+    else received !== size
+        R->>W: "reset"
+        Note over R: toast "File transfer was incomplete", no download
+    end
 ```
 
-| Message key | Receiver dispatch (in order) | UI effect on receiver |
+| Frame | Receiver handling (`ShareCard.handleFrame` / `receiveData`) | UI effect |
 |---|---|---|
-| `chunk` | 1st | `fileReceiving = true`; progress bar |
-| `done` | 2nd | toast success; worker builds Blob |
-| `info` | 3rd | Records `fileName`; tells worker `fileSize` |
-| `text` (chat) | handled by `Chat` | Appends bubble on the left |
+| `0x02` data | Ignored unless a file is open and the bytes fit within `size`; counted and forwarded to the worker | Download bar advances (throttled store) |
+| `hello` | `v` ≠ 2 → toast, connection destroyed | Mismatch toast |
+| `file-offer` | Resets worker and progress; records `fileId`, `size` | Download bar appears with the file name |
+| `file-end` | Ignored unless `fileId` matches the open offer | Blob download, or incomplete toast |
+| `chat` | Handled by `Chat` | Appends bubble on the left |
 
-Sender-side UI events during upload: `fileSending` true on the first slice, `fileUploadProgress` updated each slice, then 100%, and a "Sended file successfully" toast at the end.
+Sender-side UI events during upload: `fileSending` true when the offer is sent; `uploadProgress` is updated per data frame (bytes handed to the channel) and set to 100 at `file-end`; the "Sended file successfully" toast follows.
 
 ---
 
@@ -116,21 +123,17 @@ Worker: [Client/app/receiveWorker.ts](../Client/app/receiveWorker.ts), created o
 
 | Message | When | Worker effect |
 |---|---|---|
-| `{ status: "fileInfo", fileSize }` | on `info` | Sets `totalChunks = ceil(fileSize / 16000)` |
-| `number[]` (a chunk) | on each `chunk` | Pushes `new Uint8Array(chunk)`; increments counter; posts progress if the whole percent changed |
-| `"download"` | on `done` | Builds `Blob(chunks, "application/octet-stream")`; posts it; resets `chunks` and the counter |
+| `Uint8Array` (file bytes) | on each data frame | Pushes the buffer into `chunks` (transferred, not copied) |
+| `"reset"` | on `file-offer`, on an incomplete `file-end`, on `close` | Clears `chunks` |
+| `"download"` | on a complete `file-end` | Builds `Blob(chunks, "application/octet-stream")`, posts it, clears `chunks` |
 
 ### Worker → Main
 
 | Message | Main-thread effect |
 |---|---|
-| `{ progress: number }` | `setfileDownloadProgress(progress)` |
-| `{ blob: Blob, timeTaken: number }` | `setdownloadFile(blob)`, progress → 0, `fileReceiving = false`. `timeTaken` is ignored |
+| `{ blob: Blob }` | `setdownloadFile(blob)`, `fileReceiving = false` |
 
-Notes:
-- The worker divides by 16 000 while the sender slices 16 384 bytes, so progress stops short of 100% (≈ 97% computed; 92–97% observed in the [benchmark](./Benchmarks.md#baseline-v01)).
-- `startTime` and `prevProgress` are never reset, so `timeTaken` and progress throttling are wrong for every file after the first.
-- The 16 000 vs 16 384 mismatch is fixed in [ROADMAP 1.1](./ROADMAP.md#11-send-raw-bytes-not-json) (progress counted in bytes against one shared constant); the counters go away when the worker is replaced by streaming to disk ([ROADMAP 1.3](./ROADMAP.md#13-stream-received-files-to-disk)).
+Progress is not sent by the worker: `ShareCard` counts bytes and publishes through the `downloadProgress` store ([Architecture §6](./Architecture.md#6-file-transfer-pipeline)).
 
 ---
 
@@ -166,8 +169,10 @@ Notes:
 | Invalid token entered. | error | Connect with a token whose length isn't 10 |
 | Successful connection with <id> | success | Both sides: peer `connect` (data channel open) |
 | <id> disconnected | error | Peer `close` |
-| Sended file successfully | success | Last chunk written |
-| File received successfully | success | `done` received |
+| The other side runs a different version of Zippy. Please reload the page. | error | `hello` with `v` ≠ 2; connection ended |
+| File transfer was incomplete | error | `file-end` arrives with fewer bytes than the offer; no download |
+| Sended file successfully | success | `file-end` sent (all data frames handed to the channel) |
+| File received successfully | success | Complete `file-end` received |
 
 ---
 
@@ -206,6 +211,8 @@ sequenceDiagram
 If `to` isn't registered, the server replies `error {code: "PEER_NOT_FOUND"}` right away and the caller's spinner stops. If the callee never accepts, the caller gives up after ~30 s. If A clicks Decline, or is already connected or showing a prompt, A sends `decline {to: B, reason: "declined" | "busy"}` and B receives `declined {from: A, reason}` ([3.9](./ROADMAP.md#39-decline-and-busy)); queued candidates are dropped.
 
 ### 6.2 File transfer ([ROADMAP 1.1–1.4](./ROADMAP.md#-phase-1-fix-the-transfer-engine))
+
+> **1.1 is done** (binary frames, `file-offer`, `file-end {fileId}`, byte-counted progress through the store; see [§3](#3-data-channel-messages)). The diagram below is the target after 1.4; the frames 1.2–1.4 add are still planned.
 
 ```mermaid
 sequenceDiagram

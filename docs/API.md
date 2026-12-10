@@ -173,18 +173,35 @@ socket.on("roomMsg", (messageContent: any) => {});
 
 ## 3. WebRTC data channel protocol
 
-After signaling, peers exchange **JSON strings** over a single `simple-peer` data channel. Every send goes through `PeerConnection.send` in `lib/transfer/peer.ts`, which calls `peer.write()` once per message. Chat and file messages share that queue, so a chat message waits behind file chunks already queued. One `data` listener in that module runs `JSON.parse` on every message and hands it to each subscriber, which dispatches by shape:
+After signaling, peers exchange **binary frames** over a single `simple-peer` data channel ([ADR-013](./Technical_Decisions.md#adr-013-binary-frames-with-a-typed-control-envelope), `Client/lib/transfer/protocol.ts`). Every send goes through `PeerConnection` in `lib/transfer/peer.ts`: `send(control)` for control messages, `sendData(bytes)` for file bytes. Both call `peer.write()` on the same channel, so chat waits behind file frames already queued. One `data` listener in that module decodes each frame with `decodeFrame` and hands it to each subscriber.
 
-| Message | Shape | Sent by | Handled by |
+Every frame starts with a 1-byte type:
+
+| Byte 0 | Frame | Rest of the frame |
+|---|---|---|
+| `0x01` | control | UTF-8 JSON `{ v: 2, type, ... }` |
+| `0x02` | data | raw bytes of the file being sent |
+
+`FRAME_SIZE` (16 KiB) caps **data** frames, type byte included, so a data frame carries `MAX_DATA_BYTES` = 16 383 file bytes. Control frames are small JSON and are not capped by `FRAME_SIZE`.
+
+Control messages (`type` in the JSON):
+
+| `type` | Fields | Sent by | Handled by |
 |---|---|---|---|
-| File info | `{ info: true, fileName: string, fileSize: number, fileType: string }` | `handleWebRTCUpload` (first iteration) | `ShareCard`: starts worker, records file name |
-| File chunk | `{ chunk: number[], progress: number }` (≤ 16 384 bytes as numbers 0–255; `progress` 0–100) | `handleWebRTCUpload` | `ShareCard`: forwards `chunk` to the worker |
-| File done | `{ done: true, fileName: string, fileSize: number, fileType: string }` | `handleWebRTCUpload` (after last chunk) | `ShareCard`: tells the worker to build the Blob |
-| Chat | `{ type: "messages", text: string, sender: "other" }` | `Chat.handleSendMessage` via `PeerConnection.send` | `Chat`: subscribed through `PeerConnection.subscribe`, appends to the message list |
+| `hello` | `v`, `features: string[]` | both, on `connect` | `ShareCard`: `v` ≠ 2 → toast "The other side runs a different version of Zippy. Please reload the page." and `destroy()`. `features` is unused for now |
+| `file-offer` | `fileId`, `name`, `size`, `mime` | sender, before the data frames | `ShareCard`: resets the worker, records the expected `size`, shows the download bar. Offers with bad field types are ignored |
+| `file-end` | `fileId` | sender, after the last data frame | `ShareCard`: if received bytes ≠ `size`, toast "File transfer was incomplete" and no download. Otherwise progress 100%, the worker builds the Blob, toast "File received successfully" |
+| `chat` | `text` | both | `Chat`: subscribed through `PeerConnection.subscribe`, appends a bubble |
 
-Order of a transfer: `info` → `chunk` × ⌈size / 16384⌉ → `done`.
+Data frames (`0x02`) have no id or offset: the channel is ordered and one file is in flight at a time, so they belong to the last `file-offer`.
 
-Receivers dispatch on which keys are truthy: `chunk`, then `done`, then `info` in `ShareCard`, and `text` in `Chat`. A message matching none of these is ignored.
+Order of a file: `file-offer` → data × ⌈size / 16 383⌉ → `file-end`. An empty file is `file-offer` → `file-end` with no data frames.
+
+Receiver rules:
+- A frame that doesn't decode (empty, unknown type byte, bad JSON, wrong shape) is ignored.
+- A data frame with no open offer is ignored. Bytes beyond `size` are ignored.
+- A `file-end` whose `fileId` doesn't match the open offer is ignored.
+- Chunks are collected only in the worker, which builds the Blob at `file-end`. If the connection closes mid-receive, the partial file is discarded: the worker gets `reset`, the bar is hidden, and nothing is downloadable.
 
 ---
 
@@ -208,7 +225,7 @@ Defined in [SocketProvider.tsx](../Client/app/SocketProvider.tsx). Available onl
 const {
   socket,        // Socket.io client, created once per mount with io(NEXT_PUBLIC_SOCKET_SERVER_URL)
   userId,        // string: this browser's 10-char token
-  peerState,     // PeerConnection ({ peer, send, subscribe }, lib/transfer/peer.ts), or undefined
+  peerState,     // PeerConnection ({ peer, send, sendData, subscribe }, lib/transfer/peer.ts), or undefined
   setpeerState,
 } = useSocket();
 ```
@@ -222,8 +239,11 @@ const {
 | Token entered isn't 10 chars | Toast "Invalid token entered." with no network call |
 | Token is 10 chars but not registered | Offer silently dropped; spinner never stops |
 | Callee never accepts | Spinner never stops; no timeout |
-| Peer disconnects or Terminate clicked | `close` event: toast "<token> disconnected", state reset |
+| Peer disconnects or Terminate clicked | `close` event: toast "<token> disconnected", state reset, partial incoming file discarded |
 | Peer error (ICE failure etc.) | `console.log(err)` only |
+| Peer runs a different protocol version (`hello` with `v` ≠ 2) | Toast "The other side runs a different version of Zippy. Please reload the page.", connection ended |
+| Incoming file ends with fewer bytes than its offer | Toast "File transfer was incomplete"; no download |
+| A v0.1 peer (no `hello`) | Nothing shown; its frames are ignored |
 | Server asleep (Render cold start) | Socket connects late; token shows loading dots until `connect` |
 
 Planned replacements for these behaviours are the error codes in [§7.2](#72-socketio-v2).
@@ -279,7 +299,9 @@ The room events (`joinRoom`, `message`, `ack`, `roomMsg`) are removed ([2.2](./R
 
 ### 7.3 Data channel (v2)
 
-**Frames** ([ADR-013](./Technical_Decisions.md#adr-013-binary-frames-with-a-typed-control-envelope)). Every message is binary. A frame is at most `FRAME_SIZE = 16 * 1024` bytes **including** the type byte, so a data frame carries up to 16 383 file bytes. The constants live in `Client/lib/transfer/protocol.ts` (created by [1.1](./ROADMAP.md#11-send-raw-bytes-not-json)).
+Items marked *done* are implemented and described in [§3](#3-webrtc-data-channel-protocol). The rest stays planned.
+
+**Frames** ([ADR-013](./Technical_Decisions.md#adr-013-binary-frames-with-a-typed-control-envelope), done in [1.1](./ROADMAP.md#11-send-raw-bytes-not-json)). Every message is binary. A data frame is at most `FRAME_SIZE = 16 * 1024` bytes **including** the type byte, so it carries up to 16 383 file bytes. Control frames are small JSON and are not capped by `FRAME_SIZE`. The constants live in `Client/lib/transfer/protocol.ts`.
 
 | Byte 0 | Rest of the frame |
 |---|---|
@@ -290,14 +312,14 @@ The room events (`joinRoom`, `message`, `ack`, `roomMsg`) are removed ([2.2](./R
 
 | `type` | Fields | Direction | Item |
 |---|---|---|---|
-| `hello` | `v`, `features: string[]` | both, on `connect` | 1.1. Mismatched `v` → show "please reload" |
-| `chat` | `text` | both | 1.1 |
-| `file-offer` | `fileId`, `name`, `size`, `mime`; later `relativePath?`, `batchId?` | sender → receiver | 1.1 (`relativePath`, `batchId`: 3.1) |
+| `hello` | `v`, `features: string[]` | both, on `connect` | 1.1, done. Mismatched `v` → "please reload" toast. `v` and the shape must stay the same in every version; v0.1 tabs send no `hello` and can't be detected |
+| `chat` | `text` | both | 1.1, done |
+| `file-offer` | `fileId`, `name`, `size`, `mime`; later `relativePath?`, `batchId?` | sender → receiver | 1.1, done (`relativePath`, `batchId`: 3.1) |
 | `file-accept` | `fileId`, `offset` (0, or the resume point) | receiver → sender | 1.3 (non-zero `offset`: 3.2) |
 | `file-reject` | `fileId` | receiver → sender | 1.3 |
 | `ack` | `fileId`, `bytes` (written to disk so far) | receiver → sender, every ~1 MiB | 1.3 (used for resume in 3.2) |
 | `pause` / `resume` / `cancel` | `fileId` | either side | 3.2 |
-| `file-end` | `fileId`; later `sha256` (hex) | sender → receiver | 1.1 (`sha256`: 1.4) |
+| `file-end` | `fileId`; later `sha256` (hex) | sender → receiver | 1.1, done (`sha256`: 1.4) |
 | `file-verified` | `fileId`, `ok: boolean` | receiver → sender | 1.4 |
 
 From 1.1 until 1.3, the sender streams data frames right after `file-offer`. From 1.3 on, data frames follow a `file-accept`. Either way they belong to that `fileId`, in order, starting at `offset` (0 before 3.2). Only one file is in flight at a time; a queue ([3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue)) sends the next `file-offer` after `file-end`.

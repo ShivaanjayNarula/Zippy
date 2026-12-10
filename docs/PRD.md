@@ -62,7 +62,7 @@ Users want something that works in any modern browser, needs no account, and kee
 | US-12 | user | pause, resume or cancel an in-progress transfer | I can stop a mistake or free up bandwidth | ⏳ Planned ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) |
 | US-13 | user | see a clear error when a token is wrong or the peer is offline | I'm not left with a spinner | ⏳ Planned ([2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)) |
 | US-14 | user | send to someone on another network | location doesn't matter | ⚠️ Partial: depends on TURN, fixed by [1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) |
-| US-15 | receiver | send and receive multi-GB files without the tab crashing | big videos and archives work | ⏳ Planned ([1.1–1.3](./ROADMAP.md#-phase-1-fix-the-transfer-engine)) |
+| US-15 | receiver | send and receive multi-GB files without the tab crashing | big videos and archives work | ⏳ In progress: [1.1](./ROADMAP.md#11-send-raw-bytes-not-json) done; [1.2–1.3](./ROADMAP.md#-phase-1-fix-the-transfer-engine) planned |
 | US-16 | receiver | see that the file arrived intact ("verified ✓") | I can trust the copy | ⏳ Planned ([1.4](./ROADMAP.md#14-sha-256-integrity-check)) |
 | US-17 | receiver | accept or decline each incoming file, and choose where it's saved | I stay in control of my disk | ⏳ Planned ([1.3](./ROADMAP.md#13-stream-received-files-to-disk)) |
 | US-18 | user | have a transfer continue after a brief network drop | I don't restart a 2 GB file at 90% | ⏳ Planned ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) |
@@ -107,7 +107,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 
 | ID | Requirement | Replaces | Item |
 |---|---|---|---|
-| FR-19 | Send file bytes as binary frames; JSON only for control messages. Progress reaches 100% and updates at most ~10×/s | FR-9 encoding | 1.1 |
+| FR-19 | Send file bytes as binary frames; JSON only for control messages. Progress reaches 100% and updates at most ~10×/s | FR-9 encoding | ✅ 1.1 |
 | FR-20 | Sender never queues more than a few MiB in memory, regardless of file size | — | 1.2 |
 | FR-21 | Receiver accepts or declines each file (or a whole batch) before any bytes are sent, and picks a save location where the browser allows | — | 1.3 |
 | FR-22 | Receiver writes to disk as data arrives; memory stays roughly constant for multi-GB files | FR-11 save step | 1.3 |
@@ -149,9 +149,9 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | Security | Abuse limits on signaling | ❌ None; Socket.io accepts every origin | ✅ Rate limits, CORS allowlist from env (2.3, 2.5) |
 | Security | No known critical/high advisories in production dependencies | ✅ Client: only `ws` left (Node-only path, no fix in range). Server: 2 moderate via `nodemon` until 2.7. Dependabot on (5.4 A) |
 | Security | The user can check that nobody intercepted the connection; consent can't be clickjacked | ❌ | ✅ Safety code (3.8), `frame-ancestors 'none'` (2.8) |
-| Performance | UI stays responsive during large transfers | ⚠️ Partial: reassembly runs in a worker, JSON parsing runs on the main thread | ✅ No per-chunk JSON; hashing in a worker |
-| Performance | Throughput on a LAN | 4.9–6.7 MB/s between two local browsers (baseline v0.1); JSON adds 3–4× to the wire | ≥ 3× the v0.1 baseline (≥ 20 MB/s at 100 MB), measured in 4.5 B |
-| Capacity | Large files | ⚠️ Limited by receiver RAM (whole file in memory) and JSON overhead | ✅ Multi-GB with roughly constant memory (1.2, 1.3) |
+| Performance | UI stays responsive during large transfers | ⚠️ Partial: reassembly runs in a worker; frame decoding runs on the main thread (no per-chunk React state since 1.1) | ✅ No per-chunk JSON; hashing in a worker |
+| Performance | Throughput on a LAN | 4.9–6.7 MB/s between two local browsers (baseline v0.1). After 1.1 (binary frames): 16–18 MB/s ([Benchmarks.md](./Benchmarks.md#after-11)) | ≥ 3× the v0.1 baseline (≥ 20 MB/s at 100 MB), measured in 4.5 B |
+| Capacity | Large files | ⚠️ Limited by receiver RAM (whole file in memory). JSON overhead removed in 1.1 | ✅ Multi-GB with roughly constant memory (1.2, 1.3) |
 | Integrity | Received file equals sent file | Unchecked | ✅ SHA-256 verified (1.4) |
 | Availability | Signaling server reachable within 5 s | ⚠️ Free-tier cold starts can take longer | `/health` for uptime checks (2.7); the landing page wakes the server early (5.7) |
 | Compatibility | Latest Chrome, Edge, Firefox, Safari (desktop + mobile) | Assumed; not tested | Chromium and Firefox covered by E2E (4.2); Safari tested manually |
@@ -201,8 +201,8 @@ Landing "/" ──"Start sharing files"──► /share
 
 | Release | Contents | User-visible result |
 |---|---|---|
-| v0.1.x | Done: repo hygiene, renames and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3), baseline benchmark (4.5 A), bug fixes B1, B3, B4, security patches (5.4 A), SDP logging removed (2.6 A), Next.js 16 / React 19 / Node 24 upgrade (5.4 B), B10 (#46), B5, B6, B7, B9, accessible names and stable selectors (4.6), E2E smoke test (4.2 A), one peer module (1.0, fixes B2, B8), Vitest unit tests (4.1 A), CI guards: knip, jscpd, doc links (4.3 B). Next: binary chunks and the rest of Phase 1 (1.1) | Fewer crashes, stuck states and corrupt files; patched dependencies |
-| v0.2 | 1.1–1.4 (1.6 if the 1.2 benchmark gate calls for it), Firefox E2E (4.2 B), benchmark after (4.5 B) | Faster transfers, multi-GB files, "verified ✓" |
+| v0.1.x | Done: repo hygiene, renames and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3), baseline benchmark (4.5 A), bug fixes B1, B3, B4, security patches (5.4 A), SDP logging removed (2.6 A), Next.js 16 / React 19 / Node 24 upgrade (5.4 B), B10 (#46), B5, B6, B7, B9, accessible names and stable selectors (4.6), E2E smoke test (4.2 A), one peer module (1.0, fixes B2, B8), Vitest unit tests (4.1 A), CI guards: knip, jscpd, doc links (4.3 B), binary frames and throttled progress (1.1). Next: sender backpressure (1.2) | Fewer crashes, stuck states and corrupt files; patched dependencies |
+| v0.2 | 1.1 (done), 1.2–1.4 (1.6 if the 1.2 benchmark gate calls for it), Firefox E2E (4.2 B), benchmark after (4.5 B) | Faster transfers, multi-GB files, "verified ✓" |
 | v0.3 | Server in TypeScript (2.1), origin allowlist incl. WebSockets (2.3), ICE + trickle (1.5), 2.2, 2.4–2.8, server tests (4.1 B), bundle and render performance (5.6), early server wake-up (5.7) | Cross-network connections, clear error messages, a safer server |
 | v0.4 | Phase 3 (3.1–3.9) | Multi-file and folder queue, pause/resume, room codes, speed and ETA, decline/busy, safety code, keep-alive, installable app |
 | v1.0 | docker compose (4.4), README rewrite (5.3) | Public-ready project with demo, diagram and benchmarks |

@@ -25,7 +25,7 @@ flowchart LR
 
     UIA <-- "Socket.io (WebSocket)<br/>details, send-signal, accept-signal" --> S
     UIB <-- "Socket.io (WebSocket)" --> S
-    PA <-. "WebRTC data channel<br/>file chunks + chat (JSON)" .-> PB
+    PA <-. "WebRTC data channel<br/>binary frames: file data + chat" .-> PB
     PA -. "ICE" .- T
     PB -. "ICE" .- T
     PA --> WA
@@ -36,7 +36,7 @@ flowchart LR
 |---|---|
 | Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L32-L34)) |
 | Discovery / signaling | Socket.io server, in-memory maps ([index.js](../Server/index.js#L36-L86)) |
-| File transfer | WebRTC data channel via `simple-peer` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L216-L293)) |
+| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L251-L298) sender, [#L130-L170](../Client/app/ShareCard.tsx#L130-L170) receiver) |
 | File reassembly | Dedicated Web Worker ([receiveWorker.ts](../Client/app/receiveWorker.ts)) |
 | Chat | Same WebRTC data channel, sent through the same `peer.write` queue as file chunks ([Chat.tsx](../Client/app/Chat.tsx)) |
 | Persistence | None. See [Database.md](./Database.md) |
@@ -106,7 +106,7 @@ RootLayout (ThemeProvider, Navbar, AppToaster: react-hot-toast outlet + cold-sta
 
 ### Web Worker
 
-`ShareCard` starts `new Worker(new URL("./receiveWorker.ts", import.meta.url))` on mount. The main thread forwards each received chunk to the worker. The worker keeps the chunks in an array, reports whole-percent progress, and when it gets the `"download"` message it builds one `Blob` and posts it back. This keeps per-chunk `Uint8Array` allocation off the UI thread. JSON parsing still runs on the main thread. See [Events.md](./Events.md#4-web-worker-messages).
+`ShareCard` starts `new Worker(new URL("./receiveWorker.ts", import.meta.url))` on mount. The main thread decodes each frame with `decodeFrame` in `lib/transfer/protocol.ts` and forwards each file data frame's bytes to the worker, transferring the buffer. The worker only keeps the bytes in an array. On `"download"` it builds one `Blob` and posts it back. It does not report progress: `ShareCard` counts bytes and publishes them through the throttled store in `lib/transfer/progress.ts`, which the `TransferProgress` component reads. See [Events.md](./Events.md#4-web-worker-messages).
 
 ## 4. Backend (Server)
 
@@ -143,8 +143,8 @@ sequenceDiagram
     S->>B: callAccepted {to: tokenB, signalData: answer}
     B->>B: peer.signal(answer)
     B-->>A: WebRTC data channel open (ICE via STUN/TURN)
-    B->>A: {info} then {chunk} × N then {done}
-    A-->>B: chat {type:"messages", text}
+    B->>A: file-offer, then data frames × N, then file-end
+    A-->>B: chat {text}
 ```
 
 `trickle: false` means each side sends a single signal message that already contains all ICE candidates. That is why one offer and one answer are enough.
@@ -154,23 +154,24 @@ sequenceDiagram
 ```
 Sender                                                   Receiver
 ──────                                                   ────────
-File.slice(offset, offset+16KiB)                         createPeer data fan-out
-  → FileReader.readAsArrayBuffer                           → JSON.parse
-  → Uint8Array → Array.from (number[])                     → {info}  → worker.postMessage({status:"fileInfo", fileSize})
-  → JSON.stringify({chunk, progress})                      → {chunk} → worker.postMessage(number[])
-  → send(...) → peer.write(...)                                        → {done}  → worker.postMessage("download")
-  (repeat until offset ≥ size)                           worker: chunks.push(new Uint8Array(...))
-  → peer.write({done:true, ...})                           → on "download": new Blob(chunks) → postMessage({blob})
-                                                         main: setdownloadFile(blob) → user clicks → file-saver saveAs()
+send file-offer {fileId, name, size, mime} ───────────►  decodeFrame → worker "reset", expected size, bar shown
+loop until offset ≥ size:
+  FileReader.readAsArrayBuffer(file.slice(o, o+16 383))
+  sendData(bytes) → frame [0x02 | bytes] → peer.write  ─── 0x02 ──►  decodeFrame → received += n
+  uploadProgress.set(offset / size)                                  worker.postMessage(bytes)  → chunks.push
+                                                                     downloadProgress.set(received / size)
+send file-end {fileId} ───────────────────────────────────────────►  received === size ?
+                                                                       yes: worker "download" → new Blob(chunks) → Download button → saveAs()
+                                                                       no:  worker "reset", toast "File transfer was incomplete"
 ```
 
 What this design implies:
 - The whole file is held in memory on the receiver until the user saves it, so the practical file-size limit depends on browser memory.
-- Encoding bytes as a JSON array of numbers makes each chunk about 3–4× larger on the wire.
-- The sender loop does not check `bufferedAmount` for backpressure. `simple-peer`'s stream buffers queued writes in memory instead.
-- Nothing checks that the received bytes match the original.
+- The sender loop does not check `bufferedAmount` for backpressure. `simple-peer`'s stream buffers queued writes in memory instead (fixed by [1.2](./ROADMAP.md#12-backpressure)).
+- The receiver holds the whole file in worker memory until the user saves it, so the practical file-size limit depends on browser memory (fixed by [1.3](./ROADMAP.md#13-stream-received-files-to-disk)).
+- Nothing checks that the received bytes match the original (fixed by [1.4](./ROADMAP.md#14-sha-256-integrity-check)).
 
-All four are addressed by [Phase 1 of the roadmap](./ROADMAP.md#-phase-1-fix-the-transfer-engine); the new pipeline is in [§9.2](#92-transfer-pipeline).
+The wire format is done ([1.1](./ROADMAP.md#11-send-raw-bytes-not-json)): frame overhead is one byte per 16 383 bytes, and progress counts bytes. The rest of the target pipeline is in [§9.2](#92-transfer-pipeline).
 
 ## 7. Deployment topology
 
@@ -241,7 +242,7 @@ What changes compared with §1:
 
 | Concern | v0.1 | Target | Roadmap |
 |---|---|---|---|
-| Wire format | JSON number arrays | Binary frames with a 1-byte type; typed JSON control envelope | 1.1 |
+| Wire format | JSON number arrays | Done in 1.1: binary frames with a 1-byte type; typed JSON control envelope | 1.1 |
 | Flow control | None | Wait for `drain` / `bufferedamountlow` | 1.2 |
 | Receiver storage | All chunks in worker memory, one Blob | Streamed to disk as it arrives | 1.3 |
 | Integrity | None | Incremental SHA-256, checked at the end | 1.4 |
@@ -301,7 +302,7 @@ Zippy/
 └── docs/
 ```
 
-`lib/transfer/peer.ts`, `protocol.ts`, `progress.ts` and `shared/protocol.ts` are decided ([ROADMAP](./ROADMAP.md) 1.0, 1.1, 2.1). Other module names under `lib/transfer/` and `Server/src/` are suggestions; the PRs that create them decide.
+`lib/transfer/peer.ts` (1.0), `protocol.ts` and `progress.ts` (1.1) exist now. `shared/protocol.ts` is decided ([ROADMAP](./ROADMAP.md) 2.1). Other module names under `lib/transfer/` and `Server/src/` are suggestions; the PRs that create them decide.
 
 ### 9.4 Configuration after the plan
 
