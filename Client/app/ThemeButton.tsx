@@ -13,7 +13,7 @@ const ThemeButton = () => {
   };
 
   return (
-    <Button variant="ghost" className="p-3" onClick={toggleTheme}>
+    <Button variant="ghost" aria-label="Toggle theme" className="p-3" onClick={toggleTheme}>
       {theme === "light" ? (
         <Moon className="h-[1.2rem] w-[1.2rem] transition-all" />
       ) : (

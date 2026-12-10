@@ -46,8 +46,8 @@ Read the relevant doc before changing behaviour, and **update it in the same PR*
 
 - **One roadmap item → one GitHub issue → one branch → one PR.** Don't bundle items. Issues #1–#33 (and newer ones for later items) map to roadmap items, and each item in ROADMAP.md links its issue. [#34](https://github.com/ShivaanjayNarula/Zippy/issues/34) tracks them in the recommended order; tick it when a PR merges.
 - Follow the **recommended order** in ROADMAP.md.
-  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4/B5/B6/B7/B9/B10, security patches (5.4 A), SDP logging removal (2.6 A) and the Next.js 16 / React 19 / Node 24 major upgrade (5.4 B).
-  - Next: accessible names (4.6), E2E smoke (4.2 A), then 1.0 (one peer module), then unit tests and CI guards (4.1 A, 4.3 B) before the rest of Phase 1. The server moves to TypeScript (2.1) and gets the origin check (2.3) before 1.5.
+  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4/B5/B6/B7/B9/B10, security patches (5.4 A), SDP logging removal (2.6 A), the Next.js 16 / React 19 / Node 24 major upgrade (5.4 B) and accessible names with stable selectors (4.6).
+  - Next: E2E smoke (4.2 A), then 1.0 (one peer module), then unit tests and CI guards (4.1 A, 4.3 B) before the rest of Phase 1. The server moves to TypeScript (2.1) and gets the origin check (2.3) before 1.5.
   - If an item's dependency in this order isn't done, flag it.
 - Branch: `<type>/<id>-<slug>`, e.g. `perf/1.1-binary-chunks`. Never commit straight to `main`.
 - Issue title: `[<id>] <title>`. PR body: `Closes #<n>`, what changed, how it was tested, which docs were updated.
@@ -90,7 +90,7 @@ Client/   Next.js 16 App Router, React 19, TS strict, Tailwind, shadcn/ui (new-y
   app/Chat.tsx         Chat over the same data channel
   app/ShareLink.tsx    Share dialog with link + QR code; buildShareUrl() is the only place share URLs are made
   components/ui/       shadcn primitives + Aceternity-style effects (copied-in source); LoadingDots in dots.tsx
-  tests/support/       Playwright helpers shared by bench and E2E: SharePage (selectors), test files, browser settings
+  tests/support/       Playwright helpers shared by bench and E2E: SharePage (role/label selectors, no CSS or test ids), test files, browser settings
   bench/               Transfer benchmark (Playwright); results in bench/results/
   playwright.config.ts Starts server + production client; projects: bench (E2E is added in 4.2)
 Server/   Express + Socket.io 4 signaling server, one file: index.js (~90 lines), Dockerfile
