@@ -67,6 +67,7 @@ Zippy/
 │   ├── components/ui/          shadcn/ui primitives, Aceternity-style visual effects, LoadingDots
 │   ├── lib/utils.ts            cn() class-name helper
 │   ├── lib/transfer/peer.ts    createPeer(): one simple-peer wrapper (caller ICE, one data listener, subscribers); used by ShareCard and Chat (1.0)
+│   ├── tests/unit/             Vitest unit tests (ROADMAP 4.1 A), run with `npm test`; config in vitest.config.ts
 │   ├── tests/support/          Playwright helpers shared by the benchmark and E2E tests
 │   ├── bench/                  Transfer benchmark (ROADMAP 4.5), results in bench/results/
 │   ├── e2e/                    Playwright E2E smoke tests (ROADMAP 4.2 A), run with `npm run e2e`

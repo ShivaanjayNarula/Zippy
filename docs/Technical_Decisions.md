@@ -28,7 +28,7 @@ Last updated: 2026-12-08.
 | [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) | ICE configuration from the server, and trickle ICE | **Proposed** (1.5) |
 | [018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs) | Server hardening: TypeScript, validation, rate limits, structured logs | **Proposed** (2.1–2.7) |
 | [019](#adr-019-server-issued-short-room-codes) | Server-issued short room codes | **Proposed** (3.4) |
-| [020](#adr-020-testing-and-ci-stack) | Testing and CI stack | Partly accepted (4.3 part 1); rest **Proposed** (4.1–4.3) |
+| [020](#adr-020-testing-and-ci-stack) | Testing and CI stack | Partly accepted (4.3 part 1, 4.1 A); rest **Proposed** (4.1 B, 4.3 B) |
 | [021](#adr-021-runtime-and-framework-versions) | Runtime and framework versions | Accepted (5.4 B) |
 | [022](#adr-022-native-rtcpeerconnection-instead-of-simple-peer) | Native `RTCPeerConnection` instead of simple-peer | **Proposed**, gated (1.6) |
 
@@ -377,7 +377,7 @@ Last updated: 2026-12-08.
 
 ### ADR-020: Testing and CI stack
 
-**Status.** Partly accepted: the CI workflow (lint, type-check, build) and the Playwright E2E smoke tests (CI `e2e` job) exist; Vitest is still proposed · [ROADMAP 4.1–4.3](./ROADMAP.md#-phase-4-engineering-quality)
+**Status.** Partly accepted: the CI workflow (lint, type-check, build, client unit tests) and the Playwright E2E smoke tests (CI `e2e` job) exist. Vitest is accepted for the client (`npm test`, unit step in CI, 4.1 A); server Vitest is still proposed (4.1 B) · [ROADMAP 4.1–4.3](./ROADMAP.md#-phase-4-engineering-quality)
 
 **Decision.**
 - **Vitest** for unit tests in both packages (frame codec, chunking, hashing, speed/ETA, truncate) and for server integration tests with `socket.io-client` against a server on a random port.
