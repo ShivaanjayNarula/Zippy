@@ -60,9 +60,9 @@
     "semantic_hash": "56fd1d8def6cd8dff98104d22f89857d"
   },
   "Client/app/ShareCard.tsx": {
-    "mtime": 1796900877.820011,
-    "seen": 1796900911.308692,
-    "ast_hash": "d676eafb750af28d3f1a0ff8e2081c47",
+    "mtime": 1796901924.1525352,
+    "seen": 1796902021.763961,
+    "ast_hash": "59c586f4cf425b8fa43d14c66919762d",
     "semantic_hash": ""
   },
   "Client/app/ShareLink.tsx": {
@@ -444,9 +444,9 @@
     "semantic_hash": ""
   },
   "Client/e2e/smoke.spec.ts": {
-    "mtime": 1796890095.9809544,
-    "seen": 1796894499.320687,
-    "ast_hash": "4df19e0003d144529eab90adf25f555b",
+    "mtime": 1796901878.2699459,
+    "seen": 1796902021.764,
+    "ast_hash": "895b0789de4b00e35a887fdd65aef1d3",
     "semantic_hash": ""
   },
   "Client/lib/transfer/peer.ts": {
@@ -501,6 +501,18 @@
     "mtime": 1796900915.444825,
     "seen": 1796900924.169306,
     "ast_hash": "bc16deb148c003c881d252e6b1443200",
+    "semantic_hash": ""
+  },
+  "Client/bench/results/after-1.1.json": {
+    "mtime": 1796901590.423376,
+    "seen": 1796902021.763978,
+    "ast_hash": "0ce4855380579767b1c2a5f3a7853964",
+    "semantic_hash": ""
+  },
+  "Client/bench/results/after-1.1.md": {
+    "mtime": 1796901590.4234586,
+    "seen": 1796902021.764031,
+    "ast_hash": "9f166c1842ebc55b4acdb36e268b56ed",
     "semantic_hash": ""
   },
   "Client/package-lock.json": {
