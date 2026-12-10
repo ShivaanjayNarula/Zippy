@@ -1,0 +1,9 @@
+{
+  "path": ["app", "lib", "components", "tests", "e2e", "bench"],
+  "minLines": 5,
+  "minTokens": 50,
+  "threshold": 0,
+  "ignore": ["**/node_modules/**", "**/.next/**", "**/test-results/**", "**/bench/results/**"],
+  "reporters": ["console"],
+  "gitignore": true
+}

@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 const run = promisify(execFile);
 
 /** Resident memory (bytes) of a process and all its descendants. macOS and Linux (`ps` reports RSS in KiB). */
-export async function treeRss(rootPid: number): Promise<number> {
+async function treeRss(rootPid: number): Promise<number> {
   const { stdout } = await run("ps", ["-A", "-o", "pid=,ppid=,rss="]);
   const children = new Map<number, number[]>();
   const rss = new Map<number, number>();
