@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
-    "bench": "playwright test --project=bench"
+    "bench": "playwright test --project=bench",
+    "e2e": "playwright test --project=e2e"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.2",

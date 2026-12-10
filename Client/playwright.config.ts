@@ -1,17 +1,28 @@
 import { defineConfig } from "@playwright/test";
+import { webrtcLaunchOptions } from "./tests/support/browser";
 
-const CLIENT_PORT = 3000;
-const SERVER_PORT = 8000;
+// Override to run beside dev servers on 3000/8000.
+const CLIENT_PORT = Number(process.env.PW_CLIENT_PORT ?? 3000);
+const SERVER_PORT = Number(process.env.PW_SERVER_PORT ?? 8000);
 
 /**
  * Starts the real signaling server and a production build of the client, then runs
  * Playwright projects against them. "bench" is the transfer benchmark (ROADMAP 4.5);
- * the end-to-end tests (ROADMAP 4.2) add an "e2e" project here.
+ * "e2e" is the end-to-end smoke suite (ROADMAP 4.2, `npm run e2e`).
  */
 export default defineConfig({
   reporter: [["list"]],
   use: { baseURL: `http://localhost:${CLIENT_PORT}` },
-  projects: [{ name: "bench", testDir: "./bench", testMatch: /.*\.bench\.ts$/ }],
+  projects: [
+    { name: "bench", testDir: "./bench", testMatch: /.*\.bench\.ts$/ },
+    {
+      name: "e2e",
+      testDir: "./e2e",
+      testMatch: /.*\.spec\.ts$/,
+      retries: 0,
+      use: { launchOptions: webrtcLaunchOptions, trace: "retain-on-failure" },
+    },
+  ],
   webServer: [
     {
       command: "node index.js",
