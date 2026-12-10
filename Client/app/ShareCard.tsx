@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Check, CopyIcon } from "lucide-react";
 import { useSocket } from "./SocketProvider";
 import toast from "react-hot-toast";
-import Peer from "simple-peer";
+import { createPeer, type PeerConnection, type PeerMessage } from "@/lib/transfer/peer";
 import FileUpload from "./FileUpload";
 import FileUploadBtn from "./FileUploadButton";
 import FileDownload from "./FileDownload";
@@ -32,7 +32,7 @@ const ShareCard = () => {
   const [isLoading, setisLoading] = useState(false);
   const [isCopied, setisCopied] = useState(false);
   const [currentConnection, setcurrentConnection] = useState(false);
-  const peerRef = useRef<any>(null);
+  const peerRef = useRef<PeerConnection | undefined>(undefined);
   const sendingRef = useRef(false);
   const [userId, setuserId] = useState<any>();
   const [signalingData, setsignalingData] = useState<any>();
@@ -78,18 +78,25 @@ const ShareCard = () => {
         uniqueId: userDetails.userId,
       });
     };
+    const onSignaling = (data: any) => {
+      setacceptCaller(true);
+      setsignalingData(data);
+      setpartnerId(data.from);
+    };
+    const onCallAccepted = (data: any) => {
+      const peer = peerRef.current?.peer;
+      if (!peer || peer.destroyed) return;
+      peer.signal(data.signalData);
+      setterminateCall(true);
+    };
     userDetails.socket.on("connect", register);
+    userDetails.socket.on("signaling", onSignaling);
+    userDetails.socket.on("callAccepted", onCallAccepted);
     if (userDetails.socket.connected) register();
 
     if (searchParams.get("code")) {
       setpartnerId(String(searchParams.get("code")));
     }
-
-    userDetails.socket.on("signaling", (data: any) => {
-      setacceptCaller(true);
-      setsignalingData(data);
-      setpartnerId(data.from);
-    });
 
     workerRef.current?.addEventListener("message", (event: any) => {
       if (event.data?.progress) {
@@ -100,82 +107,68 @@ const ShareCard = () => {
         setfileReceiving(false);
       }
     });
-    console.log(userDetails.socket);
 
     return () => {
       userDetails.socket.off("connect", register);
-      peerRef.current?.destroy();
-      if (peerRef.current) {
-        setacceptCaller(false);
-        setacceptCaller(false);
-        userDetails.socket.off();
-      }
+      userDetails.socket.off("signaling", onSignaling);
+      userDetails.socket.off("callAccepted", onCallAccepted);
+      peerRef.current?.peer.destroy();
       workerRef.current?.terminate();
     };
   }, []);
 
   // Both sides: the data channel is open, so the connection is real (B4).
-  const onPeerConnected = (peer: Peer.Instance) => {
+  const onPeerConnected = (connection: PeerConnection) => {
     setisLoading(false);
     sendingRef.current = false;
     setfileSending(false);
     setcurrentConnection(true);
-    userDetails.setpeerState(peer);
+    userDetails.setpeerState(connection);
     toast.success(`Successful connection with ${partnerId}`);
   };
 
-  const callUser = () => {
-    const peer = new Peer({
-      initiator: true,
-      trickle: false,
-      config: {
-        iceServers: [
-          {
-            urls: "turn:openrelay.metered.ca:80",
-            username: "openrelayproject",
-            credential: "openrelayproject",
-          },
-          {
-            urls: "turn:numb.viagenie.ca",
-            credential: "muazkh",
-            username: "webrtc@live.com",
-          },
-        ],
-      },
-    });
-    peerRef.current = peer;
+  const handleFileMessage = (message: PeerMessage) => {
+    if (message.chunk) {
+      setfileReceiving(true);
+      handleReceivingData(message.chunk);
+    } else if (message.done) {
+      handleReceivingData(message);
+      toast.success("File received successfully");
+    } else if (message.info) {
+      handleReceivingData(message);
+    }
+  };
+
+  const startPeer = (initiator: boolean): PeerConnection => {
+    const connection = createPeer({ initiator });
+    const previous = peerRef.current;
+    peerRef.current = connection;
+    previous?.peer.destroy();
+    const { peer } = connection;
 
     peer.on("signal", (data) => {
-      userDetails.socket.emit("send-signal", {
-        from: userDetails.userId,
-        signalData: data,
-        to: partnerId,
-      });
-    });
-
-    peer.on("data", (data) => {
-      const parsedData = JSON.parse(data);
-
-      if (parsedData.chunk) {
-        setfileReceiving(true);
-        handleReceivingData(parsedData.chunk);
-      } else if (parsedData.done) {
-        handleReceivingData(parsedData);
-        toast.success("File received successfully");
-      } else if (parsedData.info) {
-        handleReceivingData(parsedData);
+      if (initiator) {
+        userDetails.socket.emit("send-signal", {
+          from: userDetails.userId,
+          signalData: data,
+          to: partnerId,
+        });
+      } else {
+        userDetails.socket.emit("accept-signal", {
+          signalData: data,
+          to: partnerId,
+        });
+        setacceptCaller(false);
+        setterminateCall(true);
       }
     });
 
-    userDetails.socket.on("callAccepted", (data: any) => {
-      peer.signal(data.signalData);
-      setterminateCall(true);
-    });
+    connection.subscribe(handleFileMessage);
 
-    peer.on("connect", () => onPeerConnected(peer));
+    peer.on("connect", () => onPeerConnected(connection));
 
     peer.on("close", () => {
-      setpartnerId("");
+      if (peerRef.current !== connection) return;
       setcurrentConnection(false);
       toast.error(`${partnerId} disconnected`);
       setfileUpload(false);
@@ -187,55 +180,16 @@ const ShareCard = () => {
     peer.on("error", (err) => {
       console.log(err);
     });
+
+    return connection;
+  };
+
+  const callUser = () => {
+    startPeer(true);
   };
 
   const acceptUser = () => {
-    const peer = new Peer({
-      initiator: false,
-      trickle: false,
-    });
-
-    peerRef.current = peer;
-    peer.on("signal", (data) => {
-      userDetails.socket.emit("accept-signal", {
-        signalData: data,
-        to: partnerId,
-      });
-      setacceptCaller(false);
-      setterminateCall(true);
-    });
-
-    peer.on("connect", () => onPeerConnected(peer));
-
-    peer.on("data", (data) => {
-      const parsedData = JSON.parse(data);
-
-      if (parsedData.chunk) {
-        setfileReceiving(true);
-        handleReceivingData(parsedData.chunk);
-      } else if (parsedData.done) {
-        handleReceivingData(parsedData);
-        toast.success("File received successfully");
-      } else if (parsedData.info) {
-        handleReceivingData(parsedData);
-      }
-    });
-
-    peer.signal(signalingData.signalData);
-
-    peer.on("close", () => {
-      setpartnerId("");
-      setcurrentConnection(false);
-      toast.error(`${partnerId} disconnected`);
-      setfileUpload(false);
-      setterminateCall(false);
-      setpartnerId("");
-      userDetails.setpeerState(undefined);
-    });
-
-    peer.on("error", (err) => {
-      console.log(err);
-    });
+    startPeer(false).peer.signal(signalingData.signalData);
   };
 
   const handleConnectionMaking = () => {
@@ -275,9 +229,10 @@ const ShareCard = () => {
   }
 
   const handleWebRTCUpload = () => {
-    const peer = peerRef.current;
-    if (!peer || !currentConnection || sendingRef.current) return;
+    const connection = peerRef.current;
+    if (!connection || !currentConnection || sendingRef.current) return;
     sendingRef.current = true;
+    const { peer } = connection;
     const file = fileUpload[0];
     const chunkSize = 16 * 1024;
     let offset = 0;
@@ -296,7 +251,7 @@ const ShareCard = () => {
           fileSize: file.size,
           fileType: file.type,
         };
-        peer.write(JSON.stringify(fileInfo));
+        connection.send(fileInfo);
       }
 
       reader.onload = (event) => {
@@ -309,7 +264,7 @@ const ShareCard = () => {
             chunk: Array.from(uint8ArrayChunk),
             progress: (offset / file.size) * 100,
           };
-          peer.write(JSON.stringify(progressPayload));
+          connection.send(progressPayload);
           setfileUploadProgress((offset / file.size) * 100);
 
           offset += chunkSize;
@@ -317,14 +272,12 @@ const ShareCard = () => {
           if (offset < file.size) {
             readAndSendChunk();
           } else {
-            peer.write(
-              JSON.stringify({
-                done: true,
-                fileName: file.name,
-                fileSize: file.size,
-                fileType: file.type,
-              })
-            );
+            connection.send({
+              done: true,
+              fileName: file.name,
+              fileSize: file.size,
+              fileType: file.type,
+            });
             setfileUploadProgress(100);
             sendingRef.current = false;
             setfileSending(false);
@@ -424,7 +377,7 @@ const ShareCard = () => {
                         type="button"
                         // className="p-4 w-[160px] text-red-600 border-red-400 hover:bg-red-300 animate-in slide-in-from-right-[30px]"
                         onClick={() => {
-                          peerRef.current.destroy();
+                          peerRef.current?.peer.destroy();
                         }}
                       >
                         Terminate

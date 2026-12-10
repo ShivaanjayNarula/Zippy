@@ -46,8 +46,8 @@ Read the relevant doc before changing behaviour, and **update it in the same PR*
 
 - **One roadmap item → one GitHub issue → one branch → one PR.** Don't bundle items. Issues #1–#33 (and newer ones for later items) map to roadmap items, and each item in ROADMAP.md links its issue. [#34](https://github.com/ShivaanjayNarula/Zippy/issues/34) tracks them in the recommended order; tick it when a PR merges.
 - Follow the **recommended order** in ROADMAP.md.
-  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4/B5/B6/B7/B9/B10, security patches (5.4 A), SDP logging removal (2.6 A), the Next.js 16 / React 19 / Node 24 major upgrade (5.4 B), accessible names with stable selectors (4.6), and E2E smoke (4.2 A).
-  - Next: 1.0 (one peer module), then unit tests and CI guards (4.1 A, 4.3 B) before the rest of Phase 1. The server moves to TypeScript (2.1) and gets the origin check (2.3) before 1.5.
+  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4/B5/B6/B7/B9/B10, one peer module (1.0, fixes B2 and B8), security patches (5.4 A), SDP logging removal (2.6 A), the Next.js 16 / React 19 / Node 24 major upgrade (5.4 B), accessible names with stable selectors (4.6), and E2E smoke (4.2 A).
+  - Next: unit tests and CI guards (4.1 A, 4.3 B) before the rest of Phase 1. The server moves to TypeScript (2.1) and gets the origin check (2.3) before 1.5.
   - If an item's dependency in this order isn't done, flag it.
 - Branch: `<type>/<id>-<slug>`, e.g. `perf/1.1-binary-chunks`. Never commit straight to `main`.
 - Issue title: `[<id>] <title>`. PR body: `Closes #<n>`, what changed, how it was tested, which docs were updated.
@@ -84,10 +84,11 @@ Client/   Next.js 16 App Router, React 19, TS strict, Tailwind, shadcn/ui (new-y
   app/AppToaster.tsx   The only toast outlet (react-hot-toast) + Render cold-start notice
   app/share/page.tsx   /share route: <Suspense><SocketProvider><Share/></SocketProvider></Suspense>
   app/SocketProvider.tsx  Socket context: socket.io client, nanoid(10) token, shared peer
-  app/ShareCard.tsx    Core logic: signaling, peer setup, file send/receive (~480 lines)
+  app/ShareCard.tsx    Core logic: signaling, file send/receive (~440 lines)
   app/receiveWorker.ts Web Worker that collects received chunks into a Blob
   app/FileUpload.tsx, FileUploadButton.tsx, FileDownload.tsx, truncate.ts
   app/Chat.tsx         Chat over the same data channel
+  lib/transfer/peer.ts Peer setup for caller and callee: one simple-peer, ICE (caller only), one data listener fanning out to subscribers
   app/ShareLink.tsx    Share dialog with link + QR code; buildShareUrl() is the only place share URLs are made
   components/ui/       shadcn primitives + Aceternity-style effects (copied-in source); LoadingDots in dots.tsx
   tests/support/       Playwright helpers shared by bench and E2E: SharePage (role/label selectors, no CSS or test ids), test files, browser settings
@@ -129,12 +130,11 @@ curl localhost:8000/   # "hello from server"
 - The root `.gitignore` covers `.DS_Store`, `.idea/`, `.env*` and `node_modules/`. Never commit an `.env`; add a `.env.example` instead.
 - `simple-peer` may hand text messages to `on("data")` as a `Buffer`. Don't tell control messages from file bytes by `typeof`; the v2 protocol uses a 1-byte frame type (ADR-013).
 - The current wire format JSON-encodes bytes (`Array.from(uint8)`), there is no backpressure, and the receiver holds the whole file in memory. That's Phase 1, not a style issue to fix in passing.
-- Peers use `trickle: false`. The caller's ICE config (dead/demo TURN, no STUN) replaces simple-peer's default; the callee passes none and gets simple-peer's default STUN. Phase 1.5.
-- Known bugs: B2, B8 and B11 in ROADMAP.md (duplicate listeners, chat history across sessions, token unreachable after a reconnect when the old socket disconnects late). Also the worker uses chunk size 16 000 vs the sender's 16 384, so receive progress stops short of 100% (≈ 97% computed, 92–97% observed; ROADMAP 1.1 counts bytes instead).
+- Peers use `trickle: false`. Only the caller passes ICE servers (`ICE_SERVERS` in `lib/transfer/peer.ts`, dead/demo TURN, no STUN), which replace simple-peer's default; the callee passes none and gets simple-peer's default STUN. Phase 1.5.
+- Known bugs: B11, B12 (unconfirmed) and B13 in ROADMAP.md (token unreachable after a reconnect when the old socket disconnects late; SHA mismatch under load; socket stays connected after leaving /share). Also the worker uses chunk size 16 000 vs the sender's 16 384, so receive progress stops short of 100% (≈ 97% computed, 92–97% observed; ROADMAP 1.1 counts bytes instead).
 - The server trusts the `socketId` sent by the client. Never add logging of SDP, ICE candidates or tokens.
 - Toasts: `react-hot-toast` only, through the single `<AppToaster />` in the root layout. Another `<Toaster />` would show every toast twice.
 - `components/ui/` is copied shadcn/Aceternity code. Compose it rather than rewriting it, and delete anything that becomes unused.
-- Existing duplication to remove, not copy: `callUser` and `acceptUser` in `ShareCard.tsx` repeat the same `data`/`close`/`error` handlers (fixed by ROADMAP 1.0).
 - Dependencies: client `npm audit --omit=dev` reports only `ws` (via socket.io-client → engine.io-client; Node-only path, browsers use native WebSocket; no fix in range). Server reports 2 moderate (`minimatch` via `nodemon`; no in-range fix; nodemon moves to dev in 2.7). `images.unoptimized` stays on by choice. Don't add packages with known advisories.
 
 ## graphify

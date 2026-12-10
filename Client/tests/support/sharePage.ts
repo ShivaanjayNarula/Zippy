@@ -36,6 +36,26 @@ export class SharePage {
     await expect(this.page.getByText(`Connected to ${peerToken}`)).toBeVisible({ timeout: 30_000 });
   }
 
+  /** Either side: end the connection with the Terminate button. */
+  async terminate() {
+    await this.page.getByRole("button", { name: "Terminate" }).click();
+  }
+
+  /** Leave /share by client-side navigation (Navbar home link), so React unmount cleanup runs. */
+  async goHome() {
+    await this.page.getByRole("link", { name: /^Z\s*i\s*p\s*p\s*y$/ }).click();
+    await this.page.waitForURL((url) => url.pathname === "/");
+  }
+
+  async waitUntilDisconnected() {
+    await expect(this.page.getByRole("status", { name: "Connection Status" })).toHaveText("No connection", { timeout: 30_000 });
+  }
+
+  /** How many times a chat message with this text is shown. */
+  chatMessageCount(text: string): Promise<number> {
+    return this.page.getByText(text, { exact: true }).count();
+  }
+
   /** Sender side: pick the file to send (separate from startUpload so timing can exclude it). */
   async chooseFile(path: string) {
     await this.page.locator('input[type="file"]').setInputFiles(path);

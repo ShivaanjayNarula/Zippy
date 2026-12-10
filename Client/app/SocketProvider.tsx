@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import { io } from "socket.io-client";
 import { Socket } from "socket.io-client/debug";
+import type { PeerConnection } from "@/lib/transfer/peer";
 
 const SocketContext = createContext<any>({});
 
@@ -15,10 +16,8 @@ export const useSocket = () => {
   const socket: {
     socket: Socket;
     userId: any;
-    SocketId: any;
-    setSocketId: any;
-    peerState: any;
-    setpeerState: any;
+    peerState: PeerConnection | undefined;
+    setpeerState: (connection: PeerConnection | undefined) => void;
   } = useContext(SocketContext);
   return socket;
 };
@@ -27,14 +26,13 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
   const socket = useMemo(() => {
     return io(String(process.env.NEXT_PUBLIC_SOCKET_SERVER_URL));
   }, []);
-  const [peerState, setpeerState] = useState<any>();
-  const [SocketId, setSocketId] = useState<any>(socket);
+  const [peerState, setpeerState] = useState<PeerConnection | undefined>();
   const userId = useMemo(() => {
     return nanoid(10);
   }, []);
   return (
     <SocketContext.Provider
-      value={{ socket, userId, SocketId, setSocketId, peerState, setpeerState }}
+      value={{ socket, userId, peerState, setpeerState }}
     >
       {children}
     </SocketContext.Provider>

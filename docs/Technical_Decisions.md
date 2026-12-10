@@ -154,7 +154,7 @@ Last updated: 2026-12-08.
 
 **Context.** Peers behind symmetric NAT or strict firewalls can't connect directly.
 
-**Decision.** The caller's `Peer` config lists two free public TURN servers with credentials in the source ([ShareCard.tsx:128-145](../Client/app/ShareCard.tsx#L128-L145)). The callee uses `simple-peer`'s defaults.
+**Decision.** The caller's `Peer` config lists two free public TURN servers with credentials in the source (`ICE_SERVERS` in [peer.ts](../Client/lib/transfer/peer.ts#L3-L14)). The callee uses `simple-peer`'s defaults. One `createPeer()` ([peer.ts](../Client/lib/transfer/peer.ts#L25-L31)) builds both, and passes the list only when `initiator` is true. Giving the callee the list would make it wait for simple-peer's ICE timeout (about 5 s) on every accept ([ROADMAP 1.0](./ROADMAP.md#10-one-peer-module-shared-by-caller-and-callee)).
 
 **Consequences.**
 - ➕ Zero cost.

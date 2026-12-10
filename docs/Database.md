@@ -78,11 +78,11 @@ All browser state is in React component memory and disappears on refresh.
 |---|---|---|
 | Own token (`userId`) | `SocketProvider` context, `useMemo(() => nanoid(10))` | Until the page reloads. Reloading gives a new token |
 | Partner token, connection flags | `ShareCard` `useState` | Page |
-| Active peer | `SocketProvider.peerState` and `ShareCard.peerRef` | Until `close` |
+| Active peer | `SocketProvider.peerState` and `ShareCard.peerRef`, both a `PeerConnection` from `lib/transfer/peer.ts` | Until `close`, or until a newer peer replaces it |
 | Selected file (`FileList`) | `ShareCard.fileUpload` | Until a new file is picked or the peer closes |
 | Received chunks | Worker `chunks: Uint8Array[]` | Until `done`, then moved into a Blob. Replaced by streaming to disk in [1.3](./ROADMAP.md#13-stream-received-files-to-disk) |
 | Received file | `ShareCard.downloadFile` (`Blob`) | Until the next file or reload. Not freed explicitly |
-| Chat history | `Chat.messages` | Page |
+| Chat history | `Chat.messages` | Until the peer changes (cleared for each new peer, B8) |
 | Theme | `next-themes` (`localStorage` key `theme`) | Persistent. The only persisted value |
 
 ---

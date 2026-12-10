@@ -23,12 +23,12 @@ Payload types are in [API.md](./API.md).
 
 | Event | Direction | Emitted in | Handled in | Used by client? |
 |---|---|---|---|---|
-| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:81](../Client/app/ShareCard.tsx#L81) | ✅ |
+| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:92](../Client/app/ShareCard.tsx#L92) | ✅ |
 | `details` | C → S | [ShareCard.tsx:76](../Client/app/ShareCard.tsx#L76) | [index.js:52](../Server/index.js#L52) | ✅ |
-| `send-signal` | C → S | [ShareCard.tsx:149](../Client/app/ShareCard.tsx#L149) | [index.js:60](../Server/index.js#L60) | ✅ |
-| `signaling` | S → C | [index.js:63](../Server/index.js#L63) | [ShareCard.tsx:88](../Client/app/ShareCard.tsx#L88) | ✅ |
-| `accept-signal` | C → S | [ShareCard.tsx:200](../Client/app/ShareCard.tsx#L200) | [index.js:70](../Server/index.js#L70) | ✅ |
-| `callAccepted` | S → C | [index.js:73](../Server/index.js#L73) | [ShareCard.tsx:170](../Client/app/ShareCard.tsx#L170) | ✅ |
+| `send-signal` | C → S | [ShareCard.tsx:151](../Client/app/ShareCard.tsx#L151) | [index.js:60](../Server/index.js#L60) | ✅ |
+| `signaling` | S → C | [index.js:63](../Server/index.js#L63) | [ShareCard.tsx:93](../Client/app/ShareCard.tsx#L93) | ✅ |
+| `accept-signal` | C → S | [ShareCard.tsx:157](../Client/app/ShareCard.tsx#L157) | [index.js:70](../Server/index.js#L70) | ✅ |
+| `callAccepted` | S → C | [index.js:73](../Server/index.js#L73) | [ShareCard.tsx:94](../Client/app/ShareCard.tsx#L94) | ✅ |
 | `disconnect` | built-in, server | socket.io | [index.js:79](../Server/index.js#L79) | ✅ |
 | `joinRoom` | C → S | none | [index.js:41](../Server/index.js#L41) | ❌ dead code |
 | `ack` | S → C | [index.js:44](../Server/index.js#L44) | none | ❌ dead code |
@@ -52,25 +52,25 @@ Payload types are in [API.md](./API.md).
 |---|---|---|
 | `connect` | `ShareCard` mount as `register`, which also runs once on mount if the socket is already connected | `socket.off("connect", register)` in the mount effect cleanup |
 | `signaling` | `ShareCard` mount | same |
-| `callAccepted` | each `callUser()` call | never individually. Repeated connect attempts add duplicate listeners ([ROADMAP B2](./ROADMAP.md#bugs-found-in-code-review)) |
+| `callAccepted` | `ShareCard` mount, once. Routed to the current peer in `peerRef`, and ignored if that peer is destroyed | `socket.off("callAccepted", ...)` in the same cleanup. Connect clicks no longer add listeners ([ROADMAP B2](./ROADMAP.md#bugs-found-in-code-review)) |
 
 ---
 
 ## 2. simple-peer events
 
-Both peers are created with `trickle: false`, so `signal` fires once per side.
+Both peers are created by `createPeer()` in `lib/transfer/peer.ts` with `trickle: false`, so `signal` fires once per side. `startPeer` is the only place these events are wired, for both sides.
 
-| Event | Caller (`callUser`) | Callee (`acceptUser`) |
+| Event | Caller (`callUser()`, `startPeer(true)`) | Callee (`acceptUser()`, `startPeer(false)`) |
 |---|---|---|
 | `signal` | Emit `send-signal` with the offer | Emit `accept-signal` with the answer; hide the accept button; status shows "Connecting to …" |
-| `data` | Parse JSON; dispatch file messages | Same |
-| `close` | Reset partner, connection, upload state; toast "<id> disconnected"; `setpeerState(undefined)` | Same |
+| `data` | `createPeer` parses JSON once and fans out to subscribers: `ShareCard` dispatches file messages, `Chat` takes chat | Same |
+| `close` | Reset partner, connection, upload state; toast "<id> disconnected"; `setpeerState(undefined)` | Same. A `close` from a replaced peer is ignored |
 | `error` | `console.log(err)` | Same |
 | `connect` | `onPeerConnected`: stop spinner, status "Connected to …", publish peer via `setpeerState`, toast success | Same |
 
 Success is reported only on `connect`, when the data channel is open, on both sides (fixed in B4, [#33](https://github.com/ShivaanjayNarula/Zippy/issues/33)). Connection errors are still only logged; surfacing them is [ROADMAP 2.4](./ROADMAP.md#24-validate-inputs-and-report-errors).
 
-`Chat` adds its own `data` listener to `peerState` whenever `peerState` changes. It is never removed.
+`Chat` subscribes to `peerState` with `PeerConnection.subscribe` in an effect and returns the unsubscribe as cleanup. It clears its message list when the peer changes (B8).
 
 ---
 
@@ -142,8 +142,8 @@ Notes:
 | Click share icon | `ShareLink` | Open dialog with link and QR code |
 | Click link icon in dialog | `ShareLink` | Copy share URL; toast "Link copied", or "Couldn't copy the link" on failure |
 | Type in "Peer's Token" | `ShareCard` | `setpartnerId` |
-| Click **Connect** | `ShareCard` | Own token → toast "That's your own token" (no call); otherwise validate length is 10, then `callUser()` |
-| Click "Click here to connect to …" | `ShareCard` footer | `acceptUser()` |
+| Click **Connect** | `ShareCard` | Own token → toast "That's your own token" (no call); otherwise validate length is 10, then `callUser()` (`startPeer(true)`) |
+| Click "Click here to connect to …" | `ShareCard` footer | `acceptUser()` (`startPeer(false)`) |
 | Click **Terminate** | `ShareCard` | `peerRef.current.destroy()` → `close` on both sides |
 | Click **Select File** | `FileUploadButton` | Opens hidden `<input type="file">` |
 | File chosen | `FileUploadButton` | `setfileUpload(e.target.files)` |

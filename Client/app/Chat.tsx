@@ -16,29 +16,21 @@ const Chat = () => {
       setMessages(newMessages);
       setNewMessage("");
 
-      const peer = Socket.peerState;
-      if (peer) {
-        const messageData = {
-          type: "messages",
-          text: newMessage,
-          sender: "other",
-        };
-        peer.send(JSON.stringify(messageData));
-      }
+      Socket.peerState?.send({
+        type: "messages",
+        text: newMessage,
+        sender: "other",
+      });
     }
   };
 
   useEffect(() => {
-    const peer = Socket.peerState;
-
-    if (peer) {
-      peer.on("data", (data: any) => {
-        const receivedMessage = JSON.parse(data);
-        if (receivedMessage.text) {
-          setMessages((prevMessages) => [...prevMessages, receivedMessage]);
-        }
-      });
-    }
+    setMessages([]);
+    return Socket.peerState?.subscribe((message) => {
+      if (message.text) {
+        setMessages((prevMessages) => [...prevMessages, message]);
+      }
+    });
   }, [Socket.peerState]);
 
   React.useEffect(() => {

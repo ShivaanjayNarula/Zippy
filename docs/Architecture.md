@@ -36,9 +36,9 @@ flowchart LR
 |---|---|
 | Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L32-L34)) |
 | Discovery / signaling | Socket.io server, in-memory maps ([index.js](../Server/index.js#L36-L86)) |
-| File transfer | WebRTC data channel via `simple-peer` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L277-L340)) |
+| File transfer | WebRTC data channel via `simple-peer` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L216-L293)) |
 | File reassembly | Dedicated Web Worker ([receiveWorker.ts](../Client/app/receiveWorker.ts)) |
-| Chat | Same WebRTC data channel ([Chat.tsx](../Client/app/Chat.tsx)) |
+| Chat | Same WebRTC data channel, sent through the same `peer.write` queue as file chunks ([Chat.tsx](../Client/app/Chat.tsx)) |
 | Persistence | None. See [Database.md](./Database.md) |
 
 ## 2. Repository layout
@@ -57,7 +57,7 @@ Zippy/
 │   │   ├── SocketProvider.tsx  Socket context provider: socket.io client, userId, shared peer
 │   │   ├── AppToaster.tsx      The single react-hot-toast outlet + Render cold-start notice
 │   │   ├── Share.tsx           Share page layout: ShareCard + Chat + background effects
-│   │   ├── ShareCard.tsx       Core logic: signaling, peer setup, file send/receive
+│   │   ├── ShareCard.tsx       Core logic: signaling, file send/receive (peer setup is in lib/transfer/peer.ts)
 │   │   ├── Chat.tsx            Text chat over the data channel
 │   │   ├── FileUpload.tsx / FileUploadButton.tsx / FileDownload.tsx   File upload row, file picker, file download row
 │   │   ├── ShareLink.tsx       Share dialog: link + QR code
@@ -66,6 +66,7 @@ Zippy/
 │   │   └── Navbar, Footer, ThemeButton, ThemeProvider
 │   ├── components/ui/          shadcn/ui primitives, Aceternity-style visual effects, LoadingDots
 │   ├── lib/utils.ts            cn() class-name helper
+│   ├── lib/transfer/peer.ts    createPeer(): one simple-peer wrapper (caller ICE, one data listener, subscribers); used by ShareCard and Chat (1.0)
 │   ├── tests/support/          Playwright helpers shared by the benchmark and E2E tests
 │   ├── bench/                  Transfer benchmark (ROADMAP 4.5), results in bench/results/
 │   ├── e2e/                    Playwright E2E smoke tests (ROADMAP 4.2 A), run with `npm run e2e`
@@ -98,8 +99,8 @@ RootLayout (ThemeProvider, Navbar, AppToaster: react-hot-toast outlet + cold-sta
 
 ### State ownership
 
-- **`SocketProvider` (context)** owns the long-lived objects: one Socket.io connection per page load (`useMemo`), the user's 10-character token, and `peerState`, the active `simple-peer` instance shared with `Chat`.
-- **`ShareCard`** owns everything else in local `useState`: partner token, connection flags, selected file, upload/download progress, and the received Blob. It also owns the Web Worker (`workerRef`) and the peer (`peerRef`).
+- **`SocketProvider` (context)** owns the long-lived objects: one Socket.io connection per page load (`useMemo`), the user's 10-character token, and `peerState`, the active `PeerConnection` from `lib/transfer/peer.ts`, shared with `Chat`.
+- **`ShareCard`** owns everything else in local `useState`: partner token, connection flags, selected file, upload/download progress, and the received Blob. It also owns the Web Worker (`workerRef`) and the current `PeerConnection` (`peerRef`), created by `createPeer()` in `lib/transfer/peer.ts`.
 - Nothing is stored in `localStorage`, cookies or the URL except the optional `?code=` query parameter used to pre-fill the partner token.
 
 ### Web Worker
@@ -132,11 +133,11 @@ sequenceDiagram
     A->>S: connect, then emit details {socketId, uniqueId: tokenA}
     B->>S: connect, then emit details {socketId, uniqueId: tokenB}
     Note over A,B: A shares tokenA by copy, link (/share?code=tokenA) or QR
-    B->>B: new Peer({initiator:true, trickle:false})
+    B->>B: createPeer({initiator:true}) (trickle:false)
     B->>S: send-signal {from: tokenB, to: tokenA, signalData: offer}
     S->>A: signaling {from: tokenB, to: tokenA, signalData: offer}
     A->>A: show "Click here to connect to tokenB"
-    A->>A: new Peer({initiator:false, trickle:false}).signal(offer)
+    A->>A: createPeer({initiator:false}).peer.signal(offer)
     A->>S: accept-signal {to: tokenB, signalData: answer}
     S->>B: callAccepted {to: tokenB, signalData: answer}
     B->>B: peer.signal(answer)
@@ -152,11 +153,11 @@ sequenceDiagram
 ```
 Sender                                                   Receiver
 ──────                                                   ────────
-File.slice(offset, offset+16KiB)                         peer.on("data")
+File.slice(offset, offset+16KiB)                         createPeer data fan-out
   → FileReader.readAsArrayBuffer                           → JSON.parse
   → Uint8Array → Array.from (number[])                     → {info}  → worker.postMessage({status:"fileInfo", fileSize})
   → JSON.stringify({chunk, progress})                      → {chunk} → worker.postMessage(number[])
-  → peer.write(...)                                        → {done}  → worker.postMessage("download")
+  → send(...) → peer.write(...)                                        → {done}  → worker.postMessage("download")
   (repeat until offset ≥ size)                           worker: chunks.push(new Uint8Array(...))
   → peer.write({done:true, ...})                           → on "download": new Blob(chunks) → postMessage({blob})
                                                          main: setdownloadFile(blob) → user clicks → file-saver saveAs()
@@ -176,7 +177,7 @@ All four are addressed by [Phase 1 of the roadmap](./ROADMAP.md#-phase-1-fix-the
 |---|---|---|
 | Client | Vercel | Share links hard-code `https://zippy-two.vercel.app` ([ShareLink.tsx](../Client/app/ShareLink.tsx#L19)); `zippy-iota.vercel.app` appears only in a commented-out server line. The deployed domain isn't recorded in the repo (see [ROADMAP 3.3](./ROADMAP.md#33-qr-code-and-share-link-fixes)) |
 | Server | Render.com free plan, Docker | Toast text in [AppToaster.tsx](../Client/app/AppToaster.tsx); [Dockerfile](../Server/Dockerfile) exposes 8000 |
-| STUN/TURN | Caller: two public TURN entries hard-coded in the client (one dead), no STUN, because its `config` replaces simple-peer's default. Callee: no config, so simple-peer's default STUN (Google, Twilio), no TURN | [ShareCard.tsx](../Client/app/ShareCard.tsx#L128-L145) |
+| STUN/TURN | Caller: two public TURN entries hard-coded in the client (one dead), no STUN, because its `config` replaces simple-peer's default. Callee: no config, so simple-peer's default STUN (Google, Twilio), no TURN | [peer.ts](../Client/lib/transfer/peer.ts#L3-L14) |
 
 Render's free plan sleeps idle services, so the first socket connection after idle can take several seconds. The app warns about this with a toast on load.
 
