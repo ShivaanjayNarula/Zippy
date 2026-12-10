@@ -1,17 +1,17 @@
 # Graph Report - Zippy  (2026-12-10)
 
 ## Corpus Check
-- 72 files · ~45,333 words
+- 73 files · ~46,053 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 7 file(s) not represented in the graph (top: (none) 6, .ico 1)
 
 ## Summary
-- 589 nodes · 960 edges · 48 communities (27 shown, 21 thin omitted)
-- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 48 edges (avg confidence: 0.83)
+- 611 nodes · 1003 edges · 47 communities (27 shown, 20 thin omitted)
+- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 50 edges (avg confidence: 0.83)
 - Token cost: 290,805 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `c9e5a11f`
+- Built from commit: `d3a42ab3`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -26,6 +26,7 @@
 - layout.tsx
 - Data Channel Transfer Protocol
 - TypeScript Config
+- class-variance-authority
 - shadcn Config
 - Requirements and UX Items
 - Server Hardening Items
@@ -48,8 +49,8 @@
 - Receive Worker
 - eslint
 - AGENTS.md
-- clsx
-- socket.io-client
+- qrcode.react
+- @radix-ui/react-slot
 - CORS and Deployment
 - Unused Room Events
 - Bench Methodology
@@ -60,22 +61,20 @@
 - Rename Files Item
 - B9 Copy Bug
 - ADR-010 UI Stack
-- nanoid
 - react-dom@^19.3.1
-- simple-peer
 - @tsparticles/slim
 
 ## God Nodes (most connected - your core abstractions)
 1. `cn()` - 42 edges
 2. `ShareCard()` - 29 edges
 3. `react` - 28 edges
-4. `Button` - 19 edges
-5. `compilerOptions` - 16 edges
-6. `SharePage` - 14 edges
+4. `SharePage` - 20 edges
+5. `Button` - 19 edges
+6. `compilerOptions` - 16 edges
 7. `runOnce()` - 12 edges
 8. `ShareLink()` - 11 edges
 9. `Roadmap revision implementation plan` - 11 edges
-10. `Input` - 10 edges
+10. `with` - 10 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `/graphify skill trigger` --semantically_similar_to--> `graphify usage rule`  [INFERRED] [semantically similar]
@@ -103,23 +102,23 @@
 - **v0.1 ADRs replaced by proposed ADRs** — docs_technical_decisions_adr_005, docs_technical_decisions_adr_006, docs_technical_decisions_adr_007, docs_technical_decisions_adr_009 [EXTRACTED 1.00]
 - **v0.1 signaling handshake** — docs_api_details_event, docs_api_send_signal_event, docs_api_signaling_event, docs_api_accept_signal_event, docs_api_callaccepted_event [EXTRACTED 1.00]
 
-## Communities (48 total, 21 thin omitted)
+## Communities (47 total, 20 thin omitted)
 
 ### Community 0 - "Share UI Components"
 Cohesion: 0.06
-Nodes (69): Chat(), copyText(), FileDownload(), fileDownloadProps, FileUpload(), fileUploadProps, fileUploadBtn, FileUploadBtn() (+61 more)
+Nodes (70): Chat(), copyText(), FileDownload(), fileDownloadProps, FileUpload(), fileUploadProps, fileUploadBtn, FileUploadBtn() (+62 more)
 
 ### Community 1 - "Benchmark Harness"
 Cohesion: 0.06
-Nodes (21): PeakMemory, run, treeRss(), markdownTable(), median(), openSide(), runOnce(), RunResult (+13 more)
+Nodes (26): PeakMemory, run, treeRss(), markdownTable(), median(), openSide(), runOnce(), RunResult (+18 more)
 
 ### Community 2 - "Roadmap revision implementation plan"
 Cohesion: 0.05
 Nodes (41): /graphify skill trigger, Karpathy guidelines, Main-session workflow and agent roles (developer, qa, architect, docs), docs/ as source of truth, Gotchas (JSON-encoded bytes, no backpressure, trickle false, ICE per side), graphify usage rule, Known bugs B2 and B5-B10, Repo layout (Client, Server, docs) (+33 more)
 
 ### Community 3 - "CI Workflow"
-Cohesion: 0.06
-Nodes (36): defaults, env, name, runs-on, steps, concurrency, cancel-in-progress, group (+28 more)
+Cohesion: 0.05
+Nodes (45): defaults, env, name, runs-on, steps, concurrency, cancel-in-progress, group (+37 more)
 
 ### Community 4 - "Signaling Server"
 Cohesion: 0.06
@@ -127,15 +126,15 @@ Nodes (35): cors, dotenv, express, nodemon, socket.io, allowedOrigins, app, cors
 
 ### Community 5 - "dependencies"
 Cohesion: 0.10
-Nodes (21): dependencies, class-variance-authority@^0.7.1, framer-motion@^11.18.2, lucide-react@^0.577.0, next-themes@^0.4.6, @radix-ui/react-dialog@^1.3.2, @radix-ui/react-icons@^1.3.2, @radix-ui/react-label@^2.1.18 (+13 more)
+Nodes (20): dependencies, file-saver@^2.0.5, framer-motion@^11.18.2, lucide-react@^0.577.0, nanoid@^6.0.2, next-themes@^0.4.6, @radix-ui/react-dialog@^1.3.2, @radix-ui/react-icons@^1.3.2 (+12 more)
 
 ### Community 6 - "Client Dev Tooling"
-Cohesion: 0.13
-Nodes (15): devDependencies, postcss@^8, @types/file-saver@^2.0.7, @types/node@^24.19.4, @types/react@^19.3.3, @types/react-dom@^19.3.0, @types/simple-peer@^9.11.9, typescript@^5 (+7 more)
+Cohesion: 0.12
+Nodes (16): devDependencies, @playwright/test@^1.65.2, postcss@^8, @types/file-saver@^2.0.7, @types/node@^24.19.4, @types/react@^19.3.3, @types/react-dom@^19.3.0, @types/simple-peer@^9.11.9 (+8 more)
 
 ### Community 7 - "layout.tsx"
-Cohesion: 0.18
-Nodes (9): AppToaster(), inter, metadata, RootLayout(), Navbar(), ThemeButton(), ThemeProvider(), next@^16.5.1 (+1 more)
+Cohesion: 0.19
+Nodes (9): AppToaster(), inter, metadata, RootLayout(), Navbar(), ThemeProvider(), LettersPullUp(), next@^16.5.1 (+1 more)
 
 ### Community 8 - "Data Channel Transfer Protocol"
 Cohesion: 0.11
@@ -188,16 +187,16 @@ Cohesion: 0.25
 Nodes (8): details event, Socket.io API (v0.1), Signaling server (Express + Socket.io), Planned in-memory server state (code maps, rate limits), Reconnect registration race, uniqueIdMap (token to socket registry), userIdMap (socket to token), Socket.io event catalogue
 
 ### Community 22 - "Client npm Scripts"
-Cohesion: 0.29
-Nodes (7): scripts, bench, build, dev, lint, start, typecheck
+Cohesion: 0.25
+Nodes (8): scripts, bench, build, dev, e2e, lint, start, typecheck
 
 ### Community 23 - "Binary Frames"
 Cohesion: 0.29
 Nodes (7): 1.1 Send raw bytes, not JSON, 3.5 Transfer speed and time remaining, 5.6 Bundle and render performance, ADR-005 JSON-encoded chunks, ADR-007 Web Worker for chunk reassembly, ADR-013 Binary frames with typed control envelope, Frame format: 1-byte type tag (0x01 control, 0x02 data), FRAME_SIZE 16 KiB
 
 ### Community 24 - "Client/package.json"
-Cohesion: 0.14
-Nodes (13): file-saver@^2.0.5, qrcode.react@^4.2.0, @radix-ui/react-slot@^1.1.0, @tsparticles/engine@^3.5.0, engines, node, name, private (+5 more)
+Cohesion: 0.12
+Nodes (15): clsx@^2.1.1, @radix-ui/react-label@^2.1.18, simple-peer@^9.11.1, tailwind-merge@^2.6.2, @tsparticles/engine@^3.5.0, engines, node, name (+7 more)
 
 ### Community 25 - "Tests CI and Shared Types"
 Cohesion: 0.33
@@ -217,23 +216,23 @@ Nodes (12): minor-and-patch, dependency-name, update-types, update-types, interv
 
 ## Knowledge Gaps
 - **70 isolated node(s):** `UX flow: landing, share, pair, transfer`, `2.8 Security headers`, `B6 Download before file complete`, `ADR-003 Socket.io for signaling`, `2.5 Rate limiting` (+65 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 221 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **21 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 233 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **20 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `@playwright/test` connect `Benchmark Harness` to `Client/package.json`?**
-  _High betweenness centrality (0.060) - this node is a cross-community bridge._
+- **Why does `@playwright/test` connect `Benchmark Harness` to `Client/package.json`, `Client Dev Tooling`?**
+  _High betweenness centrality (0.070) - this node is a cross-community bridge._
 - **What connects `UX flow: landing, share, pair, transfer`, `2.8 Security headers`, `B6 Download before file complete` to the rest of the system?**
   _70 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Share UI Components` be split into smaller, more focused modules?**
-  _Cohesion score 0.05805860805860806 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.056074766355140186 - nodes in this community are weakly interconnected._
 - **Why does `react` connect `Share UI Components` to `Client/package.json`, `dependencies`, `layout.tsx`?**
-  _High betweenness centrality (0.043) - this node is a cross-community bridge._
+  _High betweenness centrality (0.044) - this node is a cross-community bridge._
 - **Should `Benchmark Harness` be split into smaller, more focused modules?**
-  _Cohesion score 0.06352941176470588 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.05711263881544157 - nodes in this community are weakly interconnected._
 - **Should `Roadmap revision implementation plan` be split into smaller, more focused modules?**
   _Cohesion score 0.050170068027210885 - nodes in this community are weakly interconnected._
 - **Should `CI Workflow` be split into smaller, more focused modules?**
-  _Cohesion score 0.06156156156156156 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.05314009661835749 - nodes in this community are weakly interconnected._

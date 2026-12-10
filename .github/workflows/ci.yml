@@ -52,6 +52,48 @@ jobs:
       - name: Build
         run: npm run build
 
+  e2e:
+    name: E2E (Playwright, Chrome)
+    runs-on: ubuntu-latest
+    env:
+      CI: 1
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            Client/package-lock.json
+            Server/package-lock.json
+
+      - run: npm ci
+        working-directory: Server
+
+      - run: npm ci
+        working-directory: Client
+
+      # Reuse Next's build cache between runs to speed up builds.
+      - uses: actions/cache@v6
+        with:
+          path: Client/.next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('Client/package-lock.json') }}-${{ hashFiles('Client/**/*.ts', 'Client/**/*.tsx', '!Client/node_modules/**') }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ hashFiles('Client/package-lock.json') }}-
+
+      # Playwright builds and starts the production client and the server, and uses the runner's Google Chrome.
+      - name: E2E
+        run: npm run e2e
+        working-directory: Client
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-test-results
+          path: Client/test-results/
+
   server:
     name: Server (install, syntax check)
     runs-on: ubuntu-latest

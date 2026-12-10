@@ -45,7 +45,7 @@ The phases are grouped by theme, not by the order they should be done in. Some i
 | 4 | [B1, B3, B4](#bugs-found-in-code-review) | ✅ Done |
 | 5 | [5.4](#54-upgrade-dependencies) A, [2.6](#26-structured-logging) A | ✅ Done. The live client and server carried critical/high advisories, and the server logged SDP, which contains IP addresses. Both were small and needed no design; Next.js advisories remain until 5.4 B |
 | 6 | [5.4](#54-upgrade-dependencies) B, [B5, B6, B7, B9](#bugs-found-in-code-review) | ✅ 5.4 B and B5, B6, B7, B9 done (B5's E2E check is in 4.2 A). 5.4 B moved up: Next.js's own advisories apply to this app (App Router RSC, image optimizer). Small user-facing bugs, one of them silent data corruption (B5). B8 sits in code that 1.0 rewrites, so 1.0 fixes it, as with B2. B10 ([#46](https://github.com/ShivaanjayNarula/Zippy/issues/46)) shipped as its own PR right after 5.4 B (done): in dev the token never shows when arriving from the landing page link, and production can lose the same race |
-| 7 | [4.6](#46-accessible-names-and-stable-selectors), then [4.2](#42-end-to-end-tests-playwright) A | Accessible names give the E2E tests stable role-based selectors; the E2E smoke test, running in CI, then guards 1.0 and Phase 1 |
+| 7 | [4.6](#46-accessible-names-and-stable-selectors), then [4.2](#42-end-to-end-tests-playwright) A | ✅ Done. Accessible names give the E2E tests stable role-based selectors; the E2E smoke test, running in CI, then guards 1.0 and Phase 1 |
 | 8 | [1.0](#10-one-peer-module-shared-by-caller-and-callee) (fixes B2, B8) | Removes the duplicated caller/callee code so every later item changes one place, not two |
 | 9 | [4.1](#41-unit-and-integration-tests-vitest) A, [4.3](#43-github-actions-ci) B | A unit-test runner before 1.1's codec test; duplication, unused-code and link guards before the big rewrites |
 | 10 | [1.1](#11-send-raw-bytes-not-json) → [1.2](#12-backpressure) → [1.6](#16-replace-simple-peer-with-a-native-peer-module) gate → [1.3](#13-stream-received-files-to-disk) (with [4.2](#42-end-to-end-tests-playwright) B) → [1.4](#14-sha-256-integrity-check) | Each builds on the previous one. The 1.6 gate uses 1.2's benchmark to decide whether simple-peer stays |
@@ -364,6 +364,8 @@ Vitest for: frame encode/decode, chunking, hashing helpers, speed/ETA maths, `tr
 ### 4.2 End-to-end tests (Playwright)
 `tooling` `client` · Issue [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21)
 
+**Status: part A done.** [`Client/e2e/smoke.spec.ts`](../Client/e2e/smoke.spec.ts) has 4 tests: a 1 MB transfer with a SHA-256 check, chat both ways, chat during a 10 MB transfer (with a still-receiving check), and a double click on Upload that sends one intact file (B5). Run `npm run e2e` (builds and starts the production client and the server, needs Google Chrome). The `e2e` CI job uses the runner's Chrome. `PW_CLIENT_PORT` and `PW_SERVER_PORT` override the ports. Part B (Firefox, StreamSaver) comes with [1.3](#13-stream-received-files-to-disk), so [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21) stays open until then.
+
 Open two browser contexts, pair them, transfer a real file, compare SHA-256 of sent and received files.
 
 - **Part A (step 7, before 1.0):** an `e2e` Playwright project reusing `tests/support/` (pair, transfer a 1 MB file and compare SHA-256, chat both ways, chat during a transfer, a double click on Upload sends one intact file (B5)), `npm run e2e`, and an `e2e` job in CI (Chrome).
@@ -376,7 +378,7 @@ Open two browser contexts, pair them, transfer a real file, compare SHA-256 of s
 ### 4.3 GitHub Actions CI
 `tooling` `infra` · Issue [#22](https://github.com/ShivaanjayNarula/Zippy/issues/22)
 
-**Status: part 1 done.** [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every PR and push to `main`: client `npm ci` → lint → type-check → build (Next build cache reused); server `npm ci` → `node --check`. Lint is its own step (`eslint .`, flat config in `eslint.config.mjs` since 5.4 B; Next 16 builds no longer lint), and lint is at 0 errors. Test jobs arrive with [4.1](#41-unit-and-integration-tests-vitest) A and [4.2](#42-end-to-end-tests-playwright) A. The issue stays open until part B lands.
+**Status: part 1 done.** [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every PR and push to `main`: client `npm ci` → lint → type-check → build (Next build cache reused); server `npm ci` → `node --check`. Lint is its own step (`eslint .`, flat config in `eslint.config.mjs` since 5.4 B; Next 16 builds no longer lint), and lint is at 0 errors. The E2E job already runs ([4.2](#42-end-to-end-tests-playwright) A); the unit-test job arrives with [4.1](#41-unit-and-integration-tests-vitest) A. The issue stays open until part B lands.
 
 **Part B (step 9): guards** for the no-duplication rule and the docs:
 - `knip`: fails on unused files, exports and dependencies.

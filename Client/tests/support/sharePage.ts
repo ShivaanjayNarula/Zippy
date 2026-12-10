@@ -42,8 +42,8 @@ export class SharePage {
   }
 
   /** Sender side: press the upload button for the chosen file. */
-  async startUpload() {
-    await this.page.getByRole("button", { name: "Send file" }).click();
+  async startUpload(options?: { clickCount?: number }) {
+    await this.page.getByRole("button", { name: "Send file" }).click(options);
   }
 
   /** Receiver side: download progress in percent (0–100), or null when no bar is shown. */
@@ -62,6 +62,27 @@ export class SharePage {
       (await this.page.getByRole("button", { name: "Download file", disabled: false }).count()) > 0 &&
       (await this.page.getByText(fileName).count()) > 0
     );
+  }
+
+  /** Receiver side: assert the file is still being received ("Receiving..." shown). */
+  async expectReceiving() {
+    await expect(this.page.getByText("Receiving...")).toBeVisible();
+  }
+
+  /** Receiver side: wait until the file is fully received. */
+  async waitUntilReceived(fileName: string, timeout = 60_000) {
+    await expect.poll(() => this.isReceived(fileName), { timeout, intervals: [100, 250, 500] }).toBe(true);
+  }
+
+  /** Type a chat message and press Send. */
+  async sendMessage(text: string) {
+    await this.page.getByRole("textbox", { name: "Message", exact: true }).fill(text);
+    await this.page.getByRole("button", { name: "Send message" }).click();
+  }
+
+  /** Wait until a chat message with this text is shown. */
+  async waitForMessage(text: string) {
+    await expect(this.page.getByText(text, { exact: true })).toBeVisible({ timeout: 30_000 });
   }
 
   /** Receiver side: press the download button and return Playwright's download handle. */

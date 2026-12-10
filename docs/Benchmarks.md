@@ -30,7 +30,7 @@ cd ../Client && npm ci
 npm run bench                # 10 MB ×3, 100 MB ×3, 1 GB ×1 — about 8 minutes on an M2
 ```
 
-- Needs **Google Chrome** installed (see Troubleshooting). Ports **3000** and **8000** must be free. Stop `npm run dev`, because Playwright would reuse a running dev server and the numbers would be meaningless.
+- Needs **Google Chrome** installed (see Troubleshooting). Ports **3000** and **8000** must be free, or set `PW_CLIENT_PORT` / `PW_SERVER_PORT` (table below). Stop `npm run dev`, because Playwright would reuse a running dev server and the numbers would be meaningless.
 - Playwright builds and starts a **production** client (`next build && next start`) and the server (`node index.js`), from [playwright.config.ts](../Client/playwright.config.ts).
 - Results go to `Client/bench/results/<label>.json` (every run, plus environment) and `<label>.md` (the table).
 
@@ -41,8 +41,10 @@ npm run bench                # 10 MB ×3, 100 MB ×3, 1 GB ×1 — about 8 minut
 | `BENCH_RUNS` | `3` | Runs per size; sizes ≥ 1 GB run once |
 | `BENCH_STALL_SECONDS` | `60` | No progress for this long counts as stalled |
 | `PW_CHANNEL` | `chrome` | Browser channel, e.g. `chromium` for Playwright's bundled build |
+| `PW_CLIENT_PORT` | `3000` | Port for the production client (bench and `npm run e2e`) |
+| `PW_SERVER_PORT` | `8000` | Port for the signaling server (bench and `npm run e2e`) |
 
-Code: [bench/transfer.bench.ts](../Client/bench/transfer.bench.ts), with helpers in [tests/support/](../Client/tests/support/) that the E2E tests ([4.2](./ROADMAP.md#42-end-to-end-tests-playwright)) will reuse.
+Code: [bench/transfer.bench.ts](../Client/bench/transfer.bench.ts), with helpers in [tests/support/](../Client/tests/support/) that the E2E smoke tests ([4.2](./ROADMAP.md#42-end-to-end-tests-playwright)) reuse.
 
 To compare fairly, run before and after **on the same machine**, on power, with other heavy apps closed.
 
