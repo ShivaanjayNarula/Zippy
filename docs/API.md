@@ -147,7 +147,7 @@ socket.on("callAccepted", (data: {
 }) => { ... });
 ```
 
-Client behaviour: `peer.signal(data.signalData)` and show the Terminate button. The connection is marked established, and the peer published through `setpeerState`, only on the peer's `connect` event.
+Client behaviour: the listener is registered once, on mount. It signals the current peer (`peer.signal(data.signalData)`) and shows the Terminate button. It is ignored when there is no live peer. The connection is marked established, and the `PeerConnection` published through `setpeerState`, only on the peer's `connect` event.
 
 #### `ack` *(unused by the client)*
 
@@ -173,14 +173,14 @@ socket.on("roomMsg", (messageContent: any) => {});
 
 ## 3. WebRTC data channel protocol
 
-After signaling, peers exchange **JSON strings** over a single `simple-peer` data channel. Both `peer.write()` and `peer.send()` are used, and both send one message per call. Every receiver handler runs `JSON.parse` on every message and dispatches by shape:
+After signaling, peers exchange **JSON strings** over a single `simple-peer` data channel. Every send goes through `PeerConnection.send` in `lib/transfer/peer.ts`, which calls `peer.write()` once per message. Chat and file messages share that queue, so a chat message waits behind file chunks already queued. One `data` listener in that module runs `JSON.parse` on every message and hands it to each subscriber, which dispatches by shape:
 
 | Message | Shape | Sent by | Handled by |
 |---|---|---|---|
 | File info | `{ info: true, fileName: string, fileSize: number, fileType: string }` | `handleWebRTCUpload` (first iteration) | `ShareCard`: starts worker, records file name |
 | File chunk | `{ chunk: number[], progress: number }` (≤ 16 384 bytes as numbers 0–255; `progress` 0–100) | `handleWebRTCUpload` | `ShareCard`: forwards `chunk` to the worker |
 | File done | `{ done: true, fileName: string, fileSize: number, fileType: string }` | `handleWebRTCUpload` (after last chunk) | `ShareCard`: tells the worker to build the Blob |
-| Chat | `{ type: "messages", text: string, sender: "other" }` | `Chat.handleSendMessage` | `Chat`: appends to the message list |
+| Chat | `{ type: "messages", text: string, sender: "other" }` | `Chat.handleSendMessage` via `PeerConnection.send` | `Chat`: subscribed through `PeerConnection.subscribe`, appends to the message list |
 
 Order of a transfer: `info` → `chunk` × ⌈size / 16384⌉ → `done`.
 
@@ -208,9 +208,7 @@ Defined in [SocketProvider.tsx](../Client/app/SocketProvider.tsx). Available onl
 const {
   socket,        // Socket.io client, created once per mount with io(NEXT_PUBLIC_SOCKET_SERVER_URL)
   userId,        // string: this browser's 10-char token
-  SocketId,      // initialised to the socket object; not used by any consumer (removed in ROADMAP 1.0)
-  setSocketId,
-  peerState,     // active simple-peer instance, or undefined
+  peerState,     // PeerConnection ({ peer, send, subscribe }, lib/transfer/peer.ts), or undefined
   setpeerState,
 } = useSocket();
 ```
