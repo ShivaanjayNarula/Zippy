@@ -118,6 +118,20 @@ test("terminate mid-receive clears the receive state, next transfer works", asyn
   await expectDownloadMatches(b, small);
 });
 
+test("terminate while the sender is mid-send stops it, next transfer works (1.2)", async ({ peers: { a, b } }) => {
+  const big = await randomFile(100);
+  await a.chooseFile(big.path);
+  await a.startUpload();
+  await b.expectReceiving();
+  await b.terminate();
+  await Promise.all([a.waitUntilDisconnected(), b.waitUntilDisconnected()]);
+  await pair(a, b);
+  const small = await randomFile(1);
+  await a.chooseFile(small.path);
+  await a.startUpload();
+  await expectDownloadMatches(b, small);
+});
+
 test("leaving the page disconnects the peer", async ({ peers: { a, b } }) => {
   await a.goHome();
   await b.waitUntilDisconnected();
