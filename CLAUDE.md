@@ -46,8 +46,8 @@ Read the relevant doc before changing behaviour, and **update it in the same PR*
 
 - **One roadmap item → one GitHub issue → one branch → one PR.** Don't bundle items. Issues #1–#33 (and newer ones for later items) map to roadmap items, and each item in ROADMAP.md links its issue. [#34](https://github.com/ShivaanjayNarula/Zippy/issues/34) tracks them in the recommended order; tick it when a PR merges.
 - Follow the **recommended order** in ROADMAP.md.
-  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4/B5/B6/B7/B9/B10, one peer module (1.0, fixes B2 and B8), security patches (5.4 A), SDP logging removal (2.6 A), the Next.js 16 / React 19 / Node 24 major upgrade (5.4 B), accessible names with stable selectors (4.6), E2E smoke (4.2 A), Vitest unit tests (4.1 A), binary frames and throttled progress (1.1), and CI guards (4.3 B).
-  - Next: backpressure (1.2), then 1.3 and 1.4 (1.6 gate after 1.2's benchmark). The server moves to TypeScript (2.1) and gets the origin check (2.3) before 1.5.
+  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4/B5/B6/B7/B9/B10, one peer module (1.0, fixes B2 and B8), security patches (5.4 A), SDP logging removal (2.6 A), the Next.js 16 / React 19 / Node 24 major upgrade (5.4 B), accessible names with stable selectors (4.6), E2E smoke (4.2 A), Vitest unit tests (4.1 A), binary frames and throttled progress (1.1), sender backpressure (1.2), and CI guards (4.3 B).
+  - Next: 1.3 and 1.4. 1.6 is not needed (the 1.2 gate kept simple-peer). The server moves to TypeScript (2.1) and gets the origin check (2.3) before 1.5.
   - If an item's dependency in this order isn't done, flag it.
 - Branch: `<type>/<id>-<slug>`, e.g. `perf/1.1-binary-chunks`. Never commit straight to `main`.
 - Issue title: `[<id>] <title>`. PR body: `Closes #<n>`, what changed, how it was tested, which docs were updated.
@@ -138,7 +138,7 @@ curl localhost:8000/   # "hello from server"
 
 - The root `.gitignore` covers `.DS_Store`, `.idea/`, `.env*` and `node_modules/`. Never commit an `.env`; add a `.env.example` instead.
 - `simple-peer` may hand text messages to `on("data")` as a `Buffer`. Don't tell control messages from file bytes by `typeof`; the v2 protocol uses a 1-byte frame type (ADR-013).
-- The wire format is binary frames (ADR-013, `lib/transfer/protocol.ts`). Control messages are JSON after the type byte; file bytes are never JSON. There is still no sender backpressure (1.2), and the receiver holds the whole file in memory until 1.3. That's Phase 1, not a style issue to fix in passing.
+- The wire format is binary frames (ADR-013, `lib/transfer/protocol.ts`). Control messages are JSON after the type byte; file bytes are never JSON. The sender honours backpressure (1.2, waits for `drain`); the receiver still holds the whole file in memory until 1.3. That's Phase 1, not a style issue to fix in passing.
 - v2 is not compatible with v0.1 tabs. A peer on another version is detected only if it sends `hello` (v2+); a v0.1 tab sends none and stays silent. Keep the `hello` shape stable in every version.
 - Peers use `trickle: false`. Only the caller passes ICE servers (`ICE_SERVERS` in `lib/transfer/peer.ts`, dead/demo TURN, no STUN), which replace simple-peer's default; the callee passes none and gets simple-peer's default STUN. Phase 1.5.
 - Known bugs: B11, B12 (unconfirmed) and B13 in ROADMAP.md (token unreachable after a reconnect when the old socket disconnects late; SHA mismatch under load, not reproduced in 1.1 runs; socket stays connected after leaving /share).

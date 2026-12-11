@@ -259,7 +259,7 @@ Last updated: 2026-12-08.
 
 ### ADR-014: Sender backpressure
 
-**Status.** Proposed · [ROADMAP 1.2](./ROADMAP.md#12-backpressure)
+**Status.** Accepted (option 1 built in [ROADMAP 1.2](./ROADMAP.md#12-backpressure); option 2 not needed, see the outcome below)
 
 **Context.** The send loop ignores how much is queued. `simple-peer` is a Node-style stream: `write()` returns `false` when its buffer is full, and internally it holds writes while the channel's `bufferedAmount` is above 64 KiB (`MAX_BUFFERED_AMOUNT`, a fixed constant in simple-peer). Today the return value is ignored, so the stream's buffer grows without limit and the file is effectively loaded into memory.
 
@@ -268,9 +268,11 @@ Last updated: 2026-12-08.
 2. **If benchmarks show a throughput cap** (64 KiB in flight is small for fast or high-latency links): manage the `RTCDataChannel` directly, with `bufferedAmountLowThreshold` ≈ 1 MiB and pausing above a high-water mark of ≈ 4–8 MiB, resuming on `bufferedamountlow`. This needs `simple-peer`'s private `_channel`, or dropping `simple-peer` ([ADR-002](#adr-002-simple-peer-as-the-webrtc-wrapper)). Decided by the benchmark gate after 1.2: if 100 MB runs below 20 MB/s because of the 64 KiB cap, do [ROADMAP 1.6](./ROADMAP.md#16-replace-simple-peer-with-a-native-peer-module) ([ADR-022](#adr-022-native-rtcpeerconnection-instead-of-simple-peer)) rather than reach into `_channel`.
 - Read the file with `blob.slice(a, b).arrayBuffer()` (or `file.stream()`), not a new `FileReader` per chunk.
 
+**Outcome (1.2).** Option 1 is in place. `sendData(bytes)` in `lib/transfer/peer.ts` returns a Promise: it resolves at once when `write()` returns `true`, otherwise on `drain`, and also on `close`, `error` or when the peer is already destroyed (its listeners are then removed). The sender reads each chunk with `file.slice().arrayBuffer()` and stops when the peer is destroyed. The 1.2 benchmark gate passed: 100 MB ran at 20.0 MB/s with the 64 KiB cap and 19.7 MB/s with a 1 MiB cap, so the cap is not the bottleneck and option 2 (and [ROADMAP 1.6](./ROADMAP.md#16-replace-simple-peer-with-a-native-peer-module)) is not needed. Numbers: [Benchmarks.md](./Benchmarks.md#after-12).
+
 **Consequences.**
-- ➕ Sender memory is bounded no matter the file size.
-- ➖ Option 2 depends on a private field, or a library swap.
+- ➕ Sender memory is bounded no matter the file size (sender peak 1 GB: 62 MiB, 100 MB: 47 MiB, down from 212 and 127 MiB).
+- ➖ Option 2 depends on a private field, or a library swap. Not taken, because the gate did not call for it.
 
 ---
 

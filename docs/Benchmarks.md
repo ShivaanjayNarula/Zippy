@@ -6,7 +6,8 @@ How fast Zippy moves a file between two browsers, and how much memory that takes
 |---|---|---|
 | [Baseline v0.1](#baseline-v01) | `main` at `51562fa`, before any transfer-engine change | ✅ Recorded 2026-12-05 |
 | [After 1.1](#after-11) | Binary frames and throttled progress (`ddfce43`) | ✅ Recorded 2026-12-10 |
-| After Phase 1 | After [1.2–1.5](./ROADMAP.md#-phase-1-fix-the-transfer-engine) | ⏳ [ROADMAP 4.5](./ROADMAP.md#45-benchmarks) part B |
+| [After 1.2](#after-12) | Sender backpressure and `slice().arrayBuffer()` reads (`7d79a6a`, `2970853`); 1.6 gate | ✅ Recorded 2026-12-11 |
+| After Phase 1 | After [1.3–1.4](./ROADMAP.md#-phase-1-fix-the-transfer-engine) | ⏳ [ROADMAP 4.5](./ROADMAP.md#45-benchmarks) part B |
 
 ---
 
@@ -105,3 +106,32 @@ Compared with the baseline, throughput is 2.6× faster at 10 MB and 100 MB and 3
 - **The sender has no backpressure.** Its memory stayed near the baseline here (+212 MiB at 1 GB), but the queued writes are unbounded in principle. → [1.2](./ROADMAP.md#12-backpressure)
 - **Progress reaches 100%.** The 1 GB run ends at 100%. The 10 MB and 100 MB samples are taken before the final update.
 - **No hash mismatches** in these runs. B12 was not reproduced; it is checked again in [1.4](./ROADMAP.md#14-sha-256-integrity-check), which adds the check.
+
+## After 1.2
+
+Sender backpressure: when `write()` returns `false` the sender waits for `drain` (or `close`/`error`), and each chunk is read with `file.slice().arrayBuffer()` ([ROADMAP 1.2](./ROADMAP.md#12-backpressure), [ADR-014](./Technical_Decisions.md#adr-014-sender-backpressure)). Protocol unchanged. The receiver is unchanged and still holds the whole file (1.3).
+
+| File | Completed | Time (s, median) | MB/s | Sender peak +MiB (1.1 → 1.2) | Receiver peak +MiB (1.1 → 1.2) | Failures |
+|---|---|---|---|---|---|---|
+| 100 MB | 3/3 | 5.0 (5.7) | 20.0 (17.5) | 127 → 47 | 248 → 334 | none |
+| 1 GB | 1/1 | 50.9 (55.6) | 20.1 (18.4) | 212 → 62 | 2 378 → 2 507 | none |
+
+Environment: same as after 1.1 (Apple M2, 8 GB RAM, macOS Darwin 24.6.0, Node 24.5.0, Chrome 158.0.8127.108 headless, both browsers on one machine). Command: `BENCH_SIZES=100,1024 BENCH_LABEL=after-1.2 npm run bench`. Raw data: [bench/results/after-1.2.json](../Client/bench/results/after-1.2.json), table in [after-1.2.md](../Client/bench/results/after-1.2.md).
+
+### What the after-1.2 numbers show
+
+- **Sender memory no longer grows with the file.** Sender peak at 1 GB is 62 MiB (212 before), and 47 MiB at 100 MB (127 before). The 100 MB and 1 GB peaks are close, which is what the acceptance asks for.
+- **Throughput is not lower.** 20.0 and 20.1 MB/s, up from 17.5 and 18.4.
+- **No stalls, page errors or hash mismatches** in these runs.
+- **Receiver memory** is unchanged in design (whole file in the worker until [1.3](./ROADMAP.md#13-stream-received-files-to-disk)). The small rise in these runs is run-to-run noise on the same code path.
+
+### 1.6 gate: is the 64 KiB cap the bottleneck?
+
+[ROADMAP 1.6](./ROADMAP.md#16-replace-simple-peer-with-a-native-peer-module) runs only if simple-peer's 64 KiB `MAX_BUFFERED_AMOUNT` caps throughput. To test it, the cap was raised to 1 MiB in `node_modules/simple-peer` for three 100 MB runs, then restored (not committed).
+
+| Cap | 100 MB MB/s (3 runs) | Median | Sender peak +MiB |
+|---|---|---|---|
+| 64 KiB (after 1.2) | 20.6, 20.0, 19.6 | 20.0 | 47 |
+| 1 MiB (experiment) | 18.7, 19.7, 19.7 | 19.7 | 58 |
+
+A bigger cap gives no gain, so the cap is not the bottleneck and 100 MB already runs at about 20 MB/s. **Result: 1.6 is not needed.** Simple-peer stays, and [issue #47](https://github.com/ShivaanjayNarula/Zippy/issues/47) is closed by the 1.2 PR.

@@ -2,7 +2,7 @@
 
 The improvement plan for Zippy, in five phases. **Each numbered item is one GitHub issue and one pull request.** Item IDs (`1.1`, `2.4`, `B2` …) are stable: use them in issue titles, branch names and PR descriptions so the docs, issues and PRs stay linked.
 
-Last updated: 2026-12-08. Progress is tracked in [issue #34](https://github.com/ShivaanjayNarula/Zippy/issues/34), in the recommended order.
+Last updated: 2026-12-11. Progress is tracked in [issue #34](https://github.com/ShivaanjayNarula/Zippy/issues/34), in the recommended order.
 
 - Current behaviour (v0.1) is described in [Architecture.md](./Architecture.md), [API.md](./API.md) and [Events.md](./Events.md).
 - The design choices behind this plan are recorded as proposed ADRs in [Technical_Decisions.md](./Technical_Decisions.md#proposed-decisions-improvement-plan).
@@ -48,7 +48,7 @@ The phases are grouped by theme, not by the order they should be done in. Some i
 | 7 | [4.6](#46-accessible-names-and-stable-selectors), then [4.2](#42-end-to-end-tests-playwright) A | ✅ Done. Accessible names give the E2E tests stable role-based selectors; the E2E smoke test, running in CI, then guards 1.0 and Phase 1 |
 | 8 | [1.0](#10-one-peer-module-shared-by-caller-and-callee) (fixes B2, B8) | ✅ Done. Removes the duplicated caller/callee code so every later item changes one place, not two |
 | 9 | [4.1](#41-unit-and-integration-tests-vitest) A, [4.3](#43-github-actions-ci) B | ✅ Done (4.1 A and 4.3 B). A unit-test runner before 1.1's codec test; duplication, unused-code and link guards before the big rewrites |
-| 10 | ✅ [1.1](#11-send-raw-bytes-not-json) (done). Next: [1.2](#12-backpressure) → [1.6](#16-replace-simple-peer-with-a-native-peer-module) gate → [1.3](#13-stream-received-files-to-disk) (with [4.2](#42-end-to-end-tests-playwright) B) → [1.4](#14-sha-256-integrity-check) | Each builds on the previous one. The 1.6 gate uses 1.2's benchmark to decide whether simple-peer stays |
+| 10 | ✅ [1.1](#11-send-raw-bytes-not-json) and [1.2](#12-backpressure) (done). Next: [1.3](#13-stream-received-files-to-disk) (with [4.2](#42-end-to-end-tests-playwright) B) → [1.4](#14-sha-256-integrity-check). [1.6](#16-replace-simple-peer-with-a-native-peer-module) not needed: the 1.2 benchmark gate kept simple-peer | Each builds on the previous one. The 1.6 gate used 1.2's benchmark, and the 64 KiB cap did not limit throughput |
 | 11 | [4.5](#45-benchmarks) part B: "after" numbers | Produces the README table |
 | 12 | [2.1](#21-migrate-the-server-to-typescript) (starts 4.1 B) → [2.3](#23-cors-allowlist-from-env) → [1.5](#15-ice-servers-stun-turn-from-env-trickle-ice) → [2.2](#22-fix-the-userroommap-leak) → [2.4](#24-validate-inputs-and-report-errors) → [2.5](#25-rate-limiting) → [2.6](#26-structured-logging) B → [2.7](#27-health-check-graceful-shutdown-production-start) → [2.8](#28-security-headers) | The server moves to TypeScript before 1.5 rewrites signaling, so that code is written once. 2.3 comes before 1.5 so the server checks origins before it hands out TURN credentials. 1.5 doesn't affect the benchmark (same machine, no TURN), so it can wait |
 | 13 | [5.6](#56-bundle-and-render-performance) → [5.7](#57-wake-the-server-early) | Trim the bundle, then wake the server early, before building new UI on it |
@@ -130,10 +130,12 @@ Today each 16 KiB chunk goes through `Array.from(uint8ArrayChunk)` and `JSON.str
 - One module, `lib/transfer/protocol.ts`, holds `FRAME_SIZE = 16 * 1024` (type byte included, so a data frame carries 16 383 file bytes) and the frame types. Sender, receiver and worker import it. The receiver computes progress from bytes received / `size`, so it reaches 100% (the worker's separate 16 000 goes away).
 - Progress moves out of per-chunk React state into `lib/transfer/progress.ts`: a small store read with `useSyncExternalStore` that notifies at most once per animation frame **and** at most ~10 times per second, shown by a small progress component. Without it, the faster sender would trigger over 1 000 `setState` calls per second.
 
-**Acceptance:** bytes on the wire ≈ file size (+ < 1% framing); no `JSON.stringify` of file bytes anywhere; chat still works; a unit test (4.1 A) round-trips encode → decode for both frame types; receiver progress reaches exactly 100%; progress re-renders ≤ ~10/s; E2E green; benchmark before/after in the PR. The E2E test "chat works during a transfer" (4.2 A), which could fail under load with the JSON sender, passed in every 1.1 run without changes to its assertions. Backpressure (1.2) is still needed for large files.
+**Acceptance:** bytes on the wire ≈ file size (+ < 1% framing); no `JSON.stringify` of file bytes anywhere; chat still works; a unit test (4.1 A) round-trips encode → decode for both frame types; receiver progress reaches exactly 100%; progress re-renders ≤ ~10/s; E2E green; benchmark before/after in the PR. The E2E test "chat works during a transfer" (4.2 A), which could fail under load with the JSON sender, passed in every 1.1 run without changes to its assertions. Backpressure was needed for large files; it is done in 1.2.
 
 ### 1.2 Backpressure
 `perf` `client` · Depends on 1.1 · ADR: [ADR-014](./Technical_Decisions.md#adr-014-sender-backpressure) · Issue [#3](https://github.com/ShivaanjayNarula/Zippy/issues/3)
+
+**Status: ✅ Done.** The sender waits for `drain` when `write()` returns `false` and reads with `slice().arrayBuffer()`. Gate result: 100 MB at 20.0 MB/s with the 64 KiB cap, 19.7 MB/s with 1 MiB, so [1.6](#16-replace-simple-peer-with-a-native-peer-module) is not needed. Benchmark: [Benchmarks.md](./Benchmarks.md#after-12). Protocol unchanged; [API.md §3](./API.md#3-webrtc-data-channel-protocol).
 
 The send loop writes chunks as fast as the file can be read. On large files the buffer fills up and the transfer stalls or the tab runs out of memory.
 
@@ -188,11 +190,13 @@ The code uses public demo TURN credentials (`openrelayproject`, and `numb.viagen
 ### 1.6 Replace simple-peer with a native peer module
 `perf` `client` · Gated by 1.2's benchmark · ADR: [ADR-022](./Technical_Decisions.md#adr-022-native-rtcpeerconnection-instead-of-simple-peer) · Issue [#47](https://github.com/ShivaanjayNarula/Zippy/issues/47)
 
+**Status: not needed (closed with the 1.2 PR).** The gate ran 100 MB at 20.0 MB/s with the 64 KiB cap and 19.7 MB/s with a 1 MiB cap, so the cap is not the bottleneck and simple-peer stays. Numbers: [Benchmarks.md](./Benchmarks.md#after-12).
+
 simple-peer has had no release since 2022, caps data in flight at a fixed 64 KiB, hides the data channel's own flow control behind a private field, delivers strings as `Buffer`s, and brings Node polyfills into the `/share` bundle.
 
 - Keep `createPeer`, `send` and `subscribe` from 1.0. The `peer` field (a simple-peer instance in 1.0) becomes equivalent `signal()` / `destroy()` methods and `connect` / `close` / `error` events, so `ShareCard`'s `startPeer` changes in this PR. Reimplement on `RTCPeerConnection` with one ordered data channel, `binaryType = "arraybuffer"` (strings arrive as strings, binary as `ArrayBuffer`) and `bufferedAmountLowThreshold` for backpressure (ADR-014 option 2).
 - Remove `simple-peer` and `@types/simple-peer`.
-- **Only if the gate in [1.2](#12-backpressure) says so.** Otherwise close this item with the benchmark numbers.
+- **Only if the gate in [1.2](#12-backpressure) says so.** It did not, so this item is closed.
 
 **Acceptance:** E2E green; throughput at least 1.2's result; `/share` first-load JS smaller (numbers in the PR); ADR-002 marked *Superseded*.
 

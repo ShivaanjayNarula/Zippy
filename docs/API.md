@@ -173,7 +173,7 @@ socket.on("roomMsg", (messageContent: any) => {});
 
 ## 3. WebRTC data channel protocol
 
-After signaling, peers exchange **binary frames** over a single `simple-peer` data channel ([ADR-013](./Technical_Decisions.md#adr-013-binary-frames-with-a-typed-control-envelope), `Client/lib/transfer/protocol.ts`). Every send goes through `PeerConnection` in `lib/transfer/peer.ts`: `send(control)` for control messages, `sendData(bytes)` for file bytes. Both call `peer.write()` on the same channel, so chat waits behind file frames already queued. One `data` listener in that module decodes each frame with `decodeFrame` and hands it to each subscriber.
+After signaling, peers exchange **binary frames** over a single `simple-peer` data channel ([ADR-013](./Technical_Decisions.md#adr-013-binary-frames-with-a-typed-control-envelope), `Client/lib/transfer/protocol.ts`). Every send goes through `PeerConnection` in `lib/transfer/peer.ts`: `send(control)` for control messages, `sendData(bytes)` for file bytes. Both call `peer.write()` on the same channel. `sendData` honours backpressure (1.2): when `write()` returns `false` it resolves on `drain`, or earlier on `close`, `error` or a destroyed peer, so the sender never queues more than one chunk. Chat therefore waits only behind that chunk and simple-peer's 64 KiB buffer. One `data` listener in that module decodes each frame with `decodeFrame` and hands it to each subscriber.
 
 Every frame starts with a 1-byte type:
 
@@ -239,8 +239,9 @@ const {
 | Token entered isn't 10 chars | Toast "Invalid token entered." with no network call |
 | Token is 10 chars but not registered | Offer silently dropped; spinner never stops |
 | Callee never accepts | Spinner never stops; no timeout |
-| Peer disconnects or Terminate clicked | `close` event: toast "<token> disconnected", state reset, partial incoming file discarded |
+| Peer disconnects or Terminate clicked | `close` event: toast "<token> disconnected", state reset, partial incoming file discarded. The sender stops sending data frames (no success toast) |
 | Peer error (ICE failure etc.) | `console.log(err)` only |
+| Local file can't be read mid-send (moved or deleted) | Toast "Could not read the file"; sending stops and the user can retry. No `file-end` is sent, so the receiver's partial file is discarded when the connection closes |
 | Peer runs a different protocol version (`hello` with `v` ≠ 2) | Toast "The other side runs a different version of Zippy. Please reload the page.", connection ended |
 | Incoming file ends with fewer bytes than its offer | Toast "File transfer was incomplete"; no download |
 | A v0.1 peer (no `hello`) | Nothing shown; its frames are ignored |

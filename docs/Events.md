@@ -171,6 +171,7 @@ Progress is not sent by the worker: `ShareCard` counts bytes and publishes throu
 | <id> disconnected | error | Peer `close` |
 | The other side runs a different version of Zippy. Please reload the page. | error | `hello` with `v` ≠ 2; connection ended |
 | File transfer was incomplete | error | `file-end` arrives with fewer bytes than the offer; no download |
+| Could not read the file | error | Sender's file read fails mid-send (1.2); sending stops, state resets so the user can retry |
 | Sended file successfully | success | `file-end` sent (all data frames handed to the channel) |
 | File received successfully | success | Complete `file-end` received |
 
@@ -212,7 +213,7 @@ If `to` isn't registered, the server replies `error {code: "PEER_NOT_FOUND"}` ri
 
 ### 6.2 File transfer ([ROADMAP 1.1–1.4](./ROADMAP.md#-phase-1-fix-the-transfer-engine))
 
-> **1.1 is done** (binary frames, `file-offer`, `file-end {fileId}`, byte-counted progress through the store; see [§3](#3-data-channel-messages)). The diagram below is the target after 1.4; the frames 1.2–1.4 add are still planned.
+> **1.1 and 1.2 are done** (binary frames, `file-offer`, `file-end {fileId}`, byte-counted progress through the store, and the sender's `drain` wait; see [§3](#3-data-channel-messages)). The diagram below is the target after 1.4; the frames 1.3–1.4 add are still planned.
 
 ```mermaid
 sequenceDiagram
@@ -235,7 +236,7 @@ sequenceDiagram
     R->>S: file-verified {fileId, ok}
 ```
 
-The diagram is the end state after 1.4. Which item adds what: 1.1 brings `file-offer`, data frames and `file-end {fileId}` (the sender streams right after the offer, no accept step); 1.2 adds the `drain` wait; 1.3 adds `file-accept`, `ack` and the disk sink; 1.4 adds `sha256` to `file-end`, hashing and `file-verified`.
+The diagram is the end state after 1.4. Which item adds what: 1.1 brings `file-offer`, data frames and `file-end {fileId}` (the sender streams right after the offer, no accept step); 1.2 added the `drain` wait (done); 1.3 adds `file-accept`, `ack` and the disk sink; 1.4 adds `sha256` to `file-end`, hashing and `file-verified`.
 
 Progress on both sides comes from bytes counted (sender) and bytes written (receiver), published through a throttled store (≤ ~10 updates/s, [1.1](./ROADMAP.md#11-send-raw-bytes-not-json)); speed and ETA ([3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining)) are smoothed over ~2 s.
 
