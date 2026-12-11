@@ -40,7 +40,7 @@ export function createPeer({ initiator }: { initiator: boolean }): PeerConnectio
     send: (message) => peer.write(encodeControl(message)),
     sendData: (bytes) =>
       new Promise<void>((resolve) => {
-        if (peer.write(encodeData(bytes))) {
+        if (peer.write(encodeData(bytes)) || peer.destroyed) {
           resolve();
           return;
         }

@@ -125,6 +125,8 @@ test("terminate while the sender is mid-send stops it, next transfer works (1.2)
   await b.expectReceiving();
   await b.terminate();
   await Promise.all([a.waitUntilDisconnected(), b.waitUntilDisconnected()]);
+  await expect(a.page.getByText("Sended file successfully")).toHaveCount(0);
+  await expect(a.page.getByText("Could not read the file")).toHaveCount(0);
   await pair(a, b);
   const small = await randomFile(1);
   await a.chooseFile(small.path);

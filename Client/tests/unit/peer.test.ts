@@ -1,13 +1,15 @@
 import { EventEmitter } from "node:events";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const fake = vi.hoisted(() => ({ writeResult: true, written: [] as unknown[] }));
+const fake = vi.hoisted(() => ({ writeResult: true, destroyed: false, written: [] as unknown[] }));
 
 vi.mock("simple-peer", async () => {
   const { EventEmitter } = await import("node:events");
   class FakePeer extends EventEmitter {
+    destroyed = fake.destroyed;
     write(chunk: unknown) {
       fake.written.push(chunk);
+      if (this.destroyed) this.emit("error", new Error("write after end"));
       return fake.writeResult;
     }
   }
@@ -35,6 +37,7 @@ async function settled(promise: Promise<void>) {
 
 beforeEach(() => {
   fake.writeResult = true;
+  fake.destroyed = false;
   fake.written = [];
 });
 
@@ -60,6 +63,16 @@ describe("sendData drain wait", () => {
     peer.emit(event, event === "error" ? new Error("x") : undefined);
     await promise;
     for (const e of events) expect(peer.listenerCount(e)).toBe(0);
+  });
+
+  it("resolves at once on an already destroyed peer whose write errors synchronously", async () => {
+    fake.writeResult = false;
+    fake.destroyed = true;
+    const { connection, peer } = setup();
+    peer.on("error", () => {});
+    await connection.sendData(bytes);
+    for (const e of ["drain", "close"] as const) expect(peer.listenerCount(e)).toBe(0);
+    expect(peer.listenerCount("error")).toBe(1);
   });
 
   it("does not leak listeners over many waits", async () => {
