@@ -1,17 +1,17 @@
 # Graph Report - Zippy  (2026-12-11)
 
 ## Corpus Check
-- 84 files · ~49,809 words
+- 87 files · ~50,332 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 8 file(s) not represented in the graph (top: (none) 6, .ico 1, .jsonc 1)
 
 ## Summary
-- 679 nodes · 1123 edges · 54 communities (35 shown, 19 thin omitted)
+- 689 nodes · 1135 edges · 55 communities (34 shown, 21 thin omitted)
 - Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 50 edges (avg confidence: 0.83)
 - Token cost: 290,805 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `c84b591c`
+- Built from commit: `d7d60f55`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -37,6 +37,7 @@
 - Product Goals and Roadmap
 - Throughput and Native Peer
 - Socket Registry State
+- Share.tsx
 - Client npm Scripts
 - Binary Frames
 - Client/package.json
@@ -56,9 +57,9 @@
 - Bench Methodology
 - updates
 - smoke.spec.ts
-- app/page.tsx
+- next-themes
 - @playwright/test
-- createProgressStore
+- @radix-ui/react-progress
 - UI Events Inventory
 - Wake Lock Item
 - Repo Hygiene Item
@@ -66,9 +67,8 @@
 - B9 Copy Bug
 - ADR-010 UI Stack
 - ProgressStore
-- @radix-ui/react-dialog
+- tailwind-merge
 - @radix-ui/react-label
-- knip@^6.55.0
 
 ## God Nodes (most connected - your core abstractions)
 1. `cn()` - 39 edges
@@ -108,11 +108,11 @@
 - **v0.1 ADRs replaced by proposed ADRs** — docs_technical_decisions_adr_005, docs_technical_decisions_adr_006, docs_technical_decisions_adr_007, docs_technical_decisions_adr_009 [EXTRACTED 1.00]
 - **v0.1 signaling handshake** — docs_api_details_event, docs_api_send_signal_event, docs_api_signaling_event, docs_api_accept_signal_event, docs_api_callaccepted_event [EXTRACTED 1.00]
 
-## Communities (54 total, 19 thin omitted)
+## Communities (55 total, 21 thin omitted)
 
 ### Community 0 - "Share UI Components"
 Cohesion: 0.06
-Nodes (66): Chat(), copyText(), FileDownload(), fileDownloadProps, FileUpload(), fileUploadProps, fileUploadBtn, FileUploadBtn() (+58 more)
+Nodes (61): copyText(), FileDownload(), fileDownloadProps, FileUpload(), fileUploadProps, fileUploadBtn, FileUploadBtn(), SiteFooter() (+53 more)
 
 ### Community 1 - "SharePage"
 Cohesion: 0.13
@@ -131,16 +131,16 @@ Cohesion: 0.06
 Nodes (35): cors, dotenv, express, nodemon, socket.io, allowedOrigins, app, cors (+27 more)
 
 ### Community 5 - "dependencies"
-Cohesion: 0.10
-Nodes (20): dependencies, class-variance-authority@^0.7.1, file-saver@^2.0.5, framer-motion@^11.18.2, lucide-react@^0.577.0, nanoid@^6.0.2, qrcode.react@^4.2.0, @radix-ui/react-progress@^1.2.2 (+12 more)
+Cohesion: 0.09
+Nodes (23): dependencies, class-variance-authority@^0.7.1, file-saver@^2.0.5, framer-motion@^11.18.2, lucide-react@^0.577.0, nanoid@^6.0.2, next@^16.5.1, qrcode.react@^4.2.0 (+15 more)
 
 ### Community 6 - "Client Dev Tooling"
 Cohesion: 0.10
-Nodes (19): devDependencies, jscpd@^5.4.3, rolldown@^1.4.0, @types/file-saver@^2.0.7, @types/node@^24.19.4, @types/react@^19.3.3, @types/react-dom@^19.3.0, @types/simple-peer@^9.11.9 (+11 more)
+Nodes (21): devDependencies, jscpd@^5.4.3, knip@^6.55.0, postcss@^8, rolldown@^1.4.0, @types/file-saver@^2.0.7, @types/node@^24.19.4, @types/react@^19.3.3 (+13 more)
 
 ### Community 7 - "layout.tsx"
-Cohesion: 0.17
-Nodes (12): AppToaster(), inter, metadata, RootLayout(), Navbar(), ThemeProvider(), next@^16.5.1, next-themes@^0.4.6 (+4 more)
+Cohesion: 0.25
+Nodes (7): AppToaster(), inter, metadata, RootLayout(), ThemeProvider(), react-hot-toast@^2.6.1, react-hot-toast
 
 ### Community 8 - "Data Channel Transfer Protocol"
 Cohesion: 0.11
@@ -151,8 +151,8 @@ Cohesion: 0.11
 Nodes (18): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib, module (+10 more)
 
 ### Community 10 - "protocol.ts"
-Cohesion: 0.13
-Nodes (17): createPeer(), ICE_SERVERS, PeerConnection, ControlInput, ControlMessage, decodeFrame(), DistributiveOmit, encodeControl() (+9 more)
+Cohesion: 0.08
+Nodes (26): createPeer(), ICE_SERVERS, createProgressStore(), flush(), publish(), ControlInput, ControlMessage, decodeFrame() (+18 more)
 
 ### Community 11 - "shadcn Config"
 Cohesion: 0.12
@@ -196,6 +196,10 @@ Nodes (8): Success metrics and targets, Throughput target 20 MB/s (3x v0.1 basel
 Cohesion: 0.25
 Nodes (8): details event, Socket.io API (v0.1), Signaling server (Express + Socket.io), Planned in-memory server state (code maps, rate limits), Reconnect registration race, uniqueIdMap (token to socket registry), userIdMap (socket to token), Socket.io event catalogue
 
+### Community 21 - "Share.tsx"
+Cohesion: 0.13
+Nodes (14): Chat(), page(), Share(), SocketContext, SocketProvider(), useSocket(), getRandomStartPoint(), ShootingStar (+6 more)
+
 ### Community 22 - "Client npm Scripts"
 Cohesion: 0.18
 Nodes (11): scripts, bench, build, dev, dup, e2e, knip, lint (+3 more)
@@ -205,8 +209,8 @@ Cohesion: 0.29
 Nodes (7): 1.1 Send raw bytes, not JSON, 3.5 Transfer speed and time remaining, 5.6 Bundle and render performance, ADR-005 JSON-encoded chunks, ADR-007 Web Worker for chunk reassembly, ADR-013 Binary frames with typed control envelope, Frame format: 1-byte type tag (0x01 control, 0x02 data), FRAME_SIZE 16 KiB
 
 ### Community 24 - "Client/package.json"
-Cohesion: 0.14
-Nodes (13): clsx@^2.1.1, @radix-ui/react-icons@^1.3.2, @radix-ui/react-slot@^1.1.0, postcss@^8, engines, node, name, private (+5 more)
+Cohesion: 0.12
+Nodes (15): clsx@^2.1.1, @radix-ui/react-dialog@^1.3.2, @radix-ui/react-icons@^1.3.2, @tsparticles/engine@^3.5.0, @tsparticles/slim@^3.5.0, engines, node, name (+7 more)
 
 ### Community 25 - "Tests CI and Shared Types"
 Cohesion: 0.33
@@ -240,22 +244,14 @@ Nodes (12): minor-and-patch, dependency-name, update-types, update-types, interv
 Cohesion: 0.31
 Nodes (6): expectDownloadMatches(), newPeer(), openPeers(), Peers, test, sha256OfStream()
 
-### Community 41 - "app/page.tsx"
-Cohesion: 0.15
-Nodes (14): SiteFooter(), Home(), BackgroundBeams, ParticlesProps, SparklesCore(), TypewriterEffectSmooth(), renderWords(), @tsparticles/engine@^3.5.0 (+6 more)
-
 ### Community 42 - "@playwright/test"
 Cohesion: 0.32
 Nodes (5): @playwright/test@^1.65.2, CLIENT_PORT, SERVER_PORT, webrtcLaunchOptions, @playwright/test
 
-### Community 43 - "createProgressStore"
-Cohesion: 0.38
-Nodes (3): createProgressStore(), flush(), publish()
-
 ## Knowledge Gaps
 - **70 isolated node(s):** `UX flow: landing, share, pair, transfer`, `2.8 Security headers`, `B6 Download before file complete`, `ADR-003 Socket.io for signaling`, `2.5 Rate limiting` (+65 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 262 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **19 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 269 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **21 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
@@ -265,9 +261,9 @@ _Questions this graph is uniquely positioned to answer:_
 - **What connects `UX flow: landing, share, pair, transfer`, `2.8 Security headers`, `B6 Download before file complete` to the rest of the system?**
   _70 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Share UI Components` be split into smaller, more focused modules?**
-  _Cohesion score 0.05657206870799104 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `Share UI Components` to `Client/package.json`, `app/page.tsx`, `dependencies`, `layout.tsx`?**
-  _High betweenness centrality (0.049) - this node is a cross-community bridge._
+  _Cohesion score 0.059781488352916926 - nodes in this community are weakly interconnected._
+- **Why does `react` connect `Share UI Components` to `Client/package.json`, `dependencies`, `Share.tsx`, `layout.tsx`?**
+  _High betweenness centrality (0.048) - this node is a cross-community bridge._
 - **Should `SharePage` be split into smaller, more focused modules?**
   _Cohesion score 0.1341991341991342 - nodes in this community are weakly interconnected._
 - **Why does `SharePage` connect `SharePage` to `smoke.spec.ts`, `transfer.bench.ts`, `@playwright/test`?**

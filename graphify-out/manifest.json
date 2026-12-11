@@ -444,15 +444,15 @@
     "semantic_hash": ""
   },
   "Client/e2e/smoke.spec.ts": {
-    "mtime": 1796969418.602622,
-    "seen": 1796977918.736895,
-    "ast_hash": "895b0789de4b00e35a887fdd65aef1d3",
+    "mtime": 1796980041.1941013,
+    "seen": 1797011976.840193,
+    "ast_hash": "b502b14303ca6a604dcd173dba9622cd",
     "semantic_hash": ""
   },
   "Client/lib/transfer/peer.ts": {
-    "mtime": 1796977906.1953452,
-    "seen": 1796977918.736897,
-    "ast_hash": "a259f41d676f67acadaab345b6f1095f",
+    "mtime": 1797011967.5057375,
+    "seen": 1797011976.8401961,
+    "ast_hash": "ddaca12a18b1bd6014663f6c654dd9c1",
     "semantic_hash": ""
   },
   "Client/tests/unit/truncate.test.ts": {
@@ -513,6 +513,24 @@
     "mtime": 1796969418.6021543,
     "seen": 1796977918.736925,
     "ast_hash": "9f166c1842ebc55b4acdb36e268b56ed",
+    "semantic_hash": ""
+  },
+  "Client/bench/results/after-1.2.json": {
+    "mtime": 1796980410.921763,
+    "seen": 1797011976.840171,
+    "ast_hash": "8b0390ca4c8a07ffb04fac1a358faa33",
+    "semantic_hash": ""
+  },
+  "Client/tests/unit/peer.test.ts": {
+    "mtime": 1796980035.1625228,
+    "seen": 1797011976.84021,
+    "ast_hash": "3a905a40e79bfbfd2a7787932a9c9c4e",
+    "semantic_hash": ""
+  },
+  "Client/bench/results/after-1.2.md": {
+    "mtime": 1796980410.921835,
+    "seen": 1797011976.8402271,
+    "ast_hash": "7e74e7731c5bd85d06637cc550f7cc6b",
     "semantic_hash": ""
   },
   "Client/package-lock.json": {
