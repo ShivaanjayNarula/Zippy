@@ -36,7 +36,7 @@ flowchart LR
 |---|---|
 | Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L32-L34)) |
 | Discovery / signaling | Socket.io server, in-memory maps ([index.js](../Server/index.js#L36-L86)) |
-| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L251-L298) sender, [#L130-L170](../Client/app/ShareCard.tsx#L130-L170) receiver) |
+| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L251-L294) sender, [#L130-L170](../Client/app/ShareCard.tsx#L130-L170) receiver) |
 | File reassembly | Dedicated Web Worker ([receiveWorker.ts](../Client/app/receiveWorker.ts)) |
 | Chat | Same WebRTC data channel, sent through the same `peer.write` queue as file chunks ([Chat.tsx](../Client/app/Chat.tsx)) |
 | Persistence | None. See [Database.md](./Database.md) |
@@ -156,8 +156,8 @@ Sender                                                   Receiver
 ──────                                                   ────────
 send file-offer {fileId, name, size, mime} ───────────►  decodeFrame → worker "reset", expected size, bar shown
 loop until offset ≥ size:
-  FileReader.readAsArrayBuffer(file.slice(o, o+16 383))
-  sendData(bytes) → frame [0x02 | bytes] → peer.write  ─── 0x02 ──►  decodeFrame → received += n
+  await file.slice(o, o+16 383).arrayBuffer()
+  sendData(bytes) → frame [0x02 | bytes] → peer.write; if false, await drain  ─── 0x02 ──►  decodeFrame → received += n
   uploadProgress.set(offset / size)                                  worker.postMessage(bytes)  → chunks.push
                                                                      downloadProgress.set(received / size)
 send file-end {fileId} ───────────────────────────────────────────►  received === size ?
@@ -167,7 +167,7 @@ send file-end {fileId} ───────────────────
 
 What this design implies:
 - The whole file is held in memory on the receiver until the user saves it, so the practical file-size limit depends on browser memory.
-- The sender loop does not check `bufferedAmount` for backpressure. `simple-peer`'s stream buffers queued writes in memory instead (fixed by [1.2](./ROADMAP.md#12-backpressure)).
+- The sender waits for `drain` when `write()` returns `false`, so queued writes stay bounded ([1.2](./ROADMAP.md#12-backpressure), done). A read error mid-send stops the loop with the toast "Could not read the file".
 - The receiver holds the whole file in worker memory until the user saves it, so the practical file-size limit depends on browser memory (fixed by [1.3](./ROADMAP.md#13-stream-received-files-to-disk)).
 - Nothing checks that the received bytes match the original (fixed by [1.4](./ROADMAP.md#14-sha-256-integrity-check)).
 
@@ -243,7 +243,7 @@ What changes compared with §1:
 | Concern | v0.1 | Target | Roadmap |
 |---|---|---|---|
 | Wire format | JSON number arrays | Done in 1.1: binary frames with a 1-byte type; typed JSON control envelope | 1.1 |
-| Flow control | None | Wait for `drain` / `bufferedamountlow` | 1.2 |
+| Flow control | Done in 1.2: sender waits for `drain` when `write()` returns `false` | Same | 1.2 |
 | Receiver storage | All chunks in worker memory, one Blob | Streamed to disk as it arrives | 1.3 |
 | Integrity | None | Incremental SHA-256, checked at the end | 1.4 |
 | ICE | Caller: demo TURN only (no STUN); callee: simple-peer default STUN only; non-trickle | STUN + TURN from server env on both sides, trickle | 1.5 |
@@ -251,7 +251,7 @@ What changes compared with §1:
 | Server | ~90 lines of JS, startup log only | TypeScript, validated inputs, error events, rate limits, pino, `/health`, graceful shutdown | 2.1–2.7 |
 | Transfers | One file, no control | Queue of files/folders, pause/resume/cancel, resume after drop | 3.1, 3.2 |
 | Consent and trust | Accept only; a second request can replace a live connection; no way to detect a swapped connection; page can be framed | Decline and busy; a safety code (≥ 64 bits) from DTLS fingerprints that detects a swapped connection; `frame-ancestors 'none'` | 3.9, 3.8, 2.8 |
-| Peer library | simple-peer behind one `createPeer` (from 1.0) | simple-peer, or native `RTCPeerConnection` if the 1.2 benchmark gate calls for it | 1.0, 1.6 |
+| Peer library | simple-peer behind one `createPeer` (from 1.0) | simple-peer (kept: the 1.2 gate did not call for a native module) | 1.0, 1.6 |
 
 ### 9.2 Transfer pipeline
 

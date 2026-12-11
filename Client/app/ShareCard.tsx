@@ -267,34 +267,30 @@ const ShareCard = () => {
       mime: file.type,
     });
 
-    const readAndSendChunk = () => {
-      if (peer.destroyed) return;
-      if (offset >= file.size) {
+    const sendChunks = async () => {
+      try {
+        while (offset < file.size) {
+          const bytes = new Uint8Array(await file.slice(offset, offset + MAX_DATA_BYTES).arrayBuffer());
+          if (peer.destroyed) return;
+          await connection.sendData(bytes);
+          if (peer.destroyed) return;
+          offset += bytes.length;
+          uploadProgress.set((offset / file.size) * 100);
+        }
         connection.send({ type: "file-end", fileId });
         uploadProgress.set(100);
         sendingRef.current = false;
         setfileSending(false);
         toast.success("Sended file successfully");
-        return;
+      } catch (err) {
+        console.log(err);
+        sendingRef.current = false;
+        setfileSending(false);
+        toast.error("Could not read the file");
       }
-
-      const reader = new FileReader();
-
-      reader.onload = (event) => {
-        if (peer.destroyed) return;
-        if (event.target?.result) {
-          const bytes = new Uint8Array(event.target.result as ArrayBuffer);
-          connection.sendData(bytes);
-          offset += bytes.length;
-          uploadProgress.set((offset / file.size) * 100);
-          readAndSendChunk();
-        }
-      };
-
-      reader.readAsArrayBuffer(file.slice(offset, offset + MAX_DATA_BYTES));
     };
 
-    readAndSendChunk();
+    void sendChunks();
   };
 
   return (

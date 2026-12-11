@@ -1,0 +1,58 @@
+{
+  "environment": {
+    "date": "2026-12-11T09:13:30.853Z",
+    "label": "after-1.2",
+    "commit": "c84b591",
+    "os": "Darwin 24.6.0 (arm64)",
+    "cpu": "Apple M2",
+    "memoryGiB": 8,
+    "node": "v24.5.0",
+    "browser": "chrome 158.0.8127.108"
+  },
+  "results": [
+    {
+      "sizeMB": 100,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 47,
+      "receiverGrowthMiB": 220,
+      "lastProgress": 99.10332584381104,
+      "pageErrors": [],
+      "seconds": 4.86,
+      "mbPerSecond": 20.58
+    },
+    {
+      "sizeMB": 100,
+      "run": 2,
+      "status": "ok",
+      "senderGrowthMiB": 32,
+      "receiverGrowthMiB": 334,
+      "lastProgress": 98.52523612976074,
+      "pageErrors": [],
+      "seconds": 4.99,
+      "mbPerSecond": 20.02
+    },
+    {
+      "sizeMB": 100,
+      "run": 3,
+      "status": "ok",
+      "senderGrowthMiB": 21,
+      "receiverGrowthMiB": 263,
+      "lastProgress": 97.72840976715088,
+      "pageErrors": [],
+      "seconds": 5.11,
+      "mbPerSecond": 19.56
+    },
+    {
+      "sizeMB": 1024,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 62,
+      "receiverGrowthMiB": 2507,
+      "lastProgress": 100,
+      "pageErrors": [],
+      "seconds": 50.91,
+      "mbPerSecond": 20.11
+    }
+  ]
+}

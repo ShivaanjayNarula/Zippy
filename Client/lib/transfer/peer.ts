@@ -17,7 +17,7 @@ const ICE_SERVERS: RTCIceServer[] = [
 export type PeerConnection = {
   peer: Peer.Instance;
   send(message: ControlInput): void;
-  sendData(bytes: Uint8Array): void;
+  sendData(bytes: Uint8Array): Promise<void>;
   subscribe(handler: (frame: Frame) => void): () => void;
 };
 
@@ -38,7 +38,22 @@ export function createPeer({ initiator }: { initiator: boolean }): PeerConnectio
   return {
     peer,
     send: (message) => peer.write(encodeControl(message)),
-    sendData: (bytes) => peer.write(encodeData(bytes)),
+    sendData: (bytes) =>
+      new Promise<void>((resolve) => {
+        if (peer.write(encodeData(bytes)) || peer.destroyed) {
+          resolve();
+          return;
+        }
+        const settle = () => {
+          peer.off("drain", settle);
+          peer.off("close", settle);
+          peer.off("error", settle);
+          resolve();
+        };
+        peer.on("drain", settle);
+        peer.on("close", settle);
+        peer.on("error", settle);
+      }),
     subscribe: (handler) => {
       handlers.add(handler);
       return () => {
