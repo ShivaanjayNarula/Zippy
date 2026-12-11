@@ -1,12 +1,12 @@
 import React from "react";
 import { Button } from "@/components/ui/button";
 import { Upload } from "lucide-react";
-import { Progress } from "@/components/ui/progress";
+import TransferProgress from "./TransferProgress";
+import { uploadProgress } from "@/lib/transfer/progress";
 import { truncateString } from "./truncate";
 
 type fileUploadProps = {
   fileName: string;
-  fileProgress: number;
   handleClick: any;
   showProgress: boolean;
   disabled: boolean;
@@ -14,7 +14,6 @@ type fileUploadProps = {
 
 const FileUpload = ({
   fileName,
-  fileProgress,
   handleClick,
   showProgress,
   disabled,
@@ -40,7 +39,7 @@ const FileUpload = ({
 
       {showProgress ? (
         <div>
-          <Progress aria-label="Upload progress" value={fileProgress} className="h-1" />
+          <TransferProgress store={uploadProgress} label="Upload progress" />
         </div>
       ) : null}
     </div>

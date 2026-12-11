@@ -5,7 +5,8 @@ How fast Zippy moves a file between two browsers, and how much memory that takes
 | Results | Code | Status |
 |---|---|---|
 | [Baseline v0.1](#baseline-v01) | `main` at `51562fa`, before any transfer-engine change | ✅ Recorded 2026-12-05 |
-| After Phase 1 | After [1.0–1.5](./ROADMAP.md#-phase-1-fix-the-transfer-engine) | ⏳ [ROADMAP 4.5](./ROADMAP.md#45-benchmarks) part B |
+| [After 1.1](#after-11) | Binary frames and throttled progress (`ddfce43`) | ✅ Recorded 2026-12-10 |
+| After Phase 1 | After [1.2–1.5](./ROADMAP.md#-phase-1-fix-the-transfer-engine) | ⏳ [ROADMAP 4.5](./ROADMAP.md#45-benchmarks) part B |
 
 ---
 
@@ -80,3 +81,27 @@ Environment: Apple M2, 8 GB RAM, macOS (Darwin 24.6.0), Node 24.5.0, Chrome 158.
 - **Every run logged `TypeError: … is not a function` on the receiver.** That's bug B1 ([#31](https://github.com/ShivaanjayNarula/Zippy/issues/31)), fixed after this baseline. The transfer still completes.
 - **The receiver's progress bar stops at 92–97%** (≈ 97% computed), never 100%. That's the worker's 16 000 vs 16 384 chunk-size mismatch, fixed in [1.1](./ROADMAP.md#11-send-raw-bytes-not-json), which counts bytes against one shared frame-size constant.
 - **Pairing takes ~5 s before the transfer can start**: the caller waits for ICE gathering, with dead TURN servers and no STUN on the caller's side, because of `trickle: false`. Not part of the timed window, but users feel it. → [1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) (after the server moves to TypeScript in 2.1)
+
+---
+
+## After 1.1
+
+Binary frames with a 1-byte type, typed JSON control messages, byte-counted receive progress and the throttled progress store ([ROADMAP 1.1](./ROADMAP.md#11-send-raw-bytes-not-json), [ADR-013](./Technical_Decisions.md#adr-013-binary-frames-with-a-typed-control-envelope)). Backpressure and the in-memory receive path are unchanged (1.2, 1.3).
+
+| File | Completed | Time (s, median) | MB/s | Sender peak +MiB | Receiver peak +MiB | Failures |
+|---|---|---|---|---|---|---|
+| 10 MB | 3/3 | 0.6 | 16.1 | 81 | 107 | none |
+| 100 MB | 3/3 | 5.7 | 17.5 | 127 | 248 | none |
+| 1 GB | 1/1 | 55.6 | 18.4 | 212 | 2 378 | none |
+
+Environment: same machine and browser as the baseline (Apple M2, 8 GB RAM, macOS Darwin 24.6.0, Node 24.5.0, Chrome 158.0.8127.108 headless, both browsers on one machine). Measured on `b41d9af` with the 1.1 changes in the working tree; the 1.1 commit is `ddfce43`. Raw data: [bench/results/after-1.1.json](../Client/bench/results/after-1.1.json).
+
+Compared with the baseline, throughput is 2.6× faster at 10 MB and 100 MB and 3.8× at 1 GB.
+
+### What the after-1.1 numbers show
+
+- **Throughput is 2.6–3.8× the baseline.** Encoding was the bottleneck; without it the transfer runs at 16–18 MB/s.
+- **Receiver memory still grows with the file**, and more than in the baseline at 1 GB (2 378 vs 1 379 MiB). Data arrives faster, and every chunk is still kept until the Blob is built. → [1.3](./ROADMAP.md#13-stream-received-files-to-disk)
+- **The sender has no backpressure.** Its memory stayed near the baseline here (+212 MiB at 1 GB), but the queued writes are unbounded in principle. → [1.2](./ROADMAP.md#12-backpressure)
+- **Progress reaches 100%.** The 1 GB run ends at 100%. The 10 MB and 100 MB samples are taken before the final update.
+- **No hash mismatches** in these runs. B12 was not reproduced; it is checked again in [1.4](./ROADMAP.md#14-sha-256-integrity-check), which adds the check.

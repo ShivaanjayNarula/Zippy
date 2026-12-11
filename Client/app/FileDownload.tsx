@@ -3,19 +3,18 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Download } from "lucide-react";
 import { saveAs } from "file-saver";
-import { Progress } from "@/components/ui/progress";
+import TransferProgress from "./TransferProgress";
+import { downloadProgress } from "@/lib/transfer/progress";
 import { truncateString } from "./truncate";
 
 type fileDownloadProps = {
   fileReceivingStatus: boolean;
   fileName: string;
-  fileProgress: number;
   fileRawData: any;
 };
 
 const FileDownload = ({
   fileName,
-  fileProgress,
   fileReceivingStatus,
   fileRawData,
 }: fileDownloadProps) => {
@@ -50,7 +49,7 @@ const FileDownload = ({
 
           {fileReceivingStatus ? (
             <div>
-              <Progress aria-label="Download progress" value={fileProgress} className="h-1" />
+              <TransferProgress store={downloadProgress} label="Download progress" />
             </div>
           ) : null}
         </div>

@@ -16,7 +16,10 @@ import { Button } from "@/components/ui/button";
 import { Check, CopyIcon } from "lucide-react";
 import { useSocket } from "./SocketProvider";
 import toast from "react-hot-toast";
-import { createPeer, type PeerConnection, type PeerMessage } from "@/lib/transfer/peer";
+import { nanoid } from "nanoid";
+import { createPeer, type PeerConnection } from "@/lib/transfer/peer";
+import { MAX_DATA_BYTES, PROTOCOL_VERSION, type Frame } from "@/lib/transfer/protocol";
+import { downloadProgress, uploadProgress } from "@/lib/transfer/progress";
 import FileUpload from "./FileUpload";
 import FileUploadBtn from "./FileUploadButton";
 import FileDownload from "./FileDownload";
@@ -41,8 +44,6 @@ const ShareCard = () => {
   const [fileUpload, setfileUpload] = useState<any>();
   const fileInputRef = useRef<any>(null);
   const [downloadFile, setdownloadFile] = useState<any>();
-  const [fileUploadProgress, setfileUploadProgress] = useState<number>(0);
-  const [fileDownloadProgress, setfileDownloadProgress] = useState<number>(0);
   const [fileNameState, setfileNameState] = useState<any>();
   const [fileSending, setfileSending] = useState(false);
   const [fileReceiving, setfileReceiving] = useState(false);
@@ -59,6 +60,7 @@ const ShareCard = () => {
   }, []);
 
   const workerRef = useRef<Worker | undefined>(undefined);
+  const incomingRef = useRef<{ fileId: string; size: number; received: number } | null>(null);
 
   async function CopyToClipboard(value: string) {
     if (!(await copyText(value, "token"))) return;
@@ -99,11 +101,8 @@ const ShareCard = () => {
     }
 
     workerRef.current?.addEventListener("message", (event: any) => {
-      if (event.data?.progress) {
-        setfileDownloadProgress(Number(event.data.progress));
-      } else if (event.data?.blob) {
+      if (event.data?.blob) {
         setdownloadFile(event.data?.blob);
-        setfileDownloadProgress(0);
         setfileReceiving(false);
       }
     });
@@ -124,19 +123,51 @@ const ShareCard = () => {
     setfileSending(false);
     setcurrentConnection(true);
     userDetails.setpeerState(connection);
+    connection.send({ type: "hello", features: [] });
     toast.success(`Successful connection with ${partnerId}`);
   };
 
-  const handleFileMessage = (message: PeerMessage) => {
-    if (message.chunk) {
-      setfileReceiving(true);
-      handleReceivingData(message.chunk);
-    } else if (message.done) {
-      handleReceivingData(message);
-      toast.success("File received successfully");
-    } else if (message.info) {
-      handleReceivingData(message);
+  const handleFrame = (connection: PeerConnection, frame: Frame) => {
+    if (frame.kind === "data") {
+      receiveData(frame.bytes);
+      return;
     }
+    const { message } = frame;
+    if (message.type === "hello") {
+      if (message.v !== PROTOCOL_VERSION) {
+        toast.error("The other side runs a different version of Zippy. Please reload the page.");
+        connection.peer.destroy();
+      }
+    } else if (message.type === "file-offer") {
+      workerRef.current?.postMessage("reset");
+      incomingRef.current = { fileId: message.fileId, size: message.size, received: 0 };
+      downloadProgress.reset();
+      if (message.size === 0) downloadProgress.set(100);
+      setfileNameState(message.name);
+      setdownloadFile(undefined);
+      setfileReceiving(true);
+    } else if (message.type === "file-end") {
+      const incoming = incomingRef.current;
+      if (!incoming || incoming.fileId !== message.fileId) return;
+      incomingRef.current = null;
+      if (incoming.received !== incoming.size) {
+        workerRef.current?.postMessage("reset");
+        setfileReceiving(false);
+        toast.error("File transfer was incomplete");
+        return;
+      }
+      downloadProgress.set(100);
+      workerRef.current?.postMessage("download");
+      toast.success("File received successfully");
+    }
+  };
+
+  const receiveData = (bytes: Uint8Array) => {
+    const incoming = incomingRef.current;
+    if (bytes.length === 0 || !incoming || incoming.received + bytes.length > incoming.size) return;
+    incoming.received += bytes.length;
+    workerRef.current?.postMessage(bytes, [bytes.buffer]);
+    downloadProgress.set((incoming.received / incoming.size) * 100);
   };
 
   const startPeer = (initiator: boolean): PeerConnection => {
@@ -163,12 +194,16 @@ const ShareCard = () => {
       }
     });
 
-    connection.subscribe(handleFileMessage);
+    connection.subscribe((frame) => handleFrame(connection, frame));
 
     peer.on("connect", () => onPeerConnected(connection));
 
     peer.on("close", () => {
       if (peerRef.current !== connection) return;
+      incomingRef.current = null;
+      workerRef.current?.postMessage("reset");
+      downloadProgress.reset();
+      setfileReceiving(false);
       setcurrentConnection(false);
       toast.error(`${partnerId} disconnected`);
       setfileUpload(false);
@@ -213,80 +248,50 @@ const ShareCard = () => {
     setfileUpload(e.target.files);
   };
 
-  function handleReceivingData(data: any) {
-    if (data.info) {
-      workerRef.current?.postMessage({
-        status: "fileInfo",
-        fileSize: data.fileSize,
-      });
-      setfileNameState(data.fileName);
-      setdownloadFile(undefined);
-    } else if (data.done) {
-      workerRef.current?.postMessage("download");
-    } else {
-      workerRef.current?.postMessage(data);
-    }
-  }
-
   const handleWebRTCUpload = () => {
     const connection = peerRef.current;
     if (!connection || !currentConnection || sendingRef.current) return;
     sendingRef.current = true;
     const { peer } = connection;
     const file = fileUpload[0];
-    const chunkSize = 16 * 1024;
+    const fileId = nanoid();
     let offset = 0;
+
+    setfileSending(true);
+    uploadProgress.reset();
+    connection.send({
+      type: "file-offer",
+      fileId,
+      name: file.name,
+      size: file.size,
+      mime: file.type,
+    });
 
     const readAndSendChunk = () => {
       if (peer.destroyed) return;
-      const chunk = file.slice(offset, offset + chunkSize);
+      if (offset >= file.size) {
+        connection.send({ type: "file-end", fileId });
+        uploadProgress.set(100);
+        sendingRef.current = false;
+        setfileSending(false);
+        toast.success("Sended file successfully");
+        return;
+      }
 
       const reader = new FileReader();
-
-      if (offset == 0) {
-        setfileSending(true);
-        const fileInfo = {
-          info: true,
-          fileName: file.name,
-          fileSize: file.size,
-          fileType: file.type,
-        };
-        connection.send(fileInfo);
-      }
 
       reader.onload = (event) => {
         if (peer.destroyed) return;
         if (event.target?.result) {
-          const chunkData: any = event.target.result;
-          const uint8ArrayChunk = new Uint8Array(chunkData);
-
-          const progressPayload = {
-            chunk: Array.from(uint8ArrayChunk),
-            progress: (offset / file.size) * 100,
-          };
-          connection.send(progressPayload);
-          setfileUploadProgress((offset / file.size) * 100);
-
-          offset += chunkSize;
-
-          if (offset < file.size) {
-            readAndSendChunk();
-          } else {
-            connection.send({
-              done: true,
-              fileName: file.name,
-              fileSize: file.size,
-              fileType: file.type,
-            });
-            setfileUploadProgress(100);
-            sendingRef.current = false;
-            setfileSending(false);
-            toast.success("Sended file successfully");
-          }
+          const bytes = new Uint8Array(event.target.result as ArrayBuffer);
+          connection.sendData(bytes);
+          offset += bytes.length;
+          uploadProgress.set((offset / file.size) * 100);
+          readAndSendChunk();
         }
       };
 
-      reader.readAsArrayBuffer(chunk);
+      reader.readAsArrayBuffer(file.slice(offset, offset + MAX_DATA_BYTES));
     };
 
     readAndSendChunk();
@@ -405,7 +410,6 @@ const ShareCard = () => {
                 {fileUpload ? (
                   <FileUpload
                     fileName={fileUpload[0]?.name}
-                    fileProgress={fileUploadProgress}
                     handleClick={handleWebRTCUpload}
                     disabled={!currentConnection || fileSending}
                     showProgress={fileSending}
@@ -419,7 +423,6 @@ const ShareCard = () => {
                   <FileDownload
                     fileName={fileNameState}
                     fileReceivingStatus={fileReceiving}
-                    fileProgress={fileDownloadProgress}
                     fileRawData={downloadFile}
                   />
                 </>

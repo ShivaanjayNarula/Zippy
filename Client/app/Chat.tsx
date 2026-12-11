@@ -16,19 +16,16 @@ const Chat = () => {
       setMessages(newMessages);
       setNewMessage("");
 
-      Socket.peerState?.send({
-        type: "messages",
-        text: newMessage,
-        sender: "other",
-      });
+      Socket.peerState?.send({ type: "chat", text: newMessage });
     }
   };
 
   useEffect(() => {
     setMessages([]);
-    return Socket.peerState?.subscribe((message) => {
-      if (message.text) {
-        setMessages((prevMessages) => [...prevMessages, message]);
+    return Socket.peerState?.subscribe((frame) => {
+      if (frame.kind === "control" && frame.message.type === "chat") {
+        const { text } = frame.message;
+        setMessages((prevMessages) => [...prevMessages, { text, sender: "other" }]);
       }
     });
   }, [Socket.peerState]);

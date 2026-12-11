@@ -1,49 +1,12 @@
-let chunks:any = [];
-let startTime:any;
-let fileSize;
-const chunkSize = 16000;
-let currentChunk = 0;
-let totalChunks:any;
-let prevProgress = 0;
+let chunks: Uint8Array[] = [];
 
 self.addEventListener("message", (event) => {
-  if (event.data.status === "fileInfo") {
-    fileSize = event.data.fileSize;
-    totalChunks = Math.ceil(fileSize / chunkSize);
-  } else if (event.data === "download") {
-    const blob = new Blob(chunks, { type: "application/octet-stream" });
-    const endTime = performance.now();
-    const elapsedTime = endTime - startTime;
-
-    // Sending both the blob and the elapsed time to the main thread
-    self.postMessage({
-      blob: blob,
-      timeTaken: elapsedTime,
-    });
-
-    // Reset chunks and currentChunk for future data chunks
+  if (event.data === "reset") {
     chunks = [];
-    currentChunk = 0;
+  } else if (event.data === "download") {
+    self.postMessage({ blob: new Blob(chunks as BlobPart[], { type: "application/octet-stream" }) });
+    chunks = [];
   } else {
-    // If this is the first event, start the timer
-    if (!startTime) {
-      startTime = performance.now();
-    }
-
-    // Append data to the chunks array
-    chunks.push(new Uint8Array(event.data));
-
-    // Calculate progress and send it to the main thread
-    currentChunk++;
-    const progress = (currentChunk / totalChunks) * 100;
-
-    // To reduce the frequency of progress updates, only send updates when there's a significant change
-    const roundedProgress = Math.floor(progress);
-    if (roundedProgress !== prevProgress) {
-      prevProgress = roundedProgress;
-      self.postMessage({
-        progress: prevProgress,
-      });
-    }
+    chunks.push(event.data);
   }
 });

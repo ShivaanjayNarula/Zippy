@@ -44,6 +44,13 @@ test("sends a 1 MB file intact", async ({ peers: { a, b } }) => {
   await expectDownloadMatches(b, file);
 });
 
+test("sends an empty file intact", async ({ peers: { a, b } }) => {
+  const file = await randomFile(0);
+  await a.chooseFile(file.path);
+  await a.startUpload();
+  await expectDownloadMatches(b, file);
+});
+
 test("chat works both ways", async ({ peers: { a, b } }) => {
   await a.sendMessage("hello from A");
   await b.waitForMessage("hello from A");
@@ -93,6 +100,22 @@ test("reconnect after terminate delivers chat once (B2, B8)", async ({ peers: { 
   expect(await b.chatMessageCount("second session")).toBe(1);
   expect(await b.chatMessageCount("first session")).toBe(0);
   expect(await a.chatMessageCount("first session")).toBe(0);
+});
+
+test("terminate mid-receive clears the receive state, next transfer works", async ({ peers: { a, b } }) => {
+  const big = await randomFile(100);
+  await a.chooseFile(big.path);
+  await a.startUpload();
+  await b.expectReceiving();
+  await a.terminate();
+  await Promise.all([a.waitUntilDisconnected(), b.waitUntilDisconnected()]);
+  await expect(b.page.getByText("Receiving...")).toHaveCount(0);
+  expect(await b.receiveProgress()).toBeNull();
+  await pair(a, b);
+  const small = await randomFile(1);
+  await a.chooseFile(small.path);
+  await a.startUpload();
+  await expectDownloadMatches(b, small);
 });
 
 test("leaving the page disconnects the peer", async ({ peers: { a, b } }) => {
