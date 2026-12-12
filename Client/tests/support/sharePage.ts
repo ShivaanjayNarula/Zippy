@@ -1,4 +1,4 @@
-import { expect, type Download, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 /**
  * Drives the /share page the way a user does. Shared by the benchmark (bench/)
@@ -75,11 +75,11 @@ export class SharePage {
     return value == null ? null : Number(value);
   }
 
-  /** Receiver side: true once the file is assembled and the row shows its name instead of "Receiving...". */
+  /** Receiver side: true once the file is saved: "Received" shown, "Receiving..." gone, name listed. */
   async isReceived(fileName: string): Promise<boolean> {
     return (
       (await this.page.getByText("Receiving...").count()) === 0 &&
-      (await this.page.getByRole("button", { name: "Download file", disabled: false }).count()) > 0 &&
+      (await this.page.getByText(/· Received$/).count()) > 0 &&
       (await this.page.getByText(fileName).count()) > 0
     );
   }
@@ -89,9 +89,35 @@ export class SharePage {
     await expect(this.page.getByText("Receiving...")).toBeVisible();
   }
 
-  /** Receiver side: wait until the file is fully received. */
+  /** Receiver side: wait until the file is fully received and saved. */
   async waitUntilReceived(fileName: string, timeout = 60_000) {
     await expect.poll(() => this.isReceived(fileName), { timeout, intervals: [100, 250, 500] }).toBe(true);
+  }
+
+  /** Receiver side: wait for the offer card (name and Accept/Decline buttons). */
+  async waitForOffer(fileName: string) {
+    await expect(this.page.getByRole("button", { name: "Accept file" })).toBeVisible({ timeout: 30_000 });
+    await expect(this.page.getByText(fileName)).toBeVisible();
+  }
+
+  /** Receiver side: press Accept (the user click that opens the save target). */
+  async acceptFile() {
+    await this.page.getByRole("button", { name: "Accept file" }).click();
+  }
+
+  /** Receiver side: press Decline. */
+  async declineFile() {
+    await this.page.getByRole("button", { name: "Decline file" }).click();
+  }
+
+  /** Sender side: wait until "Waiting for <partner> to accept…" is shown. */
+  async expectWaitingForAccept(partnerToken: string) {
+    await expect(this.page.getByText(`Waiting for ${partnerToken} to accept…`)).toBeVisible();
+  }
+
+  /** Either side: a toast with this text is shown. */
+  async expectToast(text: string, timeout = 30_000) {
+    await expect(this.page.getByText(text)).toBeVisible({ timeout });
   }
 
   /** Type a chat message and press Send. */
@@ -103,15 +129,6 @@ export class SharePage {
   /** Wait until a chat message with this text is shown. */
   async waitForMessage(text: string) {
     await expect(this.page.getByText(text, { exact: true })).toBeVisible({ timeout: 30_000 });
-  }
-
-  /** Receiver side: press the download button and return Playwright's download handle. */
-  async download(): Promise<Download> {
-    const [download] = await Promise.all([
-      this.page.waitForEvent("download"),
-      this.page.getByRole("button", { name: "Download file" }).click(),
-    ]);
-    return download;
   }
 }
 

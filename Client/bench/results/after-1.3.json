@@ -1,0 +1,25 @@
+{
+  "environment": {
+    "date": "2026-12-12T01:24:54.090Z",
+    "label": "after-1.3",
+    "commit": "e225b3c",
+    "os": "Darwin 24.6.0 (arm64)",
+    "cpu": "Apple M2",
+    "memoryGiB": 8,
+    "node": "v24.5.0",
+    "browser": "chrome 158.0.8127.108"
+  },
+  "results": [
+    {
+      "sizeMB": 4096,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 113,
+      "receiverGrowthMiB": 144,
+      "lastProgress": 99.96910246554762,
+      "pageErrors": [],
+      "seconds": 394.69,
+      "mbPerSecond": 10.38
+    }
+  ]
+}

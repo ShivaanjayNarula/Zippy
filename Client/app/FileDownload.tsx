@@ -1,27 +1,33 @@
 import React from "react";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Download } from "lucide-react";
-import { saveAs } from "file-saver";
 import TransferProgress from "./TransferProgress";
 import { downloadProgress } from "@/lib/transfer/progress";
 import { truncateString } from "./truncate";
 
+export type IncomingPhase = "offered" | "opening" | "receiving" | "done";
+
 type fileDownloadProps = {
-  fileReceivingStatus: boolean;
   fileName: string;
-  fileRawData: any;
+  fileSize: number;
+  phase: IncomingPhase;
+  onAccept: () => void;
+  onDecline: () => void;
 };
 
-const FileDownload = ({
-  fileName,
-  fileReceivingStatus,
-  fileRawData,
-}: fileDownloadProps) => {
-  const handleFileDownload = (fileRawData: any, tempFile: any) => {
-    const blob = fileRawData;
-    saveAs(blob, tempFile);
-  };
+const UNITS = ["B", "KB", "MB", "GB", "TB"];
+
+function formatSize(bytes: number): string {
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < UNITS.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${unit === 0 ? value : value.toFixed(1)} ${UNITS[unit]}`;
+}
+
+const FileDownload = ({ fileName, fileSize, phase, onAccept, onDecline }: fileDownloadProps) => {
   return (
     <>
       <div className="flex flex-col border rounded-lg  px-3 py-3 w-full gap-y-2">
@@ -29,25 +35,40 @@ const FileDownload = ({
           <Label className=" font-semibold text-[16px]">Download</Label>
         </div>
         <div className="flex flex-col border rounded-lg  px-3 py-3 text-sm w-full gap-y-2">
-          <div className="flex justify-between items-center">
-            <div className="flex">
-              {fileReceivingStatus ? "Receiving..." : truncateString(fileName)}
+          <div className="flex justify-between items-center gap-x-2">
+            <div className="flex flex-col">
+              <span>{truncateString(fileName)}</span>
+              <span className="text-xs text-muted-foreground">
+                {formatSize(fileSize)}
+                {phase === "receiving" ? " · Receiving..." : phase === "done" ? " · Received" : ""}
+              </span>
             </div>
-            <div className="flex">
-              <Button
-                type="button"
-                aria-label="Download file"
-                // variant="outline"
-                className="h-[30px] px-2"
-                disabled={!fileRawData}
-                onClick={() => handleFileDownload(fileRawData, fileName)}
-              >
-                <Download size={15} />
-              </Button>
-            </div>
+            {phase === "offered" || phase === "opening" ? (
+              <div className="flex gap-x-2">
+                <Button
+                  type="button"
+                  aria-label="Accept file"
+                  className="h-[30px] px-2"
+                  disabled={phase === "opening"}
+                  onClick={onAccept}
+                >
+                  Accept
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-label="Decline file"
+                  className="h-[30px] px-2"
+                  disabled={phase === "opening"}
+                  onClick={onDecline}
+                >
+                  Decline
+                </Button>
+              </div>
+            ) : null}
           </div>
 
-          {fileReceivingStatus ? (
+          {phase === "receiving" || phase === "done" ? (
             <div>
               <TransferProgress store={downloadProgress} label="Download progress" />
             </div>

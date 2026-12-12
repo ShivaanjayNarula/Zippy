@@ -1,0 +1,176 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { openSink, SinkError } from "@/lib/transfer/sink";
+
+const MB = 1024 * 1024;
+
+function stubBrowser(picker?: () => Promise<unknown>) {
+  const link = { href: "", download: "", click: vi.fn() };
+  vi.stubGlobal("window", { showSaveFilePicker: picker });
+  vi.stubGlobal("navigator", {});
+  vi.stubGlobal("document", { createElement: vi.fn(() => link) });
+  const createObjectURL = vi.fn(() => "blob:test");
+  const revokeObjectURL = vi.fn();
+  vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
+  return { link, createObjectURL, revokeObjectURL };
+}
+
+function fileHandle() {
+  const writable = { write: vi.fn(async () => {}), close: vi.fn(async () => {}), abort: vi.fn(async () => {}) };
+  const handle = { createWritable: vi.fn(async () => writable), remove: vi.fn(async () => {}) };
+  return { writable, handle };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("openSink", () => {
+  it("uses the save picker when the browser has one, and batches writes", async () => {
+    const { writable, handle } = fileHandle();
+    const picker = vi.fn(async () => handle);
+    stubBrowser(picker);
+    const sink = await openSink({ name: "a.bin", size: 4 * MB, mime: "" });
+    expect(picker).toHaveBeenCalledWith({ suggestedName: "a.bin" });
+    await sink.write(new Uint8Array(100));
+    expect(writable.write).not.toHaveBeenCalled();
+    await sink.write(new Uint8Array(MB));
+    expect(writable.write).toHaveBeenCalledTimes(1);
+    await sink.close();
+    expect(writable.close).toHaveBeenCalled();
+  });
+
+  it("flushes the buffered tail on close, and writes nothing for an empty file", async () => {
+    const { writable, handle } = fileHandle();
+    stubBrowser(async () => handle);
+    const sink = await openSink({ name: "a.bin", size: 0, mime: "" });
+    await sink.close();
+    expect(writable.write).not.toHaveBeenCalled();
+    expect(writable.close).toHaveBeenCalled();
+  });
+
+  it("abort discards the data and removes the empty file the dialog created", async () => {
+    const { writable, handle } = fileHandle();
+    stubBrowser(async () => handle);
+    const sink = await openSink({ name: "a.bin", size: 4 * MB, mime: "" });
+    await sink.abort();
+    expect(writable.abort).toHaveBeenCalled();
+    expect(handle.remove).toHaveBeenCalled();
+    expect(writable.close).not.toHaveBeenCalled();
+  });
+
+  it("a closed save dialog is reported as cancelled", async () => {
+    stubBrowser(async () => {
+      throw new DOMException("closed", "AbortError");
+    });
+    await expect(openSink({ name: "a.bin", size: 1, mime: "" })).rejects.toMatchObject({ reason: "cancelled" });
+  });
+
+  it("falls back to memory when the picker fails for another reason", async () => {
+    const { link } = stubBrowser(async () => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+    const sink = await openSink({ name: "a.txt", size: 3, mime: "text/plain" });
+    await sink.write(Uint8Array.of(1, 2, 3));
+    await sink.close();
+    expect(link.download).toBe("a.txt");
+    expect(link.click).toHaveBeenCalled();
+  });
+
+  it("memory sink keeps the sender's MIME and revokes the object URL", async () => {
+    vi.useFakeTimers();
+    const { createObjectURL, revokeObjectURL } = stubBrowser();
+    const sink = await openSink({ name: "a.txt", size: 3, mime: "text/plain" });
+    await sink.write(Uint8Array.of(1, 2, 3));
+    await sink.close();
+    const blob = (createObjectURL.mock.calls[0] as unknown as [Blob])[0];
+    expect(blob.type).toBe("text/plain");
+    expect(blob.size).toBe(3);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:test");
+  });
+
+  it("memory sink defaults to octet-stream and abort downloads nothing", async () => {
+    const { link, createObjectURL } = stubBrowser();
+    const empty = await openSink({ name: "a.bin", size: 1, mime: "" });
+    await empty.write(Uint8Array.of(1));
+    await empty.abort();
+    expect(link.click).not.toHaveBeenCalled();
+    const sink = await openSink({ name: "a.bin", size: 1, mime: "" });
+    await sink.write(Uint8Array.of(1));
+    await sink.close();
+    expect((createObjectURL.mock.calls[0] as unknown as [Blob])[0].type).toBe("application/octet-stream");
+  });
+
+  it("refuses files over the 500 MB cap when only the memory sink is left", async () => {
+    stubBrowser();
+    await expect(openSink({ name: "big.bin", size: 500 * MB + 1, mime: "" })).rejects.toBeInstanceOf(SinkError);
+    await expect(openSink({ name: "big.bin", size: 500 * MB + 1, mime: "" })).rejects.toMatchObject({ reason: "too-large" });
+    await expect(openSink({ name: "ok.bin", size: 500 * MB, mime: "" })).resolves.toBeDefined();
+  });
+
+  describe("service worker sink", () => {
+    async function openSw() {
+      vi.useFakeTimers();
+      const port1: { onmessage?: (e: { data: unknown }) => void; postMessage: ReturnType<typeof vi.fn> } = { postMessage: vi.fn() };
+      const posted: { type?: string }[] = [];
+      const worker = {
+        postMessage: vi.fn((msg: { type?: string; id?: string }) => {
+          posted.push(msg);
+          if (msg.id) port1.onmessage?.({ data: { type: "ready" } });
+        }),
+      };
+      vi.stubGlobal("MessageChannel", class { port1 = port1; port2 = {}; });
+      vi.stubGlobal("crypto", { randomUUID: () => "id" });
+      vi.stubGlobal("window", {});
+      vi.stubGlobal("navigator", {
+        serviceWorker: { register: vi.fn(async () => {}), ready: Promise.resolve({ active: worker }) },
+      });
+      vi.stubGlobal("document", {
+        createElement: vi.fn(() => ({ remove: vi.fn() })),
+        body: { appendChild: vi.fn() },
+      });
+      const sink = await openSink({ name: "a.bin", size: 100 * MB, mime: "" });
+      const keepalives = () => worker.postMessage.mock.calls.filter(([m]) => m.type === "keepalive").length;
+      return { sink, port1, keepalives };
+    }
+
+    it("sends a keepalive every 10 s", async () => {
+      const { sink, keepalives } = await openSw();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(keepalives()).toBe(3);
+      await sink.abort();
+    });
+
+    it("fails a write that gets no 'consumed' for 60 s, aborts the worker and stops the keepalive", async () => {
+      const { sink, port1, keepalives } = await openSw();
+      await sink.write(new Uint8Array(5 * MB));
+      const stalled = sink.write(new Uint8Array(1));
+      const assertion = expect(stalled).rejects.toThrow("Download stalled");
+      await vi.advanceTimersByTimeAsync(60_000);
+      await assertion;
+      expect(port1.postMessage).toHaveBeenCalledWith({ type: "abort" });
+      const before = keepalives();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(keepalives()).toBe(before);
+    });
+
+    it("clears the keepalive on abort and on close", async () => {
+      const a = await openSw();
+      await a.sink.abort();
+      const n = a.keepalives();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(a.keepalives()).toBe(n);
+      vi.useRealTimers();
+
+      const b = await openSw();
+      const closing = b.sink.close();
+      b.port1.onmessage?.({ data: { type: "consumed", bytes: 0 } });
+      await closing;
+      const m = b.keepalives();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(b.keepalives()).toBe(m);
+    });
+  });
+});

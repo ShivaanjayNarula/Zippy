@@ -18,11 +18,18 @@ import { useSocket } from "./SocketProvider";
 import toast from "react-hot-toast";
 import { nanoid } from "nanoid";
 import { createPeer, type PeerConnection } from "@/lib/transfer/peer";
-import { MAX_DATA_BYTES, PROTOCOL_VERSION, type Frame } from "@/lib/transfer/protocol";
+import {
+  ACK_BYTES,
+  MAX_DATA_BYTES,
+  MAX_UNACKED_BYTES,
+  PROTOCOL_VERSION,
+  type Frame,
+} from "@/lib/transfer/protocol";
+import { openSink, SinkError, type Sink } from "@/lib/transfer/sink";
 import { downloadProgress, uploadProgress } from "@/lib/transfer/progress";
 import FileUpload from "./FileUpload";
 import FileUploadBtn from "./FileUploadButton";
-import FileDownload from "./FileDownload";
+import FileDownload, { type IncomingPhase } from "./FileDownload";
 import ShareLink from "./ShareLink";
 import { copyText } from "./copyText";
 import { useSearchParams } from "next/navigation";
@@ -43,10 +50,13 @@ const ShareCard = () => {
   const [terminateCall, setterminateCall] = useState(false);
   const [fileUpload, setfileUpload] = useState<any>();
   const fileInputRef = useRef<any>(null);
-  const [downloadFile, setdownloadFile] = useState<any>();
-  const [fileNameState, setfileNameState] = useState<any>();
   const [fileSending, setfileSending] = useState(false);
-  const [fileReceiving, setfileReceiving] = useState(false);
+  const [awaitingAccept, setawaitingAccept] = useState(false);
+  const [incomingView, setincomingView] = useState<{
+    name: string;
+    size: number;
+    phase: IncomingPhase;
+  } | null>(null);
   const searchParams = useSearchParams();
 
   const [showContent, setShowContent] = useState(false);
@@ -59,8 +69,33 @@ const ShareCard = () => {
     return () => clearTimeout(timer);
   }, []);
 
-  const workerRef = useRef<Worker | undefined>(undefined);
-  const incomingRef = useRef<{ fileId: string; size: number; received: number } | null>(null);
+  const offerRef = useRef<{ fileId: string; name: string; size: number; mime: string } | null>(null);
+  const incomingRef = useRef<{
+    fileId: string;
+    size: number;
+    received: number;
+    written: number;
+    lastAck: number;
+    sink: Sink;
+    queue: Promise<void>;
+    aborted: boolean;
+  } | null>(null);
+  const outgoingRef = useRef<{
+    fileId: string;
+    state: "offered" | "sending" | "rejected";
+    acked: number;
+    wake?: () => void;
+  } | null>(null);
+
+  const abortIncoming = () => {
+    const incoming = incomingRef.current;
+    incomingRef.current = null;
+    offerRef.current = null;
+    setincomingView(null);
+    if (!incoming) return;
+    incoming.aborted = true;
+    void incoming.sink.abort();
+  };
 
   async function CopyToClipboard(value: string) {
     if (!(await copyText(value, "token"))) return;
@@ -71,8 +106,6 @@ const ShareCard = () => {
   }
 
   useEffect(() => {
-    workerRef.current = new Worker(new URL("./receiveWorker.ts", import.meta.url));
-
     const register = () => {
       setuserId(userDetails.userId);
       userDetails.socket.emit("details", {
@@ -100,19 +133,12 @@ const ShareCard = () => {
       setpartnerId(String(searchParams.get("code")));
     }
 
-    workerRef.current?.addEventListener("message", (event: any) => {
-      if (event.data?.blob) {
-        setdownloadFile(event.data?.blob);
-        setfileReceiving(false);
-      }
-    });
-
     return () => {
       userDetails.socket.off("connect", register);
       userDetails.socket.off("signaling", onSignaling);
       userDetails.socket.off("callAccepted", onCallAccepted);
       peerRef.current?.peer.destroy();
-      workerRef.current?.terminate();
+      abortIncoming();
     };
   }, []);
 
@@ -129,7 +155,7 @@ const ShareCard = () => {
 
   const handleFrame = (connection: PeerConnection, frame: Frame) => {
     if (frame.kind === "data") {
-      receiveData(frame.bytes);
+      receiveData(connection, frame.bytes);
       return;
     }
     const { message } = frame;
@@ -139,35 +165,134 @@ const ShareCard = () => {
         connection.peer.destroy();
       }
     } else if (message.type === "file-offer") {
-      workerRef.current?.postMessage("reset");
-      incomingRef.current = { fileId: message.fileId, size: message.size, received: 0 };
+      abortIncoming();
+      offerRef.current = {
+        fileId: message.fileId,
+        name: message.name,
+        size: message.size,
+        mime: message.mime,
+      };
       downloadProgress.reset();
-      if (message.size === 0) downloadProgress.set(100);
-      setfileNameState(message.name);
-      setdownloadFile(undefined);
-      setfileReceiving(true);
+      setincomingView({ name: message.name, size: message.size, phase: "offered" });
     } else if (message.type === "file-end") {
-      const incoming = incomingRef.current;
-      if (!incoming || incoming.fileId !== message.fileId) return;
-      incomingRef.current = null;
-      if (incoming.received !== incoming.size) {
-        workerRef.current?.postMessage("reset");
-        setfileReceiving(false);
-        toast.error("File transfer was incomplete");
-        return;
+      finishIncoming(connection, message.fileId);
+    } else if (message.type === "file-accept" || message.type === "file-reject" || message.type === "ack") {
+      const outgoing = outgoingRef.current;
+      if (!outgoing || outgoing.fileId !== message.fileId) return;
+      if (message.type === "file-accept") {
+        if (outgoing.state === "offered") outgoing.state = "sending";
+      } else if (message.type === "file-reject") {
+        outgoing.state = "rejected";
+      } else {
+        outgoing.acked = Math.max(outgoing.acked, message.bytes);
       }
-      downloadProgress.set(100);
-      workerRef.current?.postMessage("download");
-      toast.success("File received successfully");
+      outgoing.wake?.();
     }
   };
 
-  const receiveData = (bytes: Uint8Array) => {
+  const failIncoming = (connection: PeerConnection, fileId: string, message: string) => {
+    abortIncoming();
+    toast.error(message);
+    if (!connection.peer.destroyed) connection.send({ type: "file-reject", fileId });
+  };
+
+  const acceptOffer = async () => {
+    const offer = offerRef.current;
+    const connection = peerRef.current;
+    if (!offer || !connection) return;
+    setincomingView({ name: offer.name, size: offer.size, phase: "opening" });
+    let sink: Sink;
+    try {
+      sink = await openSink(offer);
+    } catch (err) {
+      if (offerRef.current !== offer) return;
+      offerRef.current = null;
+      setincomingView(null);
+      if (err instanceof SinkError && err.reason === "too-large") {
+        toast.error("This browser can't save files this large");
+      }
+      if (!connection.peer.destroyed) connection.send({ type: "file-reject", fileId: offer.fileId });
+      return;
+    }
+    if (offerRef.current !== offer || connection.peer.destroyed) {
+      void sink.abort();
+      return;
+    }
+    offerRef.current = null;
+    incomingRef.current = {
+      fileId: offer.fileId,
+      size: offer.size,
+      received: 0,
+      written: 0,
+      lastAck: 0,
+      sink,
+      queue: Promise.resolve(),
+      aborted: false,
+    };
+    downloadProgress.reset();
+    setincomingView({ name: offer.name, size: offer.size, phase: "receiving" });
+    connection.send({ type: "file-accept", fileId: offer.fileId, offset: 0 });
+  };
+
+  const declineOffer = () => {
+    const offer = offerRef.current;
+    const connection = peerRef.current;
+    if (!offer) return;
+    abortIncoming();
+    if (connection && !connection.peer.destroyed) {
+      connection.send({ type: "file-reject", fileId: offer.fileId });
+    }
+  };
+
+  const receiveData = (connection: PeerConnection, bytes: Uint8Array) => {
     const incoming = incomingRef.current;
     if (bytes.length === 0 || !incoming || incoming.received + bytes.length > incoming.size) return;
     incoming.received += bytes.length;
-    workerRef.current?.postMessage(bytes, [bytes.buffer]);
-    downloadProgress.set((incoming.received / incoming.size) * 100);
+    const length = bytes.length;
+    incoming.queue = incoming.queue.then(async () => {
+      if (incoming.aborted) return;
+      try {
+        await incoming.sink.write(bytes);
+      } catch {
+        if (!incoming.aborted && incomingRef.current === incoming) {
+          failIncoming(connection, incoming.fileId, "Could not save the file");
+        }
+        return;
+      }
+      if (incoming.aborted) return;
+      incoming.written += length;
+      downloadProgress.set((incoming.written / incoming.size) * 100);
+      if (incoming.written - incoming.lastAck >= ACK_BYTES && !connection.peer.destroyed) {
+        incoming.lastAck = incoming.written;
+        connection.send({ type: "ack", fileId: incoming.fileId, bytes: incoming.written });
+      }
+    });
+  };
+
+  const finishIncoming = (connection: PeerConnection, fileId: string) => {
+    const incoming = incomingRef.current;
+    if (!incoming || incoming.fileId !== fileId) return;
+    if (incoming.received !== incoming.size) {
+      failIncoming(connection, fileId, "File transfer was incomplete");
+      return;
+    }
+    incoming.queue = incoming.queue.then(async () => {
+      if (incoming.aborted) return;
+      try {
+        await incoming.sink.close();
+      } catch {
+        if (!incoming.aborted) failIncoming(connection, fileId, "Could not save the file");
+        return;
+      }
+      if (incoming.aborted) return;
+      incomingRef.current = null;
+      downloadProgress.set(100);
+      setincomingView((view) => (view ? { ...view, phase: "done" } : view));
+      if (!connection.peer.destroyed) {
+        connection.send({ type: "ack", fileId, bytes: incoming.size });
+      }
+      toast.success("File received successfully");
+    });
   };
 
   const startPeer = (initiator: boolean): PeerConnection => {
@@ -200,10 +325,10 @@ const ShareCard = () => {
 
     peer.on("close", () => {
       if (peerRef.current !== connection) return;
-      incomingRef.current = null;
-      workerRef.current?.postMessage("reset");
+      abortIncoming();
       downloadProgress.reset();
-      setfileReceiving(false);
+      setawaitingAccept(false);
+      outgoingRef.current?.wake?.();
       setcurrentConnection(false);
       toast.error(`${partnerId} disconnected`);
       setfileUpload(false);
@@ -257,7 +382,33 @@ const ShareCard = () => {
     const fileId = nanoid();
     let offset = 0;
 
+    const outgoing: NonNullable<typeof outgoingRef.current> = { fileId, state: "offered", acked: 0 };
+    outgoingRef.current = outgoing;
+
+    const waitFor = (ready: () => boolean) =>
+      new Promise<void>((resolve) => {
+        const check = () => {
+          if (ready() || peer.destroyed) {
+            outgoing.wake = undefined;
+            resolve();
+          } else {
+            outgoing.wake = check;
+          }
+        };
+        check();
+      });
+
+    const isRejected = () => outgoing.state === "rejected";
+
+    const finish = () => {
+      outgoingRef.current = null;
+      sendingRef.current = false;
+      setawaitingAccept(false);
+      setfileSending(false);
+    };
+
     setfileSending(true);
+    setawaitingAccept(true);
     uploadProgress.reset();
     connection.send({
       type: "file-offer",
@@ -269,7 +420,18 @@ const ShareCard = () => {
 
     const sendChunks = async () => {
       try {
+        await waitFor(() => outgoing.state !== "offered");
+        if (peer.destroyed) return;
+        setawaitingAccept(false);
+        if (isRejected()) {
+          toast.error(`${partnerId} declined the file`);
+          finish();
+          return;
+        }
         while (offset < file.size) {
+          await waitFor(() => offset - outgoing.acked <= MAX_UNACKED_BYTES || isRejected());
+          if (peer.destroyed) return;
+          if (isRejected()) break;
           const bytes = new Uint8Array(await file.slice(offset, offset + MAX_DATA_BYTES).arrayBuffer());
           if (peer.destroyed) return;
           await connection.sendData(bytes);
@@ -277,15 +439,21 @@ const ShareCard = () => {
           offset += bytes.length;
           uploadProgress.set((offset / file.size) * 100);
         }
-        connection.send({ type: "file-end", fileId });
-        uploadProgress.set(100);
-        sendingRef.current = false;
-        setfileSending(false);
-        toast.success("Sended file successfully");
+        if (!isRejected()) {
+          connection.send({ type: "file-end", fileId });
+          await waitFor(() => outgoing.acked >= file.size || isRejected());
+          if (peer.destroyed) return;
+        }
+        if (isRejected()) {
+          toast.error(`${partnerId} stopped the transfer`);
+        } else {
+          uploadProgress.set(100);
+          toast.success("Sended file successfully");
+        }
+        finish();
       } catch (err) {
         console.log(err);
-        sendingRef.current = false;
-        setfileSending(false);
+        finish();
         toast.error("Could not read the file");
       }
     };
@@ -408,18 +576,21 @@ const ShareCard = () => {
                     fileName={fileUpload[0]?.name}
                     handleClick={handleWebRTCUpload}
                     disabled={!currentConnection || fileSending}
-                    showProgress={fileSending}
+                    showProgress={fileSending && !awaitingAccept}
+                    status={awaitingAccept ? `Waiting for ${partnerId} to accept…` : undefined}
                   />
                 ) : null}
               </div>
 
               {/* download file */}
-              {fileReceiving || downloadFile ? (
+              {incomingView ? (
                 <>
                   <FileDownload
-                    fileName={fileNameState}
-                    fileReceivingStatus={fileReceiving}
-                    fileRawData={downloadFile}
+                    fileName={incomingView.name}
+                    fileSize={incomingView.size}
+                    phase={incomingView.phase}
+                    onAccept={() => void acceptOffer()}
+                    onDecline={declineOffer}
                   />
                 </>
               ) : null}

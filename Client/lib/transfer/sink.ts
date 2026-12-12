@@ -1,0 +1,187 @@
+import { ACK_BYTES } from "./protocol";
+
+const MEMORY_SINK_MAX_BYTES = 500 * 1024 * 1024;
+const SW_MAX_INFLIGHT_BYTES = 4 * 1024 * 1024;
+const SW_READY_TIMEOUT_MS = 5000;
+const SW_STALL_TIMEOUT_MS = 60_000;
+const SW_KEEPALIVE_MS = 10_000;
+const SW_URL = "/zippy-download-sw.js";
+const SW_DOWNLOAD_PREFIX = "/zippy-download/";
+const IFRAME_LIFETIME_MS = 60_000;
+const OBJECT_URL_LIFETIME_MS = 10_000;
+
+export type SinkTarget = { name: string; size: number; mime: string };
+
+export type Sink = {
+  write(bytes: Uint8Array): Promise<void>;
+  close(): Promise<void>;
+  abort(): Promise<void>;
+};
+
+export class SinkError extends Error {
+  constructor(readonly reason: "cancelled" | "too-large") {
+    super(reason);
+  }
+}
+
+type WritableFile = {
+  write(data: Uint8Array): Promise<void>;
+  close(): Promise<void>;
+  abort(): Promise<void>;
+};
+type SaveHandle = { createWritable(): Promise<WritableFile>; remove?: () => Promise<void> };
+type SavePicker = (options: { suggestedName: string }) => Promise<SaveHandle>;
+
+// Must run inside the click handler: the picker needs transient user activation.
+async function openFileSystemSink({ name }: SinkTarget): Promise<Sink | null> {
+  const picker = (window as unknown as { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
+  if (!picker) return null;
+  let writable: WritableFile;
+  let handle: SaveHandle;
+  try {
+    handle = await picker.call(window, { suggestedName: name });
+    writable = await handle.createWritable();
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw new SinkError("cancelled");
+    return null;
+  }
+  let parts: Uint8Array[] = [];
+  let buffered = 0;
+  const flush = async () => {
+    if (buffered === 0) return;
+    const merged = new Uint8Array(buffered);
+    let at = 0;
+    for (const part of parts) {
+      merged.set(part, at);
+      at += part.length;
+    }
+    parts = [];
+    buffered = 0;
+    await writable.write(merged);
+  };
+  return {
+    async write(bytes) {
+      parts.push(bytes);
+      buffered += bytes.length;
+      if (buffered >= ACK_BYTES) await flush();
+    },
+    async close() {
+      await flush();
+      await writable.close();
+    },
+    async abort() {
+      await writable.abort().catch(() => undefined);
+      await handle.remove?.().catch(() => undefined);
+    },
+  };
+}
+
+async function openServiceWorkerSink({ name, size, mime }: SinkTarget): Promise<Sink | null> {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
+  let port: MessagePort;
+  let worker: ServiceWorker;
+  const id = crypto.randomUUID();
+  try {
+    await navigator.serviceWorker.register(SW_URL);
+    const active = (await navigator.serviceWorker.ready).active;
+    if (!active) return null;
+    worker = active;
+    const channel = new MessageChannel();
+    port = channel.port1;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ready = new Promise<boolean>((resolve) => {
+      port.onmessage = (event) => resolve(event.data?.type === "ready");
+      timer = setTimeout(() => resolve(false), SW_READY_TIMEOUT_MS);
+    });
+    worker.postMessage({ id, name, mime, size }, [channel.port2]);
+    const isReady = await ready;
+    clearTimeout(timer);
+    if (!isReady) {
+      port.close();
+      return null;
+    }
+  } catch {
+    return null;
+  }
+
+  let inflight = 0;
+  let cancelled = false;
+  const waiters: (() => void)[] = [];
+  const wakeAll = () => waiters.splice(0).forEach((resolve) => resolve());
+  const waitUntil = async (done: () => boolean) => {
+    while (!done() && !cancelled) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const woken = await Promise.race([
+        new Promise<boolean>((resolve) => waiters.push(() => resolve(true))),
+        new Promise<boolean>((resolve) => {
+          timer = setTimeout(() => resolve(false), SW_STALL_TIMEOUT_MS);
+        }),
+      ]);
+      clearTimeout(timer);
+      if (!woken) {
+        stop();
+        throw new Error("Download stalled");
+      }
+    }
+    if (cancelled) throw new Error("Download cancelled");
+  };
+  // Firefox stops an idle service worker after ~30 s, which ends the download stream; a message restarts its timer.
+  const keepAlive = setInterval(() => worker.postMessage({ type: "keepalive" }), SW_KEEPALIVE_MS);
+  const stop = () => {
+    clearInterval(keepAlive);
+    port.postMessage({ type: "abort" });
+  };
+  port.onmessage = (event) => {
+    if (event.data?.type === "consumed") inflight -= event.data.bytes;
+    else if (event.data?.type === "cancelled") cancelled = true;
+    wakeAll();
+  };
+
+  const frame = document.createElement("iframe");
+  frame.hidden = true;
+  frame.src = SW_DOWNLOAD_PREFIX + id;
+  document.body.appendChild(frame);
+
+  return {
+    async write(bytes) {
+      await waitUntil(() => inflight <= SW_MAX_INFLIGHT_BYTES);
+      inflight += bytes.length;
+      port.postMessage({ type: "chunk", bytes }, [bytes.buffer]);
+    },
+    async close() {
+      port.postMessage({ type: "close" });
+      await waitUntil(() => inflight === 0);
+      clearInterval(keepAlive);
+      setTimeout(() => frame.remove(), IFRAME_LIFETIME_MS);
+    },
+    async abort() {
+      stop();
+      frame.remove();
+    },
+  };
+}
+
+function openMemorySink({ name, size, mime }: SinkTarget): Sink {
+  if (size > MEMORY_SINK_MAX_BYTES) throw new SinkError("too-large");
+  const parts: Uint8Array[] = [];
+  return {
+    async write(bytes) {
+      parts.push(bytes);
+    },
+    async close() {
+      const url = URL.createObjectURL(new Blob(parts as BlobPart[], { type: mime || "application/octet-stream" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), OBJECT_URL_LIFETIME_MS);
+    },
+    async abort() {
+      parts.length = 0;
+    },
+  };
+}
+
+export async function openSink(target: SinkTarget): Promise<Sink> {
+  return (await openFileSystemSink(target)) ?? (await openServiceWorkerSink(target)) ?? openMemorySink(target);
+}
