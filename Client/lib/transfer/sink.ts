@@ -36,14 +36,19 @@ type SavePicker = (options: { suggestedName: string }) => Promise<SaveHandle>;
 async function openFileSystemSink({ name }: SinkTarget): Promise<Sink | null> {
   const picker = (window as unknown as { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
   if (!picker) return null;
-  let writable: WritableFile;
   let handle: SaveHandle;
   try {
     handle = await picker.call(window, { suggestedName: name });
-    writable = await handle.createWritable();
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw new SinkError("cancelled");
     return null;
+  }
+  let writable: WritableFile;
+  try {
+    writable = await handle.createWritable();
+  } catch (err) {
+    await handle.remove?.().catch(() => undefined);
+    throw err;
   }
   let parts: Uint8Array[] = [];
   let buffered = 0;
@@ -76,14 +81,33 @@ async function openFileSystemSink({ name }: SinkTarget): Promise<Sink | null> {
   };
 }
 
+function activeWorker(registration: ServiceWorkerRegistration): Promise<ServiceWorker | null> {
+  const candidate = registration.active ?? registration.waiting ?? registration.installing;
+  if (!candidate) return Promise.resolve(null);
+  if (candidate.state === "activated") return Promise.resolve(candidate);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => finish(null), SW_READY_TIMEOUT_MS);
+    const finish = (result: ServiceWorker | null) => {
+      clearTimeout(timer);
+      candidate.removeEventListener("statechange", onChange);
+      resolve(result);
+    };
+    const onChange = () => {
+      if (candidate.state === "activated") finish(candidate);
+      else if (candidate.state === "redundant") finish(null);
+    };
+    candidate.addEventListener("statechange", onChange);
+  });
+}
+
 async function openServiceWorkerSink({ name, size, mime }: SinkTarget): Promise<Sink | null> {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
   let port: MessagePort;
   let worker: ServiceWorker;
   const id = crypto.randomUUID();
   try {
-    await navigator.serviceWorker.register(SW_URL);
-    const active = (await navigator.serviceWorker.ready).active;
+    const registration = await navigator.serviceWorker.register(SW_URL, { scope: SW_DOWNLOAD_PREFIX });
+    const active = await activeWorker(registration);
     if (!active) return null;
     worker = active;
     const channel = new MessageChannel();
@@ -130,6 +154,8 @@ async function openServiceWorkerSink({ name, size, mime }: SinkTarget): Promise<
   const stop = () => {
     clearInterval(keepAlive);
     port.postMessage({ type: "abort" });
+    cancelled = true;
+    wakeAll();
   };
   port.onmessage = (event) => {
     if (event.data?.type === "consumed") inflight -= event.data.bytes;

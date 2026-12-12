@@ -10,14 +10,18 @@ import type { BrowserContext, Page } from "@playwright/test";
  * - "save" (default): resolves with an OPFS file handle.
  * - "cancel": rejects with AbortError, like a user closing the dialog.
  * - "none": removes `showSaveFilePicker`, so the app falls back to its service-worker download.
+ * - "fail": like "save", but a write rejects once FAIL_AFTER_BYTES have been written (a full disk).
+ * - "slowClose": like "save", but close() takes SLOW_CLOSE_MS (the file is complete but not yet saved).
  * - "hash": like "save", but the bytes go to Node and are hashed there, never stored. For multi-GB
  *   benchmarks: a test profile's OPFS quota (about 1 GB) is too small. Read the result with `hashed()`.
  */
-export type PickerMode = "save" | "cancel" | "none" | "hash";
+export type PickerMode = "save" | "cancel" | "none" | "hash" | "fail" | "slowClose";
 
 export type SavedFile = { name: string; closed: boolean; aborted: boolean; removed: boolean };
 
 const READ_CHUNK = 8 * 1024 * 1024;
+const FAIL_AFTER_BYTES = 256 * 1024;
+const SLOW_CLOSE_MS = 3000;
 
 export type HashedFile = { sha256: string; bytes: number };
 
@@ -32,7 +36,7 @@ export async function stubSavePicker(context: BrowserContext, mode: PickerMode =
       sizes.set(name, (sizes.get(name) ?? 0) + data.length);
     });
   }
-  await context.addInitScript((initial) => {
+  await context.addInitScript(({ initial, failAfter, slowCloseMs }) => {
     const w = window as unknown as Record<string, unknown>;
     w.__zippyPickerMode = initial;
     const saves: unknown[] = [];
@@ -74,9 +78,15 @@ export async function stubSavePicker(context: BrowserContext, mode: PickerMode =
       return {
         async createWritable() {
           const writable = await handle.createWritable();
+          let written = 0;
           return {
-            write: (data: Uint8Array) => writable.write(data as unknown as FileSystemWriteChunkType),
+            async write(data: Uint8Array) {
+              if (initial === "fail" && written >= failAfter) throw new DOMException("No space left on device.", "QuotaExceededError");
+              written += data.length;
+              await writable.write(data as unknown as FileSystemWriteChunkType);
+            },
             async close() {
+              if (initial === "slowClose") await new Promise((r) => setTimeout(r, slowCloseMs));
               await writable.close();
               record.closed = true;
             },
@@ -92,7 +102,7 @@ export async function stubSavePicker(context: BrowserContext, mode: PickerMode =
         },
       };
     };
-  }, mode);
+  }, { initial: mode, failAfter: FAIL_AFTER_BYTES, slowCloseMs: SLOW_CLOSE_MS });
   return {
     /** Result for a file saved in "hash" mode (an empty file has no writes, so it hashes to the empty digest). */
     hashed(name: string): HashedFile {

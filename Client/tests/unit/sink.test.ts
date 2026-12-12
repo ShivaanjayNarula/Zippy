@@ -125,7 +125,7 @@ describe("openSink", () => {
       vi.stubGlobal("crypto", { randomUUID: () => "id" });
       vi.stubGlobal("window", {});
       vi.stubGlobal("navigator", {
-        serviceWorker: { register: vi.fn(async () => {}), ready: Promise.resolve({ active: worker }) },
+        serviceWorker: { register: vi.fn(async () => ({ active: { ...worker, state: "activated" } })) },
       });
       vi.stubGlobal("document", {
         createElement: vi.fn(() => ({ remove: vi.fn() })),

@@ -26,16 +26,18 @@ async function openPeers(
   await Promise.all([a.open(), b.open()]);
   if (paired) await pair(a, b);
   await provide({ a, b, pageErrors });
-  if (receiverPicker === "save") await clearSavedFiles(b.page).catch(() => undefined);
+  if (receiverPicker === "save" || receiverPicker === "fail" || receiverPicker === "slowClose") await clearSavedFiles(b.page).catch(() => undefined);
   await Promise.all(contexts.map((c) => c.close()));
   expect(pageErrors).toEqual([]);
 }
 
-const test = base.extend<{ peers: Peers; unpairedPeers: Peers; swPeers: Peers }>({
+const test = base.extend<{ peers: Peers; unpairedPeers: Peers; swPeers: Peers; failPeers: Peers; slowClosePeers: Peers }>({
   peers: ({ browser, baseURL }, provide) => openPeers(browser, baseURL!, provide, true),
   unpairedPeers: ({ browser, baseURL }, provide) => openPeers(browser, baseURL!, provide, false),
   // Receiver without showSaveFilePicker: the app saves through its service worker (a browser download).
   swPeers: ({ browser, baseURL }, provide) => openPeers(browser, baseURL!, provide, true, "none"),
+  failPeers: ({ browser, baseURL }, provide) => openPeers(browser, baseURL!, provide, true, "fail"),
+  slowClosePeers: ({ browser, baseURL }, provide) => openPeers(browser, baseURL!, provide, true, "slowClose"),
 });
 
 async function newPeer(browser: Browser, baseURL: string, role: string, pageErrors: string[], picker: PickerMode) {
@@ -88,6 +90,39 @@ test("sends a 1 MB file intact through the service-worker download", async ({ sw
 
 test("sends a 10 MB file intact through the service-worker download", async ({ swPeers: { a, b } }) => {
   await sendAndExpectDownloaded(a, b, await randomFile(10));
+});
+
+async function offerAndAccept(sender: SharePage, receiver: SharePage, file: TestFile) {
+  await sender.chooseFile(file.path);
+  await sender.startUpload();
+  await receiver.waitForOffer(file.name);
+  await receiver.acceptFile();
+}
+
+test("service-worker download registers its worker under /zippy-download/ only", async ({ swPeers: { a, b } }) => {
+  await sendAndExpectDownloaded(a, b, await randomFile(1));
+  const scopes = await b.page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map((r) => new URL(r.scope).pathname));
+  expect(scopes).toEqual(["/zippy-download/"]);
+});
+
+test("receiver write failure tells both sides and removes the file", async ({ failPeers: { a, b } }) => {
+  const file = await randomFile(3); // the sink writes in 1 MiB batches: the second one fails
+  await offerAndAccept(a, b, file);
+  await b.expectToast("Could not save the file");
+  await a.expectToast(`${await b.token()} stopped the transfer`);
+  await expect(a.page.getByText("Sended file successfully")).toHaveCount(0);
+  await expect.poll(() => savedFiles(b.page)).toEqual([expect.objectContaining({ aborted: true, removed: true, closed: false })]);
+  expect(await filesOnDisk(b.page)).toEqual([]);
+});
+
+test("sender reports success only after the receiver has saved the file (F1)", async ({ slowClosePeers: { a, b } }) => {
+  const file = await randomFile(1);
+  await offerAndAccept(a, b, file);
+  await expect.poll(() => b.receiveProgress()).toBe(100);
+  expect(await b.isReceived(file.name)).toBe(false);
+  await expect(a.page.getByText("Sended file successfully")).toHaveCount(0);
+  await b.waitUntilReceived(file.name);
+  await a.expectToast("Sended file successfully");
 });
 
 async function startReceivingBig(sender: SharePage, receiver: SharePage) {
@@ -213,7 +248,7 @@ test("terminate mid-receive clears the receive state, next transfer works", asyn
 });
 
 test("terminate while the sender is mid-send stops it, next transfer works (1.2)", async ({ peers: { a, b } }) => {
-  const big = await startReceivingBig(a, b);
+  await startReceivingBig(a, b);
   await b.terminate();
   await Promise.all([a.waitUntilDisconnected(), b.waitUntilDisconnected()]);
   await expect(a.page.getByText("Sended file successfully")).toHaveCount(0);

@@ -262,7 +262,7 @@ const ShareCard = () => {
       if (incoming.aborted) return;
       incoming.written += length;
       downloadProgress.set((incoming.written / incoming.size) * 100);
-      if (incoming.written - incoming.lastAck >= ACK_BYTES && !connection.peer.destroyed) {
+      if (incoming.written < incoming.size && incoming.written - incoming.lastAck >= ACK_BYTES && !connection.peer.destroyed) {
         incoming.lastAck = incoming.written;
         connection.send({ type: "ack", fileId: incoming.fileId, bytes: incoming.written });
       }
@@ -299,7 +299,11 @@ const ShareCard = () => {
     const connection = createPeer({ initiator });
     const previous = peerRef.current;
     peerRef.current = connection;
-    previous?.peer.destroy();
+    if (previous) {
+      abortIncoming();
+      outgoingRef.current?.wake?.();
+      previous.peer.destroy();
+    }
     const { peer } = connection;
 
     peer.on("signal", (data) => {

@@ -4,7 +4,6 @@ const PREFIX = "/zippy-download/";
 const downloads = new Map();
 
 self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener("message", (event) => {
   const { id, name, mime, size } = event.data || {};
@@ -61,7 +60,7 @@ self.addEventListener("message", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (!url.pathname.startsWith(PREFIX)) return;
+  if (url.origin !== self.location.origin || !url.pathname.startsWith(PREFIX)) return;
   const entry = downloads.get(url.pathname.slice(PREFIX.length));
   if (!entry) {
     event.respondWith(new Response("Not found", { status: 404 }));
