@@ -1,6 +1,5 @@
 {
   "0": "Share UI Components",
-  "3": "CI Workflow",
   "4": "Signaling Server",
   "6": "Client Dev Tooling",
   "8": "Data Channel Transfer Protocol",
@@ -22,7 +21,6 @@
   "27": "Next Config",
   "28": "PostCSS Config",
   "29": "Scaling and State",
-  "30": "Receive Worker",
   "36": "CORS and Deployment",
   "37": "Unused Room Events",
   "38": "Bench Methodology",
