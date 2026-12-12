@@ -60,9 +60,9 @@
     "semantic_hash": "56fd1d8def6cd8dff98104d22f89857d"
   },
   "Client/app/ShareCard.tsx": {
-    "mtime": 1797028340.1799808,
-    "seen": 1797028353.978594,
-    "ast_hash": "fe2c0740bc9e5158c87b1a6a492717c4",
+    "mtime": 1797084349.0400908,
+    "seen": 1797084364.970758,
+    "ast_hash": "730844513471695c766af6f8774342d2",
     "semantic_hash": ""
   },
   "Client/app/ShareLink.tsx": {
@@ -438,9 +438,9 @@
     "semantic_hash": ""
   },
   "Client/e2e/smoke.spec.ts": {
-    "mtime": 1797032213.0547147,
-    "seen": 1797077082.5022268,
-    "ast_hash": "546455952405cb044f5f86d9f38b3e29",
+    "mtime": 1797084121.6987298,
+    "seen": 1797084364.970798,
+    "ast_hash": "44cea84141a0543afb642aa80986c669",
     "semantic_hash": ""
   },
   "Client/lib/transfer/peer.ts": {
@@ -528,15 +528,15 @@
     "semantic_hash": ""
   },
   "Client/lib/transfer/sink.ts": {
-    "mtime": 1797077805.15123,
-    "seen": 1797079749.492723,
-    "ast_hash": "f5ea0d40ca2bbfa05d60dd5bd3230cd9",
+    "mtime": 1797083804.1485028,
+    "seen": 1797083819.651,
+    "ast_hash": "69af457323a1d9ac482db4cbea2898b4",
     "semantic_hash": ""
   },
   "Client/public/zippy-download-sw.js": {
-    "mtime": 1797028298.4263208,
-    "seen": 1797028353.978643,
-    "ast_hash": "b2ca10ecd1f3f94c9094cea0eede9a9b",
+    "mtime": 1797083804.1491032,
+    "seen": 1797083819.651007,
+    "ast_hash": "c822a62ec500f13419bdac56851c2e12",
     "semantic_hash": ""
   },
   "Client/bench/results/after-1.3-small.json": {
@@ -552,15 +552,15 @@
     "semantic_hash": ""
   },
   "Client/tests/support/savePicker.ts": {
-    "mtime": 1797038048.2940786,
-    "seen": 1797077082.502244,
-    "ast_hash": "9368f3adc44086181cf1ac2a04f02b21",
+    "mtime": 1797083885.373745,
+    "seen": 1797084364.970816,
+    "ast_hash": "407e18cc3158c0fa361dab7e257565e5",
     "semantic_hash": ""
   },
   "Client/tests/unit/sink.test.ts": {
-    "mtime": 1797077787.7144887,
-    "seen": 1797079749.492741,
-    "ast_hash": "5d547cdb0e6bdc9bfb80a17aee6a3369",
+    "mtime": 1797083832.6685555,
+    "seen": 1797083839.9159622,
+    "ast_hash": "36a4e302c25aee95702aca1450a18d6e",
     "semantic_hash": ""
   },
   "Client/bench/results/after-1.3-small.md": {
