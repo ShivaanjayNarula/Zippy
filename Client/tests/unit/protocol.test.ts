@@ -15,6 +15,9 @@ describe("protocol", () => {
       { type: "hello", features: [] },
       { type: "chat", text: "hi" },
       { type: "file-offer", fileId: "a", name: "x.bin", size: 12, mime: "text/plain" },
+      { type: "file-accept", fileId: "a", offset: 0 },
+      { type: "file-reject", fileId: "a" },
+      { type: "ack", fileId: "a", bytes: 1048576 },
       { type: "file-end", fileId: "a" },
     ];
     for (const message of messages) {
@@ -64,6 +67,31 @@ describe("protocol", () => {
     for (const bad of [{ size: -1 }, { size: 1.5 }, { size: "1" }, { name: 5 }, { fileId: undefined }]) {
       expect(decodeFrame(encode({ ...ok, ...bad }))).toBeNull();
     }
+  });
+
+  it("is protocol version 3 (accept and ack flow)", () => {
+    expect(PROTOCOL_VERSION).toBe(3);
+  });
+
+  it("rejects invalid file-accept, file-reject and ack fields", () => {
+    const encode = (message: object) =>
+      Uint8Array.of(0x01, ...new TextEncoder().encode(JSON.stringify({ v: 3, ...message })));
+    expect(decodeFrame(encode({ type: "file-accept", fileId: "a", offset: 0 }))).not.toBeNull();
+    expect(decodeFrame(encode({ type: "file-reject", fileId: "a" }))).not.toBeNull();
+    expect(decodeFrame(encode({ type: "ack", fileId: "a", bytes: 5 }))).not.toBeNull();
+    const bad = [
+      { type: "file-accept", fileId: "a" },
+      { type: "file-accept", fileId: "a", offset: -1 },
+      { type: "file-accept", fileId: "a", offset: 1.5 },
+      { type: "file-accept", fileId: 1, offset: 0 },
+      { type: "file-reject" },
+      { type: "file-reject", fileId: 1 },
+      { type: "ack", fileId: "a" },
+      { type: "ack", fileId: "a", bytes: "5" },
+      { type: "ack", fileId: "a", bytes: -1 },
+      { type: "ack", fileId: "a", bytes: Number.MAX_SAFE_INTEGER + 1 },
+    ];
+    for (const message of bad) expect(decodeFrame(encode(message))).toBeNull();
   });
 
   it("adds under 1% framing overhead to a file", () => {

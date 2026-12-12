@@ -5,50 +5,179 @@
 import { expect, test as base, type Browser } from "@playwright/test";
 import { randomFile, sha256OfStream, type TestFile } from "../tests/support/files";
 import { pair, SharePage } from "../tests/support/sharePage";
+import { clearSavedFiles, filesOnDisk, savedFiles, setPickerMode, sha256OfSavedFile, stubSavePicker, type PickerMode } from "../tests/support/savePicker";
 
+// B is the receiver in every test. A's picker is never used.
 type Peers = { a: SharePage; b: SharePage; pageErrors: string[] };
 
-async function openPeers(browser: Browser, baseURL: string, provide: (peers: Peers) => Promise<void>, paired: boolean) {
+async function openPeers(
+  browser: Browser,
+  baseURL: string,
+  provide: (peers: Peers) => Promise<void>,
+  paired: boolean,
+  receiverPicker: PickerMode = "save",
+) {
   const pageErrors: string[] = [];
-  const contexts = await Promise.all([newPeer(browser, baseURL, "A", pageErrors), newPeer(browser, baseURL, "B", pageErrors)]);
+  const contexts = await Promise.all([
+    newPeer(browser, baseURL, "A", pageErrors, "save"),
+    newPeer(browser, baseURL, "B", pageErrors, receiverPicker),
+  ]);
   const [a, b] = contexts.map((c) => c.share);
   await Promise.all([a.open(), b.open()]);
   if (paired) await pair(a, b);
   await provide({ a, b, pageErrors });
+  if (receiverPicker === "save" || receiverPicker === "fail" || receiverPicker === "slowClose") await clearSavedFiles(b.page).catch(() => undefined);
   await Promise.all(contexts.map((c) => c.close()));
   expect(pageErrors).toEqual([]);
 }
 
-const test = base.extend<{ peers: Peers; unpairedPeers: Peers }>({
+const test = base.extend<{ peers: Peers; unpairedPeers: Peers; swPeers: Peers; failPeers: Peers; slowClosePeers: Peers }>({
   peers: ({ browser, baseURL }, provide) => openPeers(browser, baseURL!, provide, true),
   unpairedPeers: ({ browser, baseURL }, provide) => openPeers(browser, baseURL!, provide, false),
+  // Receiver without showSaveFilePicker: the app saves through its service worker (a browser download).
+  swPeers: ({ browser, baseURL }, provide) => openPeers(browser, baseURL!, provide, true, "none"),
+  failPeers: ({ browser, baseURL }, provide) => openPeers(browser, baseURL!, provide, true, "fail"),
+  slowClosePeers: ({ browser, baseURL }, provide) => openPeers(browser, baseURL!, provide, true, "slowClose"),
 });
 
-async function newPeer(browser: Browser, baseURL: string, role: string, pageErrors: string[]) {
+async function newPeer(browser: Browser, baseURL: string, role: string, pageErrors: string[], picker: PickerMode) {
   const context = await browser.newContext({ baseURL, acceptDownloads: true });
+  await stubSavePicker(context, picker);
   const page = await context.newPage();
   page.on("pageerror", (e) => pageErrors.push(`${role}: ${e.message}`));
   return { share: new SharePage(page), close: () => context.close() };
 }
 
-async function expectDownloadMatches(receiver: SharePage, file: TestFile) {
+/** Receiver accepts and the file saved through the (stubbed) picker matches. */
+async function expectSavedMatches(receiver: SharePage, file: TestFile) {
+  await receiver.waitForOffer(file.name);
+  await receiver.acceptFile();
   await receiver.waitUntilReceived(file.name);
-  const download = await receiver.download();
-  expect(await sha256OfStream(await download.createReadStream())).toBe(file.sha256);
+  const saved = await sha256OfSavedFile(receiver.page, file.name);
+  expect(saved).toEqual({ sha256: file.sha256, bytes: file.bytes });
+  await expect.poll(() => receiver.receiveProgress()).toBe(100); // progress updates are throttled
+}
+
+async function sendAndExpectSaved(sender: SharePage, receiver: SharePage, file: TestFile) {
+  await sender.chooseFile(file.path);
+  await sender.startUpload();
+  await expectSavedMatches(receiver, file);
 }
 
 test("sends a 1 MB file intact", async ({ peers: { a, b } }) => {
+  await sendAndExpectSaved(a, b, await randomFile(1));
+  await a.expectToast("Sended file successfully");
+  await b.expectToast("File received successfully");
+  const [save] = await savedFiles(b.page);
+  expect(save).toMatchObject({ name: "zippy-1MB.bin", closed: true, aborted: false, removed: false });
+});
+
+async function sendAndExpectDownloaded(sender: SharePage, receiver: SharePage, file: TestFile) {
+  await sender.chooseFile(file.path);
+  await sender.startUpload();
+  await receiver.waitForOffer(file.name);
+  const [download] = await Promise.all([receiver.page.waitForEvent("download"), receiver.acceptFile()]);
+  expect(download.suggestedFilename()).toBe(file.name);
+  expect(await sha256OfStream(await download.createReadStream())).toBe(file.sha256);
+  await receiver.waitUntilReceived(file.name);
+  await expect.poll(() => receiver.receiveProgress()).toBe(100); // progress updates are throttled
+  await sender.expectToast("Sended file successfully");
+}
+
+test("sends a 1 MB file intact through the service-worker download", async ({ swPeers: { a, b } }) => {
+  await sendAndExpectDownloaded(a, b, await randomFile(1));
+});
+
+test("sends a 10 MB file intact through the service-worker download", async ({ swPeers: { a, b } }) => {
+  await sendAndExpectDownloaded(a, b, await randomFile(10));
+});
+
+async function offerAndAccept(sender: SharePage, receiver: SharePage, file: TestFile) {
+  await sender.chooseFile(file.path);
+  await sender.startUpload();
+  await receiver.waitForOffer(file.name);
+  await receiver.acceptFile();
+}
+
+test("service-worker download registers its worker under /zippy-download/ only", async ({ swPeers: { a, b } }) => {
+  await sendAndExpectDownloaded(a, b, await randomFile(1));
+  const scopes = await b.page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map((r) => new URL(r.scope).pathname));
+  expect(scopes).toEqual(["/zippy-download/"]);
+});
+
+test("receiver write failure tells both sides and removes the file", async ({ failPeers: { a, b } }) => {
+  const file = await randomFile(3); // the sink writes in 1 MiB batches: the second one fails
+  await offerAndAccept(a, b, file);
+  await b.expectToast("Could not save the file");
+  await a.expectToast(`${await b.token()} stopped the transfer`);
+  await expect(a.page.getByText("Sended file successfully")).toHaveCount(0);
+  await expect.poll(() => savedFiles(b.page)).toEqual([expect.objectContaining({ aborted: true, removed: true, closed: false })]);
+  expect(await filesOnDisk(b.page)).toEqual([]);
+});
+
+test("sender reports success only after the receiver has saved the file (F1)", async ({ slowClosePeers: { a, b } }) => {
+  const file = await randomFile(1);
+  await offerAndAccept(a, b, file);
+  await expect.poll(() => b.receiveProgress()).toBe(100);
+  expect(await b.isReceived(file.name)).toBe(false);
+  await expect(a.page.getByText("Sended file successfully")).toHaveCount(0);
+  await b.waitUntilReceived(file.name);
+  await a.expectToast("Sended file successfully");
+});
+
+async function startReceivingBig(sender: SharePage, receiver: SharePage) {
+  const big = await randomFile(100);
+  await sender.chooseFile(big.path);
+  await sender.startUpload();
+  await receiver.waitForOffer(big.name);
+  await receiver.acceptFile();
+  await receiver.expectReceiving();
+  return big;
+}
+
+test("sends an empty file intact", async ({ peers: { a, b } }) => {
+  await sendAndExpectSaved(a, b, await randomFile(0));
+  await a.expectToast("Sended file successfully");
+});
+
+test("sender waits until the receiver accepts", async ({ peers: { a, b } }) => {
   const file = await randomFile(1);
   await a.chooseFile(file.path);
   await a.startUpload();
-  await expectDownloadMatches(b, file);
+  await a.expectWaitingForAccept(await b.token());
+  await b.waitForOffer(file.name);
+  expect(await savedFiles(b.page)).toEqual([]);
+  expect(await b.receiveProgress()).toBeNull();
+  await expectSavedMatches(b, file);
+  await expect(a.page.getByText(/Waiting for .* to accept/)).toHaveCount(0);
 });
 
-test("sends an empty file intact", async ({ peers: { a, b } }) => {
-  const file = await randomFile(0);
+test("declining a file tells the sender and keeps nothing", async ({ peers: { a, b } }) => {
+  const file = await randomFile(1);
   await a.chooseFile(file.path);
   await a.startUpload();
-  await expectDownloadMatches(b, file);
+  await b.waitForOffer(file.name);
+  await b.declineFile();
+  await a.expectToast(`${await b.token()} declined the file`);
+  await expect(b.page.getByRole("button", { name: "Accept file" })).toHaveCount(0);
+  expect(await savedFiles(b.page)).toEqual([]);
+  expect(await filesOnDisk(b.page)).toEqual([]);
+  await expect(a.page.getByRole("button", { name: "Send file" })).toBeEnabled();
+  await sendAndExpectSaved(a, b, file);
+});
+
+test("cancelling the save dialog declines the file", async ({ peers: { a, b } }) => {
+  const file = await randomFile(1);
+  await setPickerMode(b.page, "cancel");
+  await a.chooseFile(file.path);
+  await a.startUpload();
+  await b.waitForOffer(file.name);
+  await b.acceptFile();
+  await a.expectToast(`${await b.token()} declined the file`);
+  await expect(b.page.getByRole("button", { name: "Accept file" })).toHaveCount(0);
+  expect(await savedFiles(b.page)).toEqual([]);
+  await setPickerMode(b.page, "save");
+  await sendAndExpectSaved(a, b, file);
 });
 
 test("chat works both ways", async ({ peers: { a, b } }) => {
@@ -62,19 +191,23 @@ test("chat works during a transfer", async ({ peers: { a, b } }) => {
   const file = await randomFile(10);
   await a.chooseFile(file.path);
   await a.startUpload();
+  await b.waitForOffer(file.name);
+  await b.acceptFile();
+  await b.expectReceiving();
   await a.sendMessage("A during transfer");
   await b.sendMessage("B during transfer");
-  await b.expectReceiving();
   await b.waitForMessage("A during transfer");
   await a.waitForMessage("B during transfer");
-  await expectDownloadMatches(b, file);
+  await b.waitUntilReceived(file.name);
+  expect(await sha256OfSavedFile(b.page, file.name)).toEqual({ sha256: file.sha256, bytes: file.bytes });
 });
 
 test("double click on Upload sends one intact file (B5)", async ({ peers: { a, b } }) => {
   const file = await randomFile(1);
   await a.chooseFile(file.path);
   await a.startUpload({ clickCount: 2 });
-  await expectDownloadMatches(b, file);
+  await expectSavedMatches(b, file);
+  expect(await savedFiles(b.page)).toHaveLength(1);
 });
 
 test("connect clicked twice still pairs", async ({ unpairedPeers: { a, b } }) => {
@@ -103,35 +236,25 @@ test("reconnect after terminate delivers chat once (B2, B8)", async ({ peers: { 
 });
 
 test("terminate mid-receive clears the receive state, next transfer works", async ({ peers: { a, b } }) => {
-  const big = await randomFile(100);
-  await a.chooseFile(big.path);
-  await a.startUpload();
-  await b.expectReceiving();
+  const big = await startReceivingBig(a, b);
   await a.terminate();
   await Promise.all([a.waitUntilDisconnected(), b.waitUntilDisconnected()]);
   await expect(b.page.getByText("Receiving...")).toHaveCount(0);
   expect(await b.receiveProgress()).toBeNull();
+  await expect.poll(() => savedFiles(b.page)).toEqual([expect.objectContaining({ name: big.name, closed: false, aborted: true, removed: true })]);
+  expect(await filesOnDisk(b.page)).toEqual([]);
   await pair(a, b);
-  const small = await randomFile(1);
-  await a.chooseFile(small.path);
-  await a.startUpload();
-  await expectDownloadMatches(b, small);
+  await sendAndExpectSaved(a, b, await randomFile(1));
 });
 
 test("terminate while the sender is mid-send stops it, next transfer works (1.2)", async ({ peers: { a, b } }) => {
-  const big = await randomFile(100);
-  await a.chooseFile(big.path);
-  await a.startUpload();
-  await b.expectReceiving();
+  await startReceivingBig(a, b);
   await b.terminate();
   await Promise.all([a.waitUntilDisconnected(), b.waitUntilDisconnected()]);
   await expect(a.page.getByText("Sended file successfully")).toHaveCount(0);
   await expect(a.page.getByText("Could not read the file")).toHaveCount(0);
   await pair(a, b);
-  const small = await randomFile(1);
-  await a.chooseFile(small.path);
-  await a.startUpload();
-  await expectDownloadMatches(b, small);
+  await sendAndExpectSaved(a, b, await randomFile(1));
 });
 
 test("leaving the page disconnects the peer", async ({ peers: { a, b } }) => {

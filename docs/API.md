@@ -7,7 +7,7 @@ Zippy has no REST API to speak of. Its interfaces are:
 3. [Data channel protocol](#3-webrtc-data-channel-protocol): messages exchanged directly between peers
 4. [Client routes](#4-client-routes) and the [client context API](#5-client-context-api-usesocket)
 
-Sections 1–6 describe the code **as it is today (v0.1)**. [Section 7](#7-planned-protocol-v2) is the **planned v2 protocol** from the improvement plan ([ROADMAP.md](./ROADMAP.md)). When a PR implements part of section 7, move that part into sections 1–6 and delete what it replaces.
+Sections 1–6 describe the code **as it is today (v0.1, with the transfer changes of 1.1–1.3)**. [Section 7](#7-planned-protocol-v2) is the **planned v2 protocol** from the improvement plan ([ROADMAP.md](./ROADMAP.md)). When a PR implements part of section 7, move that part into sections 1–6 and delete what it replaces.
 
 Event-by-event timing and sequencing is in [Events.md](./Events.md).
 
@@ -179,29 +179,33 @@ Every frame starts with a 1-byte type:
 
 | Byte 0 | Frame | Rest of the frame |
 |---|---|---|
-| `0x01` | control | UTF-8 JSON `{ v: 2, type, ... }` |
+| `0x01` | control | UTF-8 JSON `{ v: 3, type, ... }` |
 | `0x02` | data | raw bytes of the file being sent |
 
-`FRAME_SIZE` (16 KiB) caps **data** frames, type byte included, so a data frame carries `MAX_DATA_BYTES` = 16 383 file bytes. Control frames are small JSON and are not capped by `FRAME_SIZE`.
+`FRAME_SIZE` (16 KiB) caps **data** frames, type byte included, so a data frame carries `MAX_DATA_BYTES` = 16 383 file bytes. Control frames are small JSON and are not capped by `FRAME_SIZE`. `PROTOCOL_VERSION` is 3 (since 1.3; 2 before).
 
 Control messages (`type` in the JSON):
 
 | `type` | Fields | Sent by | Handled by |
 |---|---|---|---|
-| `hello` | `v`, `features: string[]` | both, on `connect` | `ShareCard`: `v` ≠ 2 → toast "The other side runs a different version of Zippy. Please reload the page." and `destroy()`. `features` is unused for now |
-| `file-offer` | `fileId`, `name`, `size`, `mime` | sender, before the data frames | `ShareCard`: resets the worker, records the expected `size`, shows the download bar. Offers with bad field types are ignored |
-| `file-end` | `fileId` | sender, after the last data frame | `ShareCard`: if received bytes ≠ `size`, toast "File transfer was incomplete" and no download. Otherwise progress 100%, the worker builds the Blob, toast "File received successfully" |
+| `hello` | `v`, `features: string[]` | both, on `connect` | `ShareCard`: `v` ≠ 3 → toast "The other side runs a different version of Zippy. Please reload the page." and `destroy()`. `features` is unused for now |
+| `file-offer` | `fileId`, `name`, `size`, `mime` | sender, before any data frame | `ShareCard`: shows the name and size with Accept and Decline. Nothing is sent until the receiver accepts. Offers with bad field types are ignored |
+| `file-accept` | `fileId`, `offset` (0 for now) | receiver, after Accept and the sink is open | `ShareCard` (sender): starts the data frames for `fileId`. A non-zero `offset` is for resume ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) |
+| `file-reject` | `fileId` | receiver: Decline, cancelled save dialog, a failed save, or a file too large for this browser | sender: toast "<partner> declined the file" before the data frames, "<partner> stopped the transfer" during them |
+| `ack` | `fileId`, `bytes` (written to the sink so far) | receiver: every `ACK_BYTES` (1 MiB) written, and once after the file is closed, with `bytes` = `size` | sender: counts acknowledged bytes and pauses while more than `MAX_UNACKED_BYTES` (8 MiB) are unacknowledged. The success toast waits for the final `ack` |
 | `chat` | `text` | both | `Chat`: subscribed through `PeerConnection.subscribe`, appends a bubble |
+| `file-end` | `fileId` | sender, after the last data frame | `ShareCard` (receiver): if received bytes ≠ `size`, aborts the sink and toasts "File transfer was incomplete". Otherwise closes the sink, sets progress to 100%, sends the final `ack` and toasts "File received successfully" |
 
-Data frames (`0x02`) have no id or offset: the channel is ordered and one file is in flight at a time, so they belong to the last `file-offer`.
+Data frames (`0x02`) have no id or offset: the channel is ordered and one file is in flight at a time, so they belong to the last `file-offer` the receiver accepted.
 
-Order of a file: `file-offer` → data × ⌈size / 16 383⌉ → `file-end`. An empty file is `file-offer` → `file-end` with no data frames.
+Order of a file: `file-offer` → `file-accept` → data × ⌈size / 16 383⌉, with `ack`s coming back → `file-end` → final `ack`. An empty file is `file-offer` → `file-accept` → `file-end`. After a `file-reject` no data frames follow.
 
 Receiver rules:
 - A frame that doesn't decode (empty, unknown type byte, bad JSON, wrong shape) is ignored.
-- A data frame with no open offer is ignored. Bytes beyond `size` are ignored.
-- A `file-end` whose `fileId` doesn't match the open offer is ignored.
-- Chunks are collected only in the worker, which builds the Blob at `file-end`. If the connection closes mid-receive, the partial file is discarded: the worker gets `reset`, the bar is hidden, and nothing is downloadable.
+- A data frame with no accepted open file is ignored. Bytes beyond `size` are ignored.
+- A `file-end` whose `fileId` doesn't match the open file is ignored.
+- Bytes are written in order to one sink from `openSink()` in `lib/transfer/sink.ts`: the File System Access save picker (Chromium), else a same-origin service-worker download (scope `/zippy-download/`), else an in-memory Blob up to 500 MB. With neither the picker nor the service worker, a larger file is declined.
+- If the connection closes mid-receive, the sink is aborted and the partial file is removed (File System Access: `handle.remove()`).
 
 ---
 
@@ -242,7 +246,7 @@ const {
 | Peer disconnects or Terminate clicked | `close` event: toast "<token> disconnected", state reset, partial incoming file discarded. The sender stops sending data frames (no success toast) |
 | Peer error (ICE failure etc.) | `console.log(err)` only |
 | Local file can't be read mid-send (moved or deleted) | Toast "Could not read the file"; sending stops and the user can retry. No `file-end` is sent, so the receiver's partial file is discarded when the connection closes |
-| Peer runs a different protocol version (`hello` with `v` ≠ 2) | Toast "The other side runs a different version of Zippy. Please reload the page.", connection ended |
+| Peer runs a different protocol version (`hello` with `v` ≠ 3) | Toast "The other side runs a different version of Zippy. Please reload the page.", connection ended |
 | Incoming file ends with fewer bytes than its offer | Toast "File transfer was incomplete"; no download |
 | A v0.1 peer (no `hello`) | Nothing shown; its frames are ignored |
 | Server asleep (Render cold start) | Socket connects late; token shows loading dots until `connect` |
@@ -302,11 +306,11 @@ The room events (`joinRoom`, `message`, `ack`, `roomMsg`) are removed ([2.2](./R
 
 Items marked *done* are implemented and described in [§3](#3-webrtc-data-channel-protocol). The rest stays planned.
 
-**Frames** ([ADR-013](./Technical_Decisions.md#adr-013-binary-frames-with-a-typed-control-envelope), done in [1.1](./ROADMAP.md#11-send-raw-bytes-not-json)). Every message is binary. A data frame is at most `FRAME_SIZE = 16 * 1024` bytes **including** the type byte, so it carries up to 16 383 file bytes. Control frames are small JSON and are not capped by `FRAME_SIZE`. The constants live in `Client/lib/transfer/protocol.ts`.
+**Frames** ([ADR-013](./Technical_Decisions.md#adr-013-binary-frames-with-a-typed-control-envelope), done in [1.1](./ROADMAP.md#11-send-raw-bytes-not-json); `v: 3` since [1.3](./ROADMAP.md#13-stream-received-files-to-disk)). Every message is binary. A data frame is at most `FRAME_SIZE = 16 * 1024` bytes **including** the type byte, so it carries up to 16 383 file bytes. Control frames are small JSON and are not capped by `FRAME_SIZE`. The constants live in `Client/lib/transfer/protocol.ts`.
 
 | Byte 0 | Rest of the frame |
 |---|---|
-| `0x01` control | UTF-8 JSON `{ v: 2, type: string, ... }` |
+| `0x01` control | UTF-8 JSON `{ v: 3, type: string, ... }` |
 | `0x02` data | Raw bytes of the file currently being sent |
 
 **Control messages**
@@ -316,13 +320,10 @@ Items marked *done* are implemented and described in [§3](#3-webrtc-data-channe
 | `hello` | `v`, `features: string[]` | both, on `connect` | 1.1, done. Mismatched `v` → "please reload" toast. `v` and the shape must stay the same in every version; v0.1 tabs send no `hello` and can't be detected |
 | `chat` | `text` | both | 1.1, done |
 | `file-offer` | `fileId`, `name`, `size`, `mime`; later `relativePath?`, `batchId?` | sender → receiver | 1.1, done (`relativePath`, `batchId`: 3.1) |
-| `file-accept` | `fileId`, `offset` (0, or the resume point) | receiver → sender | 1.3 (non-zero `offset`: 3.2) |
-| `file-reject` | `fileId` | receiver → sender | 1.3 |
-| `ack` | `fileId`, `bytes` (written to disk so far) | receiver → sender, every ~1 MiB | 1.3 (used for resume in 3.2) |
 | `pause` / `resume` / `cancel` | `fileId` | either side | 3.2 |
 | `file-end` | `fileId`; later `sha256` (hex) | sender → receiver | 1.1, done (`sha256`: 1.4) |
 | `file-verified` | `fileId`, `ok: boolean` | receiver → sender | 1.4 |
 
-From 1.1 until 1.3, the sender streams data frames right after `file-offer`. From 1.3 on, data frames follow a `file-accept`. Either way they belong to that `fileId`, in order, starting at `offset` (0 before 3.2). Only one file is in flight at a time; a queue ([3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue)) sends the next `file-offer` after `file-end`.
+From 1.3 on, data frames follow a `file-accept` (done, [§3](#3-webrtc-data-channel-protocol)); `file-accept`, `file-reject` and `ack` are described there. The `offset` of `file-accept` and the resume use come with 3.2. Either way they belong to that `fileId`, in order, starting at `offset` (0 before 3.2). Only one file is in flight at a time; a queue ([3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue)) sends the next `file-offer` after `file-end`.
 
 Sequence diagrams: [Events.md §6](./Events.md#6-planned-events-v2).

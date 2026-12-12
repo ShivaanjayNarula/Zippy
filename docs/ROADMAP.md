@@ -48,11 +48,11 @@ The phases are grouped by theme, not by the order they should be done in. Some i
 | 7 | [4.6](#46-accessible-names-and-stable-selectors), then [4.2](#42-end-to-end-tests-playwright) A | ✅ Done. Accessible names give the E2E tests stable role-based selectors; the E2E smoke test, running in CI, then guards 1.0 and Phase 1 |
 | 8 | [1.0](#10-one-peer-module-shared-by-caller-and-callee) (fixes B2, B8) | ✅ Done. Removes the duplicated caller/callee code so every later item changes one place, not two |
 | 9 | [4.1](#41-unit-and-integration-tests-vitest) A, [4.3](#43-github-actions-ci) B | ✅ Done (4.1 A and 4.3 B). A unit-test runner before 1.1's codec test; duplication, unused-code and link guards before the big rewrites |
-| 10 | ✅ [1.1](#11-send-raw-bytes-not-json) and [1.2](#12-backpressure) (done). Next: [1.3](#13-stream-received-files-to-disk) (with [4.2](#42-end-to-end-tests-playwright) B) → [1.4](#14-sha-256-integrity-check). [1.6](#16-replace-simple-peer-with-a-native-peer-module) not needed: the 1.2 benchmark gate kept simple-peer | Each builds on the previous one. The 1.6 gate used 1.2's benchmark, and the 64 KiB cap did not limit throughput |
+| 10 | ✅ [1.1](#11-send-raw-bytes-not-json), [1.2](#12-backpressure) and [1.3](#13-stream-received-files-to-disk) (done). Next: [4.2](#42-end-to-end-tests-playwright) B (Firefox E2E, [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21)) as its own PR, then [1.4](#14-sha-256-integrity-check). [1.6](#16-replace-simple-peer-with-a-native-peer-module) not needed: the 1.2 benchmark gate kept simple-peer | Each builds on the previous one. The 1.6 gate used 1.2's benchmark, and the 64 KiB cap did not limit throughput |
 | 11 | [4.5](#45-benchmarks) part B: "after" numbers | Produces the README table |
 | 12 | [2.1](#21-migrate-the-server-to-typescript) (starts 4.1 B) → [2.3](#23-cors-allowlist-from-env) → [1.5](#15-ice-servers-stun-turn-from-env-trickle-ice) → [2.2](#22-fix-the-userroommap-leak) → [2.4](#24-validate-inputs-and-report-errors) → [2.5](#25-rate-limiting) → [2.6](#26-structured-logging) B → [2.7](#27-health-check-graceful-shutdown-production-start) → [2.8](#28-security-headers) | The server moves to TypeScript before 1.5 rewrites signaling, so that code is written once. 2.3 comes before 1.5 so the server checks origins before it hands out TURN credentials. 1.5 doesn't affect the benchmark (same machine, no TURN), so it can wait |
 | 13 | [5.6](#56-bundle-and-render-performance) → [5.7](#57-wake-the-server-early) | Trim the bundle, then wake the server early, before building new UI on it |
-| 14 | [3.3](#33-qr-code-and-share-link-fixes) → [3.5](#35-transfer-speed-and-time-remaining) → [3.9](#39-decline-and-busy) → [3.7](#37-keep-transfers-alive) → [3.1](#31-multiple-files-and-folders-with-a-queue) → [3.2](#32-pause-resume-cancel-and-resume-after-a-dropped-connection) → [3.4](#34-short-room-codes) → [3.8](#38-safety-code) → [3.6](#36-pwa-optional) | Small independent items first; 3.2 needs 3.1; the PWA comes last because its service worker must coexist with StreamSaver's (1.3) |
+| 14 | [3.3](#33-qr-code-and-share-link-fixes) → [3.5](#35-transfer-speed-and-time-remaining) → [3.9](#39-decline-and-busy) → [3.7](#37-keep-transfers-alive) → [3.1](#31-multiple-files-and-folders-with-a-queue) → [3.2](#32-pause-resume-cancel-and-resume-after-a-dropped-connection) → [3.4](#34-short-room-codes) → [3.8](#38-safety-code) → [3.6](#36-pwa-optional) | Small independent items first; 3.2 needs 3.1; the PWA comes last because its service worker must coexist with the download service worker from 1.3 (scope `/zippy-download/`) |
 | 15 | [4.4](#44-docker-compose), then [5.3](#53-rewrite-the-readme) last | The README needs the benchmark table, demo GIF and final setup steps |
 
 Items split into parts (A/B) are one issue with one PR per part; the issue closes with the last part.
@@ -154,12 +154,14 @@ The send loop writes chunks as fast as the file can be read. On large files the 
 
 - Write chunks to disk as they arrive: File System Access API (`showSaveFilePicker`) where supported, **StreamSaver.js** as the fallback, an in-memory Blob only as a last resort (and only for files under a size cap).
 - `showSaveFilePicker` needs a user click, so the receiver must **accept the incoming file** before the sender starts. This adds a `file-offer` → `file-accept` step to the protocol, which Phase 3 (queue, pause/resume) also needs.
-- Self-host StreamSaver's `mitm.html` / service worker instead of using the default third-party page.
+- Self-host StreamSaver's `mitm.html` / service worker instead of using the default third-party page. *(Replaced in the PR: our own same-origin service worker, no StreamSaver dependency; see the status below.)*
 - Messages this item adds: `file-accept {fileId, offset}`, `file-reject {fileId}` and `ack {fileId, bytes}` ([API.md §7.3](./API.md#73-data-channel-v2)).
 - Fixes along the way: reset all counters between files; keep the sender's MIME type; delete `file-saver` and the worker's Blob assembly. (The shared frame-size constant arrives earlier, in 1.1.)
-- Firefox joins the E2E suite in this PR ([4.2](#42-end-to-end-tests-playwright) B) to cover the StreamSaver path.
+- Firefox joins the E2E suite in [4.2](#42-end-to-end-tests-playwright) B, which moved out of this PR to [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21).
 
 **Acceptance:** `BENCH_SIZES=4096 npm run bench`: the receiver tab's memory stays roughly flat in Chrome (FSA path; headless Playwright can't drive the native save picker, so the bench stubs `showSaveFilePicker` with an origin-private-file-system handle via `page.addInitScript`), and a 4 GB manual run does the same in Firefox (StreamSaver path); progress reaches exactly 100%; the saved file has the right name.
+
+**Status: done** (`perf/1.3-stream-to-disk`, [#4](https://github.com/ShivaanjayNarula/Zippy/issues/4)). Decided in the brief and PR: the fallback is our own same-origin service worker (`public/zippy-download-sw.js`, scope `/zippy-download/`), not StreamSaver.js ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk), Q2); Firefox E2E moved to [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21) (Q3). Acceptance, measured ([Benchmarks.md](./Benchmarks.md#after-13)): progress reaches 100%, the saved file has the right name, and the Chrome receiver is **bounded, not flat** (+24, +85, +144 MiB for 100 MB, 1 GB, 4 GB). The Firefox 4 GB run completes with a matching hash, but its memory is not separated from Playwright's download capture; the real-Firefox run is open in #21.
 
 ### 1.4 SHA-256 integrity check
 `feature` `client` · Depends on 1.1, 1.3 · ADR: [ADR-016](./Technical_Decisions.md#adr-016-incremental-sha-256-integrity-check) · Issue [#5](https://github.com/ShivaanjayNarula/Zippy/issues/5)
@@ -285,7 +287,7 @@ All Phase 3 items use the framed protocol from Phase 1 ([API.md §7](./API.md#7-
 
 Select several files, a whole folder (`webkitdirectory`), or drag and drop. Transfers run one after another from a queue; each file has its own `fileId`, offer/accept, progress and hash. Folder transfers keep relative paths (written into a picked directory with `showDirectoryPicker` where supported).
 
-Accept-all can't open one save picker per file, because each picker needs its own user gesture. Chromium opens one `showDirectoryPicker()` for the whole batch; other browsers get one StreamSaver download per file (the browser may ask once to allow multiple downloads). Zip streaming is out of scope.
+Accept-all can't open one save picker per file, because each picker needs its own user gesture. Chromium opens one `showDirectoryPicker()` for the whole batch; other browsers get one service-worker download per file (the browser may ask once to allow multiple downloads). Zip streaming is out of scope.
 
 **Acceptance:** sending 50 files and one 1 GB file in one batch works; the receiver accepts the batch with one click (one directory picker on Chromium).
 
@@ -322,7 +324,7 @@ Show MB/s (smoothed, e.g. exponential moving average over ~2 s) and an ETA in th
 ### 3.6 PWA (optional)
 `feature` `client` · Issue [#19](https://github.com/ShivaanjayNarula/Zippy/issues/19)
 
-Web app manifest, icons, service worker, installable on phones. Later: Web Share Target so "Share → Zippy" works from the phone's share sheet. Coordinate the service worker with the StreamSaver fallback from 1.3.
+Web app manifest, icons, service worker, installable on phones. Later: Web Share Target so "Share → Zippy" works from the phone's share sheet. Coordinate the service worker with the download service worker from 1.3 (scope `/zippy-download/`).
 
 **Acceptance:** Lighthouse PWA install check passes; app installs on Android Chrome and iOS Safari (Add to Home Screen).
 
@@ -381,7 +383,7 @@ Vitest for: frame encode/decode, chunking, hashing helpers, speed/ETA maths, `tr
 Open two browser contexts, pair them, transfer a real file, compare SHA-256 of sent and received files.
 
 - **Part A (step 7, before 1.0):** an `e2e` Playwright project reusing `tests/support/` (pair, transfer a 1 MB file and compare SHA-256, chat both ways, chat during a transfer, a double click on Upload sends one intact file (B5)), `npm run e2e`, and an `e2e` job in CI (Chrome).
-- **Part B (with 1.3):** a Firefox project for the StreamSaver path.
+- **Part B (after 1.3, [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21)):** a Firefox project for the service-worker download path.
 
 **Selectors (from 4.6):** use the role/label helpers in `tests/support/sharePage.ts`. Chat input: `getByRole("textbox", { name: "Message", exact: true })` (`getByLabel("Message")` also matches the Send button). Status: `getByRole("status", { name: "Connection Status" })`; react-hot-toast also renders `role="status"`, so a bare `getByRole("status")` is ambiguous.
 
@@ -489,7 +491,7 @@ Found before the change:
 | `@tabler/icons-react`, `@radix-ui/react-dropdown-menu` | ✅ Removed from `package.json`, with `@radix-ui/react-toast` |
 | Share URL in `ShareLink.tsx` | ✅ One `buildShareUrl(code)` helper, computed once per render. Its base URL changes in 3.3 |
 | Server room feature (`joinRoom`, `message`, `userRoomMap`) | Dead. Removed by 2.2 |
-| `file-saver`, the receive worker's Blob assembly | Replaced by 1.3; delete in that PR |
+| `file-saver`, the receive worker's Blob assembly | Done in 1.3 |
 | Two toast systems (shadcn `Toaster` + `react-hot-toast`) | ✅ `AppToaster` (in the root layout) is the only toast outlet and shows the cold-start notice; shadcn `toast.tsx`, `toaster.tsx` and `hooks/use-toast.ts` deleted |
 
 **Acceptance:** `knip` reports no unused files or dependencies; build and manual smoke test pass. (Checked with an import scan; `knip` runs in CI since 4.3 B.)

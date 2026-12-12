@@ -62,9 +62,9 @@ Users want something that works in any modern browser, needs no account, and kee
 | US-12 | user | pause, resume or cancel an in-progress transfer | I can stop a mistake or free up bandwidth | ⏳ Planned ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) |
 | US-13 | user | see a clear error when a token is wrong or the peer is offline | I'm not left with a spinner | ⏳ Planned ([2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)) |
 | US-14 | user | send to someone on another network | location doesn't matter | ⚠️ Partial: depends on TURN, fixed by [1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) |
-| US-15 | receiver | send and receive multi-GB files without the tab crashing | big videos and archives work | ⏳ In progress: [1.1](./ROADMAP.md#11-send-raw-bytes-not-json) and [1.2](./ROADMAP.md#12-backpressure) done; [1.3](./ROADMAP.md#-phase-1-fix-the-transfer-engine) planned |
+| US-15 | receiver | send and receive multi-GB files without the tab crashing | big videos and archives work | ⏳ In progress: [1.1](./ROADMAP.md#11-send-raw-bytes-not-json), [1.2](./ROADMAP.md#12-backpressure) and [1.3](./ROADMAP.md#13-stream-received-files-to-disk) done; a real-Firefox multi-GB check is open in [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21) |
 | US-16 | receiver | see that the file arrived intact ("verified ✓") | I can trust the copy | ⏳ Planned ([1.4](./ROADMAP.md#14-sha-256-integrity-check)) |
-| US-17 | receiver | accept or decline each incoming file, and choose where it's saved | I stay in control of my disk | ⏳ Planned ([1.3](./ROADMAP.md#13-stream-received-files-to-disk)) |
+| US-17 | receiver | accept or decline each incoming file, and choose where it's saved | I stay in control of my disk | ✅ 1.3 (accept or decline each file; the save picker chooses the location in Chromium, the browser's download folder elsewhere) |
 | US-18 | user | have a transfer continue after a brief network drop | I don't restart a 2 GB file at 90% | ⏳ Planned ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) |
 | US-19 | user | pair with a short code like `ZIP-7K4Q` | I can read it aloud or type it on a phone | ⏳ Planned ([3.4](./ROADMAP.md#34-short-room-codes)) |
 | US-20 | user | see speed and time remaining | I know how long to wait | ⏳ Planned ([3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining)) |
@@ -109,8 +109,8 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 |---|---|---|---|
 | FR-19 | Send file bytes as binary frames; JSON only for control messages. Progress reaches 100% and updates at most ~10×/s | FR-9 encoding | ✅ 1.1 |
 | FR-20 | Sender never queues more than a few MiB in memory, regardless of file size | — | ✅ 1.2 |
-| FR-21 | Receiver accepts or declines each file (or a whole batch) before any bytes are sent, and picks a save location where the browser allows | — | 1.3 |
-| FR-22 | Receiver writes to disk as data arrives; memory stays roughly constant for multi-GB files | FR-11 save step | 1.3 |
+| FR-21 | Receiver accepts or declines each file (or a whole batch) before any bytes are sent, and picks a save location where the browser allows | — | ✅ 1.3 |
+| FR-22 | Receiver writes to disk as data arrives; memory stays roughly constant for multi-GB files | FR-11 save step | ✅ 1.3 (bounded in Chrome; Firefox multi-GB open in [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21)) |
 | FR-23 | Both sides compute SHA-256; receiver shows "verified ✓" or an error | — | 1.4 |
 | FR-24 | Peers use STUN, plus TURN as a fallback with short-lived credentials from the server; both sides use the same config | — | 1.5 |
 | FR-25 | Signaling errors (unknown peer, bad input, rate limit) reach the user within 1 s; a request the callee ignores times out after ~30 s | — | 2.4 |
@@ -151,7 +151,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | Security | The user can check that nobody intercepted the connection; consent can't be clickjacked | ❌ | ✅ Safety code (3.8), `frame-ancestors 'none'` (2.8) |
 | Performance | UI stays responsive during large transfers | ⚠️ Partial: reassembly runs in a worker; frame decoding runs on the main thread (no per-chunk React state since 1.1) | ✅ No per-chunk JSON; hashing in a worker |
 | Performance | Throughput on a LAN | 4.9–6.7 MB/s between two local browsers (baseline v0.1). After 1.1 (binary frames): 16–18 MB/s ([Benchmarks.md](./Benchmarks.md#after-11)) | ≥ 3× the v0.1 baseline (≥ 20 MB/s at 100 MB), measured in 4.5 B |
-| Capacity | Large files | ⚠️ Limited by receiver RAM (whole file in memory). JSON overhead removed in 1.1 | ✅ Multi-GB with roughly constant memory (1.2, 1.3) |
+| Capacity | Large files | ⚠️ Limited by receiver RAM (whole file in memory). JSON overhead removed in 1.1 | ✅ Multi-GB with bounded receiver memory (1.2, 1.3; Chrome measured, Firefox open in [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21)) |
 | Integrity | Received file equals sent file | Unchecked | ✅ SHA-256 verified (1.4) |
 | Availability | Signaling server reachable within 5 s | ⚠️ Free-tier cold starts can take longer | `/health` for uptime checks (2.7); the landing page wakes the server early (5.7) |
 | Compatibility | Latest Chrome, Edge, Firefox, Safari (desktop + mobile) | Assumed; not tested | Chromium and Firefox covered by E2E (4.2); Safari tested manually |
@@ -183,12 +183,12 @@ Landing "/" ──"Start sharing files"──► /share
 | # | Risk / question | Notes |
 |---|---|---|
 | R1 | Public TURN relays may stop working | Cross-network transfers would then fail. Decide whether to pay for TURN (Twilio, Metered, self-hosted coturn) |
-| R2 | Large files crash low-memory mobile browsers | Needs streaming to disk (see roadmap) |
+| R2 | Large files crash low-memory mobile browsers | Mitigated in 1.3: files stream to disk; the in-memory fallback is capped at 500 MB |
 | R3 | Share links hard-code `zippy-two.vercel.app`; the deployed domain isn't recorded in the repo (`zippy-iota` appears only in a commented-out server line), and Socket.io accepts every origin | Pick one canonical domain; 3.3 builds links from `window.location.origin`, 2.3 lists allowed origins in `CORS_ORIGINS` |
 | Q1 | Should tokens persist across reloads? | Better for repeat pairs, but tokens become linkable |
 | Q2 | Is "same network only" the intended positioning, or a TURN workaround? | Affects marketing copy and infrastructure spend |
 | Q3 | Should a receiver be able to auto-accept from a known peer? | Convenience vs consent |
-| R4 | File System Access API is Chromium-only | Firefox and Safari use the StreamSaver fallback, which needs a service worker and self-hosted helper files ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)) |
+| R4 | File System Access API is Chromium-only | Firefox and Safari use our own same-origin download service worker ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)); Firefox is measured, Safari is not checked yet |
 | R5 | TURN relaying costs bandwidth | Track how many sessions relay ([§7](#7-success-metrics)); cap or rate-limit if costs grow |
 | R6 | Short room codes are guessable | Rate-limit lookups, expire codes, keep explicit accept ([ADR-019](./Technical_Decisions.md#adr-019-server-issued-short-room-codes)) |
 | R7 | The v2 data channel protocol is not compatible with v0.1 | Both peers load the same deployed client; `hello {v}` detects a stale tab. The server must accept old and new socket events for one release ([API.md §7.2](./API.md#72-socketio-v2)) |
@@ -201,8 +201,8 @@ Landing "/" ──"Start sharing files"──► /share
 
 | Release | Contents | User-visible result |
 |---|---|---|
-| v0.1.x | Done: repo hygiene, renames and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3), baseline benchmark (4.5 A), bug fixes B1, B3, B4, security patches (5.4 A), SDP logging removed (2.6 A), Next.js 16 / React 19 / Node 24 upgrade (5.4 B), B10 (#46), B5, B6, B7, B9, accessible names and stable selectors (4.6), E2E smoke test (4.2 A), one peer module (1.0, fixes B2, B8), Vitest unit tests (4.1 A), CI guards: knip, jscpd, doc links (4.3 B), binary frames and throttled progress (1.1), sender backpressure (1.2). Next: receiver streaming (1.3) | Fewer crashes, stuck states and corrupt files; patched dependencies |
-| v0.2 | 1.1 and 1.2 (done), 1.3–1.4 (1.6 not needed per the 1.2 benchmark gate), Firefox E2E (4.2 B), benchmark after (4.5 B) | Faster transfers, multi-GB files, "verified ✓" |
+| v0.1.x | Done: repo hygiene, renames and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3), baseline benchmark (4.5 A), bug fixes B1, B3, B4, security patches (5.4 A), SDP logging removed (2.6 A), Next.js 16 / React 19 / Node 24 upgrade (5.4 B), B10 (#46), B5, B6, B7, B9, accessible names and stable selectors (4.6), E2E smoke test (4.2 A), one peer module (1.0, fixes B2, B8), Vitest unit tests (4.1 A), CI guards: knip, jscpd, doc links (4.3 B), binary frames and throttled progress (1.1), sender backpressure (1.2), receiver streaming to disk (1.3). Next: Firefox E2E (4.2 B), then 1.4 | Fewer crashes, stuck states and corrupt files; patched dependencies |
+| v0.2 | 1.1–1.3 (done), 1.4 (1.6 not needed per the 1.2 benchmark gate), Firefox E2E (4.2 B), benchmark after (4.5 B) | Faster transfers, multi-GB files, "verified ✓" |
 | v0.3 | Server in TypeScript (2.1), origin allowlist incl. WebSockets (2.3), ICE + trickle (1.5), 2.2, 2.4–2.8, server tests (4.1 B), bundle and render performance (5.6), early server wake-up (5.7) | Cross-network connections, clear error messages, a safer server |
 | v0.4 | Phase 3 (3.1–3.9) | Multi-file and folder queue, pause/resume, room codes, speed and ETA, decline/busy, safety code, keep-alive, installable app |
 | v1.0 | docker compose (4.4), README rewrite (5.3) | Public-ready project with demo, diagram and benchmarks |

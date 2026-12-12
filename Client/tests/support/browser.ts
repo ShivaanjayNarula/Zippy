@@ -10,9 +10,11 @@ import type { LaunchOptions } from "@playwright/test";
  *   Override with PW_CHANNEL (e.g. PW_CHANNEL=chromium) where that isn't an issue.
  * - WebRtcHideLocalIpsWithMdns disabled: two separate browsers can't resolve each
  *   other's ".local" mDNS host candidates, so expose plain host IPs instead.
+ * - --unlimited-storage: tests that save into the browser's private file system
+ *   (tests/support/savePicker.ts "save" mode) need more than a test profile's default quota.
  */
 export const webrtcLaunchOptions: LaunchOptions = {
   channel: process.env.PW_CHANNEL ?? "chrome",
   headless: true,
-  args: ["--disable-features=WebRtcHideLocalIpsWithMdns"],
+  args: ["--disable-features=WebRtcHideLocalIpsWithMdns", "--unlimited-storage"],
 };

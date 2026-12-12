@@ -2,8 +2,11 @@
  * Transfer benchmark (ROADMAP 4.5). Run with `npm run bench`; see docs/Benchmarks.md.
  *
  * Each run launches two fresh headless Chromium instances (sender and receiver),
- * pairs them through the real signaling server, sends a random file, waits until
- * the receiver has the whole file, downloads it, and compares SHA-256.
+ * pairs them through the real signaling server, sends a random file, accepts it on the
+ * receiver, waits until the receiver has saved the whole file, and compares SHA-256.
+ * The receiver's save dialog is replaced by a stub that hashes the bytes in Node
+ * (tests/support/savePicker.ts), so any size works and the receiver streams the file
+ * out as it does in Chrome.
  *
  * Browser: see tests/support/browser.ts (installed Chrome by default).
  *
@@ -17,8 +20,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
-import { randomFile, sha256OfStream, type TestFile } from "../tests/support/files";
+import { randomFile, type TestFile } from "../tests/support/files";
 import { webrtcLaunchOptions } from "../tests/support/browser";
+import { stubSavePicker } from "../tests/support/savePicker";
 import { pair, SharePage } from "../tests/support/sharePage";
 import { PeakMemory } from "./processMemory";
 
@@ -42,16 +46,17 @@ type RunResult = {
   detail?: string;
 };
 
-type Side = { server: BrowserServer; browser: Browser; page: Page; memory: PeakMemory };
+type Side = { server: BrowserServer; browser: Browser; page: Page; memory: PeakMemory; picker: Awaited<ReturnType<typeof stubSavePicker>> };
 
 async function openSide(baseURL: string, role: string, errors: string[], crashed: () => void): Promise<Side> {
   const server = await chromium.launchServer(webrtcLaunchOptions);
   const browser = await chromium.connect(server.wsEndpoint());
   const context = await browser.newContext({ baseURL, acceptDownloads: true });
+  const picker = await stubSavePicker(context, "hash");
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(`${role}: ${e.message}`));
   page.on("crash", crashed);
-  return { server, browser, page, memory: new PeakMemory(server.process().pid!) };
+  return { server, browser, page, memory: new PeakMemory(server.process().pid!), picker };
 }
 
 async function runOnce(file: TestFile, sizeMB: number, run: number, baseURL: string): Promise<RunResult> {
@@ -72,6 +77,8 @@ async function runOnce(file: TestFile, sizeMB: number, run: number, baseURL: str
 
     const start = performance.now();
     await senderPage.startUpload();
+    await receiverPage.waitForOffer(file.name);
+    await receiverPage.acceptFile();
 
     let lastChange = performance.now();
     for (;;) {
@@ -95,9 +102,8 @@ async function runOnce(file: TestFile, sizeMB: number, run: number, baseURL: str
     result.seconds = Number(seconds.toFixed(2));
     result.mbPerSecond = Number((sizeMB / seconds).toFixed(2));
 
-    const download = await receiverPage.download();
-    const received = await sha256OfStream(await download.createReadStream());
-    result.status = received === file.sha256 ? "ok" : "hash-mismatch";
+    const saved = receiver.picker.hashed(file.name);
+    result.status = saved.sha256 === file.sha256 && saved.bytes === file.bytes ? "ok" : "hash-mismatch";
     return result;
   } catch (error) {
     result.status = crashed ? "crashed" : "error";

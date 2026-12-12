@@ -1,5 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   // rolldown is a direct devDependency only so npm keeps its native bindings in the lockfile for Vitest; remove once npm/Vite fix that.
+  // The service worker is loaded by URL at runtime, not imported.
+  "ignore": ["public/zippy-download-sw.js"],
   "ignoreDependencies": ["rolldown"]
 }
