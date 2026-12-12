@@ -11,13 +11,13 @@ flowchart LR
     subgraph BrowserA["Browser A (sender or receiver)"]
         UIA["Next.js UI<br/>/share"]
         PA["simple-peer<br/>RTCPeerConnection"]
-        WA["Web Worker<br/>(receiveWorker.ts)"]
+        WA["Save sink<br/>(sink.ts)"]
     end
 
     subgraph BrowserB["Browser B"]
         UIB["Next.js UI<br/>/share"]
         PB["simple-peer<br/>RTCPeerConnection"]
-        WB["Web Worker<br/>(receiveWorker.ts)"]
+        WB["Save sink<br/>(sink.ts)"]
     end
 
     S["Signaling server<br/>Express + Socket.io<br/>(Server/index.js)"]
@@ -36,8 +36,8 @@ flowchart LR
 |---|---|
 | Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L32-L34)) |
 | Discovery / signaling | Socket.io server, in-memory maps ([index.js](../Server/index.js#L36-L86)) |
-| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L251-L294) sender, [#L130-L170](../Client/app/ShareCard.tsx#L130-L170) receiver) |
-| File reassembly | Dedicated Web Worker ([receiveWorker.ts](../Client/app/receiveWorker.ts)) |
+| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L380-L466) sender, [#L156-L296](../Client/app/ShareCard.tsx#L156-L296) receiver) |
+| File saving | Streamed to disk through `lib/transfer/sink.ts`: save picker (File System Access), else a same-origin service-worker download, else an in-memory Blob up to 500 MB ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)) |
 | Chat | Same WebRTC data channel, sent through the same `peer.write` queue as file chunks ([Chat.tsx](../Client/app/Chat.tsx)) |
 | Persistence | None. See [Database.md](./Database.md) |
 
@@ -59,9 +59,8 @@ Zippy/
 │   │   ├── Share.tsx           Share page layout: ShareCard + Chat + background effects
 │   │   ├── ShareCard.tsx       Core logic: signaling, file send/receive (peer setup is in lib/transfer/peer.ts)
 │   │   ├── Chat.tsx            Text chat over the data channel
-│   │   ├── FileUpload.tsx / FileUploadButton.tsx / FileDownload.tsx   File upload row, file picker, file download row
+│   │   ├── FileUpload.tsx / FileUploadButton.tsx / FileDownload.tsx   File upload row, file picker, file offer with Accept / Decline and download progress
 │   │   ├── ShareLink.tsx       Share dialog: link + QR code
-│   │   ├── receiveWorker.ts    Web Worker: collects received chunks into a Blob
 │   │   ├── truncate.ts         truncateString helper
 │   │   └── Navbar, Footer, ThemeButton, ThemeProvider
 │   ├── components/ui/          shadcn/ui primitives, Aceternity-style visual effects, LoadingDots
@@ -101,12 +100,12 @@ RootLayout (ThemeProvider, Navbar, AppToaster: react-hot-toast outlet + cold-sta
 ### State ownership
 
 - **`SocketProvider` (context)** owns the long-lived objects: one Socket.io connection per page load (`useMemo`), the user's 10-character token, and `peerState`, the active `PeerConnection` from `lib/transfer/peer.ts`, shared with `Chat`.
-- **`ShareCard`** owns everything else in local `useState`: partner token, connection flags, selected file, upload/download progress, and the received Blob. It also owns the Web Worker (`workerRef`) and the current `PeerConnection` (`peerRef`), created by `createPeer()` in `lib/transfer/peer.ts`.
+- **`ShareCard`** owns everything else in local `useState`: partner token, connection flags, selected file, upload/download progress, and the incoming offer. It also owns the open save sink (`incomingRef`) and the current `PeerConnection` (`peerRef`), created by `createPeer()` in `lib/transfer/peer.ts`.
 - Nothing is stored in `localStorage`, cookies or the URL except the optional `?code=` query parameter used to pre-fill the partner token.
 
-### Web Worker
+### Save sink
 
-`ShareCard` starts `new Worker(new URL("./receiveWorker.ts", import.meta.url))` on mount. The main thread decodes each frame with `decodeFrame` in `lib/transfer/protocol.ts` and forwards each file data frame's bytes to the worker, transferring the buffer. The worker only keeps the bytes in an array. On `"download"` it builds one `Blob` and posts it back. It does not report progress: `ShareCard` counts bytes and publishes them through the throttled store in `lib/transfer/progress.ts`, which the `TransferProgress` component reads. See [Events.md](./Events.md#4-web-worker-messages).
+`ShareCard` opens a sink from `openSink()` in `lib/transfer/sink.ts` when the receiver accepts an offer. The sink is chosen in this order: the File System Access save picker (`showSaveFilePicker`, Chromium), a same-origin service-worker download (`public/zippy-download-sw.js`, scope `/zippy-download/`), then an in-memory Blob for files up to 500 MB. Writes go to the sink in order. The receiver acks only after a write lands, and the sender waits when it is too far ahead. The main thread decodes each frame with `decodeFrame` in `lib/transfer/protocol.ts` and passes file bytes to the sink. Progress is counted from bytes written and published through the throttled store in `lib/transfer/progress.ts`, which the `TransferProgress` component reads. The service-worker path talks to its worker over a `MessageChannel`; see [Events.md](./Events.md#4-service-worker-messages-download-sink).
 
 ## 4. Backend (Server)
 
@@ -143,7 +142,7 @@ sequenceDiagram
     S->>B: callAccepted {to: tokenB, signalData: answer}
     B->>B: peer.signal(answer)
     B-->>A: WebRTC data channel open (ICE via STUN/TURN)
-    B->>A: file-offer, then data frames × N, then file-end
+    B->>A: file-offer, then (after A's file-accept) data frames × N, then file-end
     A-->>B: chat {text}
 ```
 
@@ -154,21 +153,23 @@ sequenceDiagram
 ```
 Sender                                                   Receiver
 ──────                                                   ────────
-send file-offer {fileId, name, size, mime} ───────────►  decodeFrame → worker "reset", expected size, bar shown
+send file-offer {fileId, name, size, mime} ───────────►  show Accept / Decline
+                                 ◄───────────────────────  Accept → openSink() → file-accept {fileId, offset: 0}   (or file-reject)
+await file-accept (or file-reject)
 loop until offset ≥ size:
+  wait while offset − acked > 8 MiB
   await file.slice(o, o+16 383).arrayBuffer()
-  sendData(bytes) → frame [0x02 | bytes] → peer.write; if false, await drain  ─── 0x02 ──►  decodeFrame → received += n
-  uploadProgress.set(offset / size)                                  worker.postMessage(bytes)  → chunks.push
-                                                                     downloadProgress.set(received / size)
+  sendData(bytes) → frame [0x02 | bytes] → peer.write; if false, await drain  ─── 0x02 ──►  decodeFrame → sink.write(bytes), received += n
+  uploadProgress.set(offset / size)                                  every 1 MiB written: ◄── ack {fileId, bytes}
 send file-end {fileId} ───────────────────────────────────────────►  received === size ?
-                                                                       yes: worker "download" → new Blob(chunks) → Download button → saveAs()
-                                                                       no:  worker "reset", toast "File transfer was incomplete"
+                                 ◄───────────────────────────────────   yes: sink.close(), final ack {bytes: size}, toast "File received successfully"
+                                                                       no:  sink.abort() (partial file removed), toast "File transfer was incomplete"
 ```
 
 What this design implies:
-- The whole file is held in memory on the receiver until the user saves it, so the practical file-size limit depends on browser memory.
 - The sender waits for `drain` when `write()` returns `false`, so queued writes stay bounded ([1.2](./ROADMAP.md#12-backpressure), done). A read error mid-send stops the loop with the toast "Could not read the file".
-- The receiver holds the whole file in worker memory until the user saves it, so the practical file-size limit depends on browser memory (fixed by [1.3](./ROADMAP.md#13-stream-received-files-to-disk)).
+- The receiver writes each chunk to the sink as it arrives ([1.3](./ROADMAP.md#13-stream-received-files-to-disk), done). Receiver memory no longer grows with the file. Measured numbers, and the Firefox caveat, are in [Benchmarks.md](./Benchmarks.md#after-13).
+- The sender also waits for acks: it pauses while more than 8 MiB is unacknowledged, so a slow disk slows the sender too.
 - Nothing checks that the received bytes match the original (fixed by [1.4](./ROADMAP.md#14-sha-256-integrity-check)).
 
 The wire format is done ([1.1](./ROADMAP.md#11-send-raw-bytes-not-json)): frame overhead is one byte per 16 383 bytes, and progress counts bytes. The rest of the target pipeline is in [§9.2](#92-transfer-pipeline).
@@ -218,7 +219,7 @@ flowchart LR
         RUI["UI: accept file,<br/>verified ✓"]
         RP["Peer (simple-peer)"]
         RH["Hash worker"]
-        DISK[("Disk<br/>File System Access API<br/>or StreamSaver")]
+        DISK[("Disk<br/>File System Access API<br/>or service worker")]
     end
 
     SIG["Signaling server (TypeScript)<br/>Express + Socket.io<br/>validation · rate limits · pino<br/>/health · ICE config over the socket · room codes"]
@@ -244,7 +245,7 @@ What changes compared with §1:
 |---|---|---|---|
 | Wire format | JSON number arrays | Done in 1.1: binary frames with a 1-byte type; typed JSON control envelope | 1.1 |
 | Flow control | Done in 1.2: sender waits for `drain` when `write()` returns `false` | Same | 1.2 |
-| Receiver storage | All chunks in worker memory, one Blob | Streamed to disk as it arrives | 1.3 |
+| Receiver storage | All chunks in worker memory, one Blob | Done in 1.3: streamed to disk as it arrives (save picker or service worker); memory only up to 500 MB | 1.3 |
 | Integrity | None | Incremental SHA-256, checked at the end | 1.4 |
 | ICE | Caller: demo TURN only (no STUN); callee: simple-peer default STUN only; non-trickle | STUN + TURN from server env on both sides, trickle | 1.5 |
 | Identity | Client-chosen 10-char token, trusted blindly | Server-bound to `socket.id`; later server-issued `ZIP-XXXX` codes | 2.4, 3.4 |
@@ -259,15 +260,15 @@ What changes compared with §1:
 Sender                                                  Receiver
 ──────                                                  ────────
 file-offer {fileId, name, size, mime} ────────────────► show Accept / Decline
-                                                        click Accept → showSaveFilePicker() / StreamSaver
+                                                        click Accept → sink (save picker, service worker or memory)
                                       ◄──────────────── file-accept {fileId, offset}
 loop:
   blob.slice(o, o+chunk).arrayBuffer()
   hash.update(bytes)                   (hash worker)
   frame = [0x02 | bytes]
-  if !peer.write(frame) → await "drain"  ─── 0x02 ────► writable.write(bytes); hash.update(bytes)
+  if !peer.write(frame) → await "drain"  ─── 0x02 ────► sink.write(bytes); hash.update(bytes)
                                       ◄──────────────── ack {fileId, bytes}   (every ~1 MiB)
-file-end {fileId, sha256} ────────────────────────────► writable.close(); compare hashes
+file-end {fileId, sha256} ────────────────────────────► sink.close(); compare hashes
                                       ◄──────────────── file-verified {fileId, ok}
 ```
 
@@ -290,11 +291,10 @@ Zippy/
 │   │   ├── FileUpload.tsx        was FU.tsx
 │   │   ├── FileUploadButton.tsx  was FUButton.tsx
 │   │   ├── FileDownload.tsx      was FD.tsx
-│   │   ├── receiveWorker.ts      was w.ts (later replaced by the disk sink + hash worker)
 │   │   └── truncate.ts           was f.ts
-│   ├── lib/transfer/             peer.ts (1.0), protocol.ts frame codec + constants (1.1), progress.ts throttled store (1.1); later sender, receiver, sinks, hashing, speed/ETA (Phase 1, 3)
+│   ├── lib/transfer/             peer.ts (1.0), protocol.ts frame codec + constants (1.1), progress.ts throttled store (1.1), sink.ts save sinks (1.3); later hashing, speed/ETA (Phase 1, 3)
 │   ├── tests/ and e2e/           Vitest unit tests, Playwright E2E + benchmark harness (4.1, 4.2, 4.5)
-│   └── public/                   PWA manifest, icons, StreamSaver mitm/sw files (1.3, 3.6)
+│   └── public/                   PWA manifest, icons (3.6), download service worker zippy-download-sw.js (1.3)
 ├── Server/
 │   ├── src/                      TypeScript: index, config, signaling, validation, rate limit, logger (2.x)
 │   ├── test/                     Vitest + socket.io-client integration tests (4.1)
@@ -302,7 +302,7 @@ Zippy/
 └── docs/
 ```
 
-`lib/transfer/peer.ts` (1.0), `protocol.ts` and `progress.ts` (1.1) exist now. `shared/protocol.ts` is decided ([ROADMAP](./ROADMAP.md) 2.1). Other module names under `lib/transfer/` and `Server/src/` are suggestions; the PRs that create them decide.
+`lib/transfer/peer.ts` (1.0), `protocol.ts` and `progress.ts` (1.1), and `sink.ts` (1.3) exist now. `shared/protocol.ts` is decided ([ROADMAP](./ROADMAP.md) 2.1). Other module names under `lib/transfer/` and `Server/src/` are suggestions; the PRs that create them decide.
 
 ### 9.4 Configuration after the plan
 

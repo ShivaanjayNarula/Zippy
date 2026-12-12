@@ -7,6 +7,7 @@ How fast Zippy moves a file between two browsers, and how much memory that takes
 | [Baseline v0.1](#baseline-v01) | `main` at `51562fa`, before any transfer-engine change | ✅ Recorded 2026-12-05 |
 | [After 1.1](#after-11) | Binary frames and throttled progress (`ddfce43`) | ✅ Recorded 2026-12-10 |
 | [After 1.2](#after-12) | Sender backpressure and `slice().arrayBuffer()` reads (`7d79a6a`, `2970853`); 1.6 gate | ✅ Recorded 2026-12-11 |
+| [After 1.3](#after-13) | Receiver streams to disk: accept step, save sinks, `ack` and the sender's ack window (`e225b3c` with the 1.3 changes in the working tree) | ✅ Recorded 2026-12-12 |
 | After Phase 1 | After [1.3–1.4](./ROADMAP.md#-phase-1-fix-the-transfer-engine) | ⏳ [ROADMAP 4.5](./ROADMAP.md#45-benchmarks) part B |
 
 ---
@@ -17,10 +18,10 @@ For each file size, every run uses two **fresh** headless Chrome instances (a se
 
 | Metric | Definition |
 |---|---|
-| **Time** | From clicking upload on the sender until the receiver has the whole file: the download row shows the file name instead of "Receiving…". With today's code that's the moment the worker's Blob is ready |
+| **Time** | From clicking upload on the sender, after the receiver accepts, until the receiver has saved the whole file (the sink is closed). Before 1.3 this was when the worker's Blob was ready |
 | **MB/s** | File size ÷ time. "MB" here is MiB (1 MB = 1 048 576 bytes) |
 | **Sender / receiver peak +MiB** | Peak resident memory (RSS) of that browser's whole process tree during the transfer, minus its idle RSS just before the transfer. Sampled every 250 ms with `ps` |
-| **Completed** | The downloaded file's SHA-256 equals the original's. A run is marked *stalled* if receive progress doesn't change for 60 s, or *crashed* if a page crashes |
+| **Completed** | The saved file's SHA-256 equals the original's. From 1.3 the bench saves through a stub that hashes the bytes in Node (hash mode, see [After 1.3](#after-13)). A run is marked *stalled* if receive progress doesn't change for 60 s, or *crashed* if a page crashes |
 
 Time and MB/s are medians across runs; memory is the worst run. Files are random bytes, so nothing compresses.
 
@@ -135,3 +136,33 @@ Environment: same as after 1.1 (Apple M2, 8 GB RAM, macOS Darwin 24.6.0, Node 24
 | 1 MiB (experiment) | 18.7, 19.7, 19.7 | 19.7 | 58 |
 
 A bigger cap gives no gain, so the cap is not the bottleneck and 100 MB already runs at about 20 MB/s. **Result: 1.6 is not needed.** Simple-peer stays, and [issue #47](https://github.com/ShivaanjayNarula/Zippy/issues/47) is closed by the 1.2 PR.
+
+## After 1.3
+
+Receiver streams each file to disk as it arrives: the accept step, save sinks (File System Access picker, then the own download service worker, then an in-memory Blob up to 500 MB), `ack` every 1 MiB written, and the sender pauses while more than 8 MiB is unacknowledged ([ROADMAP 1.3](./ROADMAP.md#13-stream-received-files-to-disk), [ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)). Protocol version 3.
+
+**Hash mode, not comparable with earlier throughput.** The save picker is replaced by a stub that hashes the bytes in Node and stores nothing (`tests/support/savePicker.ts`, mode `hash`). Test profiles have about 1 GB of storage, so the stub is what lets 1 GB and 4 GB runs finish. Throughput here (about 10 MB/s) is not comparable with after-1.2 (about 20 MB/s). Compare the memory columns only.
+
+Environment: Apple M2, 8 GB RAM, macOS Darwin 24.6.0, Node 24.5.0, Chrome 158.0.8127.108 headless, both browsers on one machine. Measured on base `e225b3c` with the 1.3 changes in the working tree, before the architect fix round (ack after close, service-worker scope). Commands: `BENCH_SIZES=100,1024 BENCH_LABEL=after-1.3-small npm run bench` and `BENCH_SIZES=4096 BENCH_LABEL=after-1.3 npm run bench`. Raw data: [after-1.3-small.json](../Client/bench/results/after-1.3-small.json), [after-1.3.json](../Client/bench/results/after-1.3.json).
+
+| File | Completed | Time (s, median) | MB/s (hash mode) | Sender peak +MiB | Receiver peak +MiB | Receiver peak, after 1.2 (real download) |
+|---|---|---|---|---|---|---|
+| 100 MB | 3/3 | 10.1 | 9.9 | 25 | 24 | 334 |
+| 1 GB | 1/1 | 98.8 | 10.4 | 47 | 85 | 2 507 |
+| 4 GB | 1/1 | 394.7 | 10.4 | 113 | 144 | not measured |
+
+Every run's SHA-256 matched the sent file, and each saved file had the sent size.
+
+### Firefox (4 GB, Playwright Firefox 159)
+
+Chrome sends, Firefox receives through the service-worker path (Firefox has no save picker). The 4 GB file completed in 355 s at 11.5 MB/s with a matching SHA-256. An earlier run stalled at about 0.7 GB; the fix round added a keepalive and a 60 s stall timeout, and the run then completed.
+
+Firefox's process-tree memory rose by +1 069 MiB at the peak (a 256 MB run: +524 MiB; 1 GB: +540 MiB). The growth is a plateau that does not scale with file size, but it is not flat. Controls in the same Playwright Firefox, with no app code involved: a plain HTTP 1 GB download +890 MiB, and the app with the bytes discarded (no download) +215 MiB. Most of the Firefox growth is therefore Playwright's download capture, not the app. This is not a real-Firefox measurement. The real-Firefox 4 GB run is open in [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21).
+
+### What the after-1.3 numbers show
+
+- **Receiver memory is bounded, not flat, in Chrome.** +24, +85 and +144 MiB for 100 MB, 1 GB and 4 GB, against +2 507 MiB at 1 GB after 1.2. The app keeps no file data: only the unacknowledged window (at most 8 MiB) is in flight. The rest of the growth at 4 GB was not isolated.
+- **Sender memory is unchanged by the receiver change** (113 MiB at 4 GB, from 1.2).
+- **Hashes match** in every run.
+- **Not checked:** the service-worker path in Safari and Chromium mobile; a real-Firefox 4 GB run ([#21](https://github.com/ShivaanjayNarula/Zippy/issues/21)).
+

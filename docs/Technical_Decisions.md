@@ -5,7 +5,7 @@ Architecture Decision Records (ADRs) for Zippy.
 - **ADR-001 to ADR-012** describe the code as it is today (v0.1). The project didn't record decisions as it went, so these were **reconstructed from the code**.
 - **ADR-013 onwards** are **proposed** decisions for the improvement plan in [ROADMAP.md](./ROADMAP.md). When the PR that implements one is merged, change its status to *Accepted* and mark the ADR it replaces as *Superseded*.
 
-Last updated: 2026-12-08.
+Last updated: 2026-12-12.
 
 | ADR | Decision | Status |
 |---|---|---|
@@ -15,7 +15,7 @@ Last updated: 2026-12-08.
 | [004](#adr-004-client-generated-nanoid-tokens-as-identity) | Client-generated nanoid tokens as identity | To be replaced by [019](#adr-019-server-issued-short-room-codes) + [018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs) |
 | [005](#adr-005-json-encoded-chunks-on-the-data-channel) | JSON-encoded chunks on the data channel | To be replaced by [013](#adr-013-binary-frames-with-a-typed-control-envelope) |
 | [006](#adr-006-non-trickle-ice) | Non-trickle ICE | To be replaced by [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) |
-| [007](#adr-007-web-worker-for-chunk-reassembly) | Web Worker for chunk reassembly | To be replaced by [015](#adr-015-stream-received-files-to-disk) |
+| [007](#adr-007-web-worker-for-chunk-reassembly) | Web Worker for chunk reassembly | Superseded by [015](#adr-015-stream-received-files-to-disk) (1.3) |
 | [008](#adr-008-in-memory-server-state-no-database) | In-memory server state, no database | Accepted |
 | [009](#adr-009-hard-coded-public-turn-servers) | Hard-coded public TURN servers | To be replaced by [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) |
 | [010](#adr-010-nextjs-app-router-with-shadcnui-and-aceternity-components) | Next.js App Router with shadcn/ui and Aceternity components | Accepted |
@@ -23,7 +23,7 @@ Last updated: 2026-12-08.
 | [012](#adr-012-explicit-accept-before-connecting) | Explicit accept before connecting | Accepted |
 | [013](#adr-013-binary-frames-with-a-typed-control-envelope) | Binary frames with a typed control envelope | Accepted (1.1) |
 | [014](#adr-014-sender-backpressure) | Sender backpressure | **Proposed** (1.2) |
-| [015](#adr-015-stream-received-files-to-disk) | Stream received files to disk | **Proposed** (1.3) |
+| [015](#adr-015-stream-received-files-to-disk) | Stream received files to disk | Accepted (1.3) |
 | [016](#adr-016-incremental-sha-256-integrity-check) | Incremental SHA-256 integrity check | **Proposed** (1.4) |
 | [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) | ICE configuration from the server, and trickle ICE | **Proposed** (1.5) |
 | [018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs) | Server hardening: TypeScript, validation, rate limits, structured logs | **Proposed** (2.1–2.7) |
@@ -126,9 +126,11 @@ Last updated: 2026-12-08.
 
 ### ADR-007: Web Worker for chunk reassembly
 
+**Status.** Superseded by [ADR-015](#adr-015-stream-received-files-to-disk) (1.3). Kept for history.
+
 **Context.** Receiving thousands of chunks and building a large Blob can freeze the UI.
 
-**Decision.** Collect the chunks and build the Blob in a dedicated worker ([receiveWorker.ts](../Client/app/receiveWorker.ts)). The worker posts progress only when the whole-percent value changes.
+**Decision.** Collect the chunks and build the Blob in a dedicated worker (`receiveWorker.ts`, deleted in 1.3). The worker posted progress only when the whole-percent value changed.
 
 **Consequences.**
 - ➕ Fewer React re-renders (at most ~100 progress updates per file); allocation happens off the main thread.
@@ -278,7 +280,7 @@ Last updated: 2026-12-08.
 
 ### ADR-015: Stream received files to disk
 
-**Status.** Proposed · [ROADMAP 1.3](./ROADMAP.md#13-stream-received-files-to-disk) · replaces [ADR-007](#adr-007-web-worker-for-chunk-reassembly)
+**Status.** Accepted (1.3) · [ROADMAP 1.3](./ROADMAP.md#13-stream-received-files-to-disk) · replaces [ADR-007](#adr-007-web-worker-for-chunk-reassembly). Built with our own service worker instead of StreamSaver.js (see the outcome below)
 
 **Context.** The receiver holds every chunk in memory and then builds one Blob, so memory use equals file size.
 
@@ -287,18 +289,23 @@ Last updated: 2026-12-08.
 | Order | Sink | Browsers | Notes |
 |---|---|---|---|
 | 1 | File System Access API: `showSaveFilePicker()` → `FileSystemWritableFileStream` | Chromium desktop | Needs a user click (transient activation) |
-| 2 | StreamSaver.js (service worker turns a stream into a download) | Firefox, Safari, Chromium mobile | Self-host `mitm.html` and `sw.js`; don't use the default page on GitHub Pages |
+| 2 | Own same-origin service worker: the download's body is a stream the page feeds over a `MessageChannel` (`public/zippy-download-sw.js`, scope `/zippy-download/`) | Firefox (measured); Safari and Chromium mobile not checked | No StreamSaver.js dependency (decided in the 1.3 brief, Q2). Pull-based: the page waits while 4 MiB is in flight |
 | 3 | In-memory Blob | Anything else | Only below a size cap (e.g. 500 MB); warn above it |
 
 - Because the save picker needs a user click, the protocol gains a **receiver accept step**: sender sends `file-offer`; receiver clicks Accept (opening the picker); receiver replies `file-accept`; only then does the sender stream data. This also gives the receiver a real way to decline a file.
 - The receiver confirms progress with `ack { fileId, bytes }` after data is written (every ~1 MiB). The sender uses it for resume ([ROADMAP 3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)), and both sides use it for progress.
-- Writes happen in order on the main thread (FSA writable) or into a `WritableStream` (StreamSaver). The writer's own backpressure must not be ignored: if disk writes fall behind, stop acking, which stops the sender.
+- Writes happen in order on the main thread (FSA writable) or into the service-worker stream. The writer's own backpressure must not be ignored: if disk writes fall behind, stop acking, which stops the sender.
 
 **Consequences.**
-- ➕ Constant memory for multi-GB files.
+- ➕ Receiver memory no longer grows with the file in the Chrome benchmark (bounded, not flat; see the outcome below).
 - ➕ The accept step makes multi-file queues and pause/resume straightforward.
 - ➖ One more click for the receiver per file or batch. Accept-all ([ROADMAP 3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue)) can't open one save picker per file, because each picker needs its own user gesture: Chromium opens one `showDirectoryPicker()` for the batch; other browsers get one StreamSaver download per file (the browser may ask once to allow multiple downloads). Zip streaming is out of scope.
-- ➖ StreamSaver depends on a service worker; coordinate with the PWA service worker ([ROADMAP 3.6](./ROADMAP.md#36-pwa-optional)).
+- ➖ The download service worker is ours to keep up to date. Its scope is `/zippy-download/`, so it never controls other pages. The PWA worker ([ROADMAP 3.6](./ROADMAP.md#36-pwa-optional)) must not claim that scope.
+
+**Outcome (1.3).**
+- Sink order: File System Access save picker, then the service worker, then an in-memory Blob up to 500 MB. With neither of the first two, a larger file is declined with the toast "This browser can't save files this large".
+- `ack` every 1 MiB written (`ACK_BYTES`). The sender pauses while more than 8 MiB is unacknowledged (`MAX_UNACKED_BYTES`). Protocol version 3, from the accept step (`file-accept`, `file-reject`).
+- Measured (Chrome, FSA stub): receiver peak +24, +85 and +144 MiB for 100 MB, 1 GB and 4 GB. Bounded, not flat. The Firefox 4 GB run completes, but its memory growth could not be separated from Playwright's own download capture. A real-Firefox run is open in [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21). Numbers: [Benchmarks.md](./Benchmarks.md#after-13).
 
 ---
 

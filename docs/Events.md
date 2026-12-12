@@ -7,7 +7,7 @@ Zippy has four event layers. This document lists every event in each, with the c
 | [1. Socket.io](#1-socketio-events) | WebSocket | Browser ↔ signaling server |
 | [2. simple-peer](#2-simple-peer-events) | In-process EventEmitter | `simple-peer` → app code |
 | [3. Data channel messages](#3-data-channel-messages) | WebRTC data channel | Browser ↔ browser |
-| [4. Web Worker messages](#4-web-worker-messages) | `postMessage` | `ShareCard` ↔ `receiveWorker.ts` |
+| [4. Service worker messages](#4-service-worker-messages-download-sink) | `postMessage` | `sink.ts` ↔ `zippy-download-sw.js` |
 | [5. DOM / UI events](#5-dom--ui-events) | Browser | User → app |
 | [6. Planned events (v2)](#6-planned-events-v2) | all of the above | Target design from [ROADMAP.md](./ROADMAP.md) |
 
@@ -23,12 +23,12 @@ Payload types are in [API.md](./API.md).
 
 | Event | Direction | Emitted in | Handled in | Used by client? |
 |---|---|---|---|---|
-| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:94](../Client/app/ShareCard.tsx#L94) | ✅ |
-| `details` | C → S | [ShareCard.tsx:78](../Client/app/ShareCard.tsx#L78) | [index.js:52](../Server/index.js#L52) | ✅ |
-| `send-signal` | C → S | [ShareCard.tsx:182](../Client/app/ShareCard.tsx#L182) | [index.js:60](../Server/index.js#L60) | ✅ |
-| `signaling` | S → C | [index.js:63](../Server/index.js#L63) | [ShareCard.tsx:95](../Client/app/ShareCard.tsx#L95) | ✅ |
-| `accept-signal` | C → S | [ShareCard.tsx:188](../Client/app/ShareCard.tsx#L188) | [index.js:70](../Server/index.js#L70) | ✅ |
-| `callAccepted` | S → C | [index.js:73](../Server/index.js#L73) | [ShareCard.tsx:96](../Client/app/ShareCard.tsx#L96) | ✅ |
+| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:127](../Client/app/ShareCard.tsx#L127) | ✅ |
+| `details` | C → S | [ShareCard.tsx:111](../Client/app/ShareCard.tsx#L111) | [index.js:52](../Server/index.js#L52) | ✅ |
+| `send-signal` | C → S | [ShareCard.tsx:311](../Client/app/ShareCard.tsx#L311) | [index.js:60](../Server/index.js#L60) | ✅ |
+| `signaling` | S → C | [index.js:63](../Server/index.js#L63) | [ShareCard.tsx:128](../Client/app/ShareCard.tsx#L128) | ✅ |
+| `accept-signal` | C → S | [ShareCard.tsx:317](../Client/app/ShareCard.tsx#L317) | [index.js:70](../Server/index.js#L70) | ✅ |
+| `callAccepted` | S → C | [index.js:73](../Server/index.js#L73) | [ShareCard.tsx:129](../Client/app/ShareCard.tsx#L129) | ✅ |
 | `disconnect` | built-in, server | socket.io | [index.js:79](../Server/index.js#L79) | ✅ |
 | `joinRoom` | C → S | none | [index.js:41](../Server/index.js#L41) | ❌ dead code |
 | `ack` | S → C | [index.js:44](../Server/index.js#L44) | none | ❌ dead code |
@@ -82,58 +82,73 @@ All messages are binary frames: byte 0 is the type (`0x01` control with UTF-8 JS
 sequenceDiagram
     participant S as Sender (ShareCard)
     participant R as Receiver (ShareCard)
-    participant W as Receiver Worker (receiveWorker.ts)
+    participant D as Receiver sink (sink.ts)
 
     S->>R: 0x01 {type:"file-offer", fileId, name, size, mime}
-    R->>W: "reset"
-    Note over R: download bar shown, expected size recorded
-    loop until size bytes are sent (16 383 bytes per frame)
-        S->>R: 0x02 file bytes
-        R->>W: bytes (transferred, not copied)
-        Note over R: received += bytes.length → downloadProgress (throttled)
-    end
-    S->>R: 0x01 {type:"file-end", fileId}
-    alt received === size
-        R->>W: "download"
-        W-->>R: {blob}
-        Note over R: progress 100%, toast "File received successfully"<br/>Download button → saveAs(blob, name)
-    else received !== size
-        R->>W: "reset"
-        Note over R: toast "File transfer was incomplete", no download
+    Note over R: Accept / Decline card shown
+    alt Accept, and the sink opened
+        R->>D: openSink(): save picker, else service worker, else memory
+        R->>S: 0x01 {type:"file-accept", fileId, offset:0}
+        loop until size bytes are sent (16 383 bytes per frame)
+            Note over S: waits while more than 8 MiB is unacknowledged
+            S->>R: 0x02 file bytes
+            R->>D: write(bytes), in order
+            Note over R: received += bytes.length → downloadProgress (throttled)
+            R-->>S: 0x01 {type:"ack", fileId, bytes} (every 1 MiB written)
+        end
+        S->>R: 0x01 {type:"file-end", fileId}
+        alt received === size
+            R->>D: close()
+            R-->>S: 0x01 {type:"ack", fileId, bytes: size}
+            Note over R: progress 100%, toast "File received successfully"
+            Note over S: toast "Sended file successfully"
+        else received !== size
+            R->>D: abort() (partial file removed)
+            Note over R: toast "File transfer was incomplete"
+        end
+    else Decline, picker cancelled, or save failed
+        R->>S: 0x01 {type:"file-reject", fileId}
+        Note over S: toast "partner declined the file"
     end
 ```
 
 | Frame | Receiver handling (`ShareCard.handleFrame` / `receiveData`) | UI effect |
 |---|---|---|
-| `0x02` data | Ignored unless a file is open and the bytes fit within `size`; counted and forwarded to the worker | Download bar advances (throttled store) |
-| `hello` | `v` ≠ 2 → toast, connection destroyed | Mismatch toast |
-| `file-offer` | Resets worker and progress; records `fileId`, `size` | Download bar appears with the file name |
-| `file-end` | Ignored unless `fileId` matches the open offer | Blob download, or incomplete toast |
+| `0x02` data | Ignored unless an accepted file is open and the bytes fit within `size`; written to the sink in order | Download bar advances (throttled store) |
+| `hello` | `v` ≠ 3 → toast, connection destroyed | Mismatch toast |
+| `file-offer` | Records the offer; no sink yet | Accept / Decline card with the name and size |
+| `file-end` | Ignored unless `fileId` matches the open file | Sink closed and "File received successfully", or the incomplete toast |
 | `chat` | Handled by `Chat` | Appends bubble on the left |
 
-Sender-side UI events during upload: `fileSending` true when the offer is sent; `uploadProgress` is updated per data frame (bytes handed to the channel) and set to 100 at `file-end`; the "Sended file successfully" toast follows.
+Sender-side handling of the receiver's replies (`handleFrame`): `file-accept` starts the data loop, `file-reject` stops it (toast "<partner> declined the file" before data, "<partner> stopped the transfer" during), and `ack` raises the acknowledged count that the sender waits on.
+
+Sender-side UI events during upload: `fileSending` is true from the offer until the transfer ends; `awaitingAccept` shows "Waiting for <partner> to accept…" until `file-accept` or `file-reject`; `uploadProgress` is updated per data frame and set to 100 after the final `ack`, then the "Sended file successfully" toast follows.
 
 ---
 
-## 4. Web Worker messages
+## 4. Service worker messages (download sink)
 
-Worker: [Client/app/receiveWorker.ts](../Client/app/receiveWorker.ts), created on `ShareCard` mount and terminated on unmount.
+Page side: [Client/lib/transfer/sink.ts](../Client/lib/transfer/sink.ts). Worker: [Client/public/zippy-download-sw.js](../Client/public/zippy-download-sw.js), registered by `openServiceWorkerSink()` with scope `/zippy-download/`, so it never controls other pages. It is used only when the browser has no save picker. Each file gets a hidden iframe at `/zippy-download/<id>`, which starts the browser download.
 
-### Main → Worker
+### Page → worker
 
 | Message | When | Worker effect |
 |---|---|---|
-| `Uint8Array` (file bytes) | on each data frame | Pushes the buffer into `chunks` (transferred, not copied) |
-| `"reset"` | on `file-offer`, on an incomplete `file-end`, on `close` | Clears `chunks` |
-| `"download"` | on a complete `file-end` | Builds `Blob(chunks, "application/octet-stream")`, posts it, clears `chunks` |
+| `{id, name, mime, size}` plus a `MessageChannel` port | once per file, at open | Registers the download under `id` |
+| `chunk {bytes}` (transferred) | each file write | Queues the bytes for the response stream. The page waits while more than 4 MiB is in flight |
+| `close` | after the last byte | Ends the stream |
+| `abort` | sink aborted (disconnect, size mismatch, failure) | Errors the stream and cancels the download |
+| `keepalive` | every 10 s while the sink is open | Keeps Firefox from stopping an idle worker |
 
-### Worker → Main
+### Worker → page
 
-| Message | Main-thread effect |
+| Message | Page effect |
 |---|---|
-| `{ blob: Blob }` | `setdownloadFile(blob)`, `fileReceiving = false` |
+| `ready` | The download is registered; the sink opens |
+| `consumed {bytes}` | The browser read bytes out of the stream; in-flight count goes down |
+| `cancelled` | The user cancelled the download; further writes fail |
 
-Progress is not sent by the worker: `ShareCard` counts bytes and publishes through the `downloadProgress` store ([Architecture §6](./Architecture.md#6-file-transfer-pipeline)).
+If nothing is consumed for 60 s, the pending write rejects. The receiver then shows "Could not save the file" and sends `file-reject`.
 
 ---
 
@@ -151,7 +166,8 @@ Progress is not sent by the worker: `ShareCard` counts bytes and publishes throu
 | Click **Select File** | `FileUploadButton` | Opens hidden `<input type="file">` |
 | File chosen | `FileUploadButton` | `setfileUpload(e.target.files)` |
 | Click upload icon | `FileUpload` | `handleWebRTCUpload()`; button disabled unless connected and idle |
-| Click download icon | `FileDownload` | `saveAs(blob, fileName)` |
+| Click **Accept** (`aria-label` "Accept file") | `FileDownload` → `ShareCard` | Opens the sink (save picker first); sends `file-accept`, or `file-reject` if the picker is cancelled |
+| Click **Decline** ("Decline file") | `FileDownload` → `ShareCard` | Sends `file-reject`; hides the offer |
 | `Enter` in the chat input | `Chat` | Sends the message (ignored while an IME is composing) |
 | `Enter` in "Peer's Token" | `ShareCard` form `onSubmit` | Same as **Connect** (no page reload); ignored while connected |
 | `⌘K` / `Ctrl+K` | `Chat` | Focuses chat input |
@@ -169,11 +185,15 @@ Progress is not sent by the worker: `ShareCard` counts bytes and publishes throu
 | Invalid token entered. | error | Connect with a token whose length isn't 10 |
 | Successful connection with <id> | success | Both sides: peer `connect` (data channel open) |
 | <id> disconnected | error | Peer `close` |
-| The other side runs a different version of Zippy. Please reload the page. | error | `hello` with `v` ≠ 2; connection ended |
-| File transfer was incomplete | error | `file-end` arrives with fewer bytes than the offer; no download |
+| The other side runs a different version of Zippy. Please reload the page. | error | `hello` with `v` ≠ 3; connection ended |
+| File transfer was incomplete | error | `file-end` arrives with fewer bytes than the offer; sink aborted, partial file removed |
+| This browser can't save files this large | error | Accept on a file over 500 MB when there is neither a save picker nor a service worker; `file-reject` sent |
+| Could not save the file | error | Receiver: a sink write fails or the download stalls; sink aborted, `file-reject` sent |
+| <id> declined the file | error | Sender: `file-reject` before the data frames |
+| <id> stopped the transfer | error | Sender: `file-reject` during the data frames |
 | Could not read the file | error | Sender's file read fails mid-send (1.2); sending stops, state resets so the user can retry |
-| Sended file successfully | success | `file-end` sent (all data frames handed to the channel) |
-| File received successfully | success | Complete `file-end` received |
+| Sended file successfully | success | Final `ack` received: the receiver has closed the file |
+| File received successfully | success | Complete `file-end` received; sink closed |
 
 ---
 
@@ -205,21 +225,21 @@ sequenceDiagram
     S->>B: signal {from: A, data: answer}
     A-->>B: candidates both ways (trickle)
     B-->>A: data channel open → peer "connect" on both sides
-    A->>B: hello {v:2}
-    B->>A: hello {v:2}
+    A->>B: hello {v:3}
+    B->>A: hello {v:3}
 ```
 
 If `to` isn't registered, the server replies `error {code: "PEER_NOT_FOUND"}` right away and the caller's spinner stops. If the callee never accepts, the caller gives up after ~30 s. If A clicks Decline, or is already connected or showing a prompt, A sends `decline {to: B, reason: "declined" | "busy"}` and B receives `declined {from: A, reason}` ([3.9](./ROADMAP.md#39-decline-and-busy)); queued candidates are dropped.
 
 ### 6.2 File transfer ([ROADMAP 1.1–1.4](./ROADMAP.md#-phase-1-fix-the-transfer-engine))
 
-> **1.1 and 1.2 are done** (binary frames, `file-offer`, `file-end {fileId}`, byte-counted progress through the store, and the sender's `drain` wait; see [§3](#3-data-channel-messages)). The diagram below is the target after 1.4; the frames 1.3–1.4 add are still planned.
+> **1.1, 1.2 and 1.3 are done** (binary frames, the accept step, `ack`, byte-counted progress through the store, the sender's `drain` wait and the disk sink; see [§3](#3-data-channel-messages)). The diagram below is the target after 1.4; the frames 1.4 adds are still planned.
 
 ```mermaid
 sequenceDiagram
     participant S as Sender
     participant R as Receiver
-    participant D as Receiver disk (FSA / StreamSaver)
+    participant D as Receiver disk (FSA / service worker)
 
     S->>R: file-offer {fileId, name, size, mime}
     Note over R: user clicks Accept → showSaveFilePicker()
@@ -236,7 +256,7 @@ sequenceDiagram
     R->>S: file-verified {fileId, ok}
 ```
 
-The diagram is the end state after 1.4. Which item adds what: 1.1 brings `file-offer`, data frames and `file-end {fileId}` (the sender streams right after the offer, no accept step); 1.2 added the `drain` wait (done); 1.3 adds `file-accept`, `ack` and the disk sink; 1.4 adds `sha256` to `file-end`, hashing and `file-verified`.
+The diagram is the end state after 1.4. Which item adds what: 1.1 brought `file-offer`, data frames and `file-end {fileId}`; 1.2 added the `drain` wait; 1.3 added `file-accept`, `file-reject`, `ack` and the disk sink (all done); 1.4 adds `sha256` to `file-end`, hashing and `file-verified`.
 
 Progress on both sides comes from bytes counted (sender) and bytes written (receiver), published through a throttled store (≤ ~10 updates/s, [1.1](./ROADMAP.md#11-send-raw-bytes-not-json)); speed and ETA ([3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining)) are smoothed over ~2 s.
 
@@ -256,8 +276,8 @@ Resume only works while both tabs stay open.
 
 | Trigger | Action | Item |
 |---|---|---|
-| Incoming `file-offer` | Show file name, size, Accept / Decline | 1.3 |
-| Accept file | Open save picker (or StreamSaver), send `file-accept` | 1.3 |
+| Incoming `file-offer` | Show file name, size, Accept / Decline | 1.3 (done) |
+| Accept file | Open save picker (or service worker), send `file-accept` | 1.3 (done) |
 | Drop files or a folder on the card | Add to the send queue | 3.1 |
 | Pause / Resume / Cancel buttons | Send the control message | 3.2 |
 | `file-verified` / local hash check | Show "verified ✓" or an error | 1.4 |
