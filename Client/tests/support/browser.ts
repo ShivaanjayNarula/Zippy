@@ -18,3 +18,13 @@ export const webrtcLaunchOptions: LaunchOptions = {
   headless: true,
   args: ["--disable-features=WebRtcHideLocalIpsWithMdns", "--unlimited-storage"],
 };
+
+/**
+ * Playwright's Firefox for the same purpose. Firefox has no showSaveFilePicker, so it always
+ * takes the service-worker download path. Host-address obfuscation is turned off for the same
+ * reason as the Chrome mDNS flag above.
+ */
+export const firefoxLaunchOptions: LaunchOptions = {
+  headless: true,
+  firefoxUserPrefs: { "media.peerconnection.ice.obfuscate_host_addresses": false },
+};

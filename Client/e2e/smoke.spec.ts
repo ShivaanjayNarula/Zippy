@@ -84,11 +84,11 @@ async function sendAndExpectDownloaded(sender: SharePage, receiver: SharePage, f
   await sender.expectToast("Sended file successfully");
 }
 
-test("sends a 1 MB file intact through the service-worker download", async ({ swPeers: { a, b } }) => {
+test("sends a 1 MB file intact through the service-worker download", { tag: "@firefox" }, async ({ swPeers: { a, b } }) => {
   await sendAndExpectDownloaded(a, b, await randomFile(1));
 });
 
-test("sends a 10 MB file intact through the service-worker download", async ({ swPeers: { a, b } }) => {
+test("sends a 10 MB file intact through the service-worker download", { tag: "@firefox" }, async ({ swPeers: { a, b } }) => {
   await sendAndExpectDownloaded(a, b, await randomFile(10));
 });
 
@@ -99,7 +99,7 @@ async function offerAndAccept(sender: SharePage, receiver: SharePage, file: Test
   await receiver.acceptFile();
 }
 
-test("service-worker download registers its worker under /zippy-download/ only", async ({ swPeers: { a, b } }) => {
+test("service-worker download registers its worker under /zippy-download/ only", { tag: "@firefox" }, async ({ swPeers: { a, b } }) => {
   await sendAndExpectDownloaded(a, b, await randomFile(1));
   const scopes = await b.page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map((r) => new URL(r.scope).pathname));
   expect(scopes).toEqual(["/zippy-download/"]);
@@ -180,7 +180,7 @@ test("cancelling the save dialog declines the file", async ({ peers: { a, b } })
   await sendAndExpectSaved(a, b, file);
 });
 
-test("chat works both ways", async ({ peers: { a, b } }) => {
+test("chat works both ways", { tag: "@firefox" }, async ({ peers: { a, b } }) => {
   await a.sendMessage("hello from A");
   await b.waitForMessage("hello from A");
   await b.sendMessage("hello from B");
@@ -255,6 +255,16 @@ test("terminate while the sender is mid-send stops it, next transfer works (1.2)
   await expect(a.page.getByText("Could not read the file")).toHaveCount(0);
   await pair(a, b);
   await sendAndExpectSaved(a, b, await randomFile(1));
+});
+
+test("terminate mid-receive through the service-worker download clears the receive state, next transfer works", { tag: "@firefox" }, async ({ swPeers: { a, b } }) => {
+  await startReceivingBig(a, b);
+  await a.terminate();
+  await Promise.all([a.waitUntilDisconnected(), b.waitUntilDisconnected()]);
+  await expect(b.page.getByText("Receiving...")).toHaveCount(0);
+  expect(await b.receiveProgress()).toBeNull();
+  await pair(a, b);
+  await sendAndExpectDownloaded(a, b, await randomFile(1));
 });
 
 test("leaving the page disconnects the peer", async ({ peers: { a, b } }) => {

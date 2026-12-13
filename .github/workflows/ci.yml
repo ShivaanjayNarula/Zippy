@@ -56,7 +56,7 @@ jobs:
         run: npm run build
 
   e2e:
-    name: E2E (Playwright, Chrome)
+    name: E2E (Playwright, Chrome + Firefox)
     runs-on: ubuntu-latest
     env:
       CI: 1
@@ -86,7 +86,10 @@ jobs:
           restore-keys: |
             nextjs-${{ runner.os }}-${{ hashFiles('Client/package-lock.json') }}-
 
-      # Playwright builds and starts the production client and the server, and uses the runner's Google Chrome.
+      - run: npx playwright install --with-deps firefox
+        working-directory: Client
+
+      # Playwright builds and starts the production client and the server, and uses the runner's Google Chrome and Playwright's Firefox.
       - name: E2E
         run: npm run e2e
         working-directory: Client
