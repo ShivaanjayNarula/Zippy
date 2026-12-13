@@ -22,7 +22,7 @@ Last updated: 2026-12-12.
 | [011](#adr-011-split-deployment-vercel--render-docker) | Split deployment: Vercel + Render (Docker) | Accepted |
 | [012](#adr-012-explicit-accept-before-connecting) | Explicit accept before connecting | Accepted |
 | [013](#adr-013-binary-frames-with-a-typed-control-envelope) | Binary frames with a typed control envelope | Accepted (1.1) |
-| [014](#adr-014-sender-backpressure) | Sender backpressure | **Proposed** (1.2) |
+| [014](#adr-014-sender-backpressure) | Sender backpressure | Accepted (1.2) |
 | [015](#adr-015-stream-received-files-to-disk) | Stream received files to disk | Accepted (1.3) |
 | [016](#adr-016-incremental-sha-256-integrity-check) | Incremental SHA-256 integrity check | **Proposed** (1.4) |
 | [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) | ICE configuration from the server, and trickle ICE | **Proposed** (1.5) |
