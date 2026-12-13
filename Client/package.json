@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "bench": "playwright test --project=bench",
-    "e2e": "playwright test --project=e2e",
+    "e2e": "playwright test --project=e2e --project=e2e-firefox",
     "test": "vitest run",
     "knip": "knip",
     "dup": "jscpd"

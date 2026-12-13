@@ -157,12 +157,16 @@ Every run's SHA-256 matched the sent file, and each saved file had the sent size
 
 Chrome sends, Firefox receives through the service-worker path (Firefox has no save picker). The 4 GB file completed in 355 s at 11.5 MB/s with a matching SHA-256. An earlier run stalled at about 0.7 GB; the fix round added a keepalive and a 60 s stall timeout, and the run then completed.
 
-Firefox's process-tree memory rose by +1 069 MiB at the peak (a 256 MB run: +524 MiB; 1 GB: +540 MiB). The growth is a plateau that does not scale with file size, but it is not flat. Controls in the same Playwright Firefox, with no app code involved: a plain HTTP 1 GB download +890 MiB, and the app with the bytes discarded (no download) +215 MiB. Most of the Firefox growth is therefore Playwright's download capture, not the app. This is not a real-Firefox measurement. The real-Firefox 4 GB run is open in [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21).
+Firefox's process-tree memory rose by +1 069 MiB at the peak (a 256 MB run: +524 MiB; 1 GB: +540 MiB). The growth is a plateau that does not scale with file size, but it is not flat. Controls in the same Playwright Firefox, with no app code involved: a plain HTTP 1 GB download +890 MiB, and the app with the bytes discarded (no download) +215 MiB. Most of the Firefox growth is therefore Playwright's download capture, not the app. This is not a real-Firefox measurement; the real-Firefox run is in the section below.
+
+### Real Firefox receiver (2 GB, 4.2 B)
+
+Run by hand, not by the bench harness: a real Firefox receives a 2 GB file from a Chrome sender, both on localhost. Chrome ran with `--disable-features=WebRtcHideLocalIpsWithMdns` (the [B14](./ROADMAP.md#bugs-found-in-code-review) workaround). The transfer took about 3 min (~12 MB/s) and the saved file's size matches the original. Firefox's memory was not measured. The transfer ran longer than 30 s, so the keepalive held in real Firefox. The E2E Firefox transfers finish in under 30 s and do not exercise the keepalive, so this run is the check for it.
 
 ### What the after-1.3 numbers show
 
 - **Receiver memory is bounded, not flat, in Chrome.** +24, +85 and +144 MiB for 100 MB, 1 GB and 4 GB, against +2 507 MiB at 1 GB after 1.2. The app keeps no file data: only the unacknowledged window (at most 8 MiB) is in flight. The rest of the growth at 4 GB was not isolated.
 - **Sender memory is unchanged by the receiver change** (113 MiB at 4 GB, from 1.2).
 - **Hashes match** in every run.
-- **Not checked:** the service-worker path in Safari and Chromium mobile; a real-Firefox 4 GB run ([#21](https://github.com/ShivaanjayNarula/Zippy/issues/21)).
+- **Not checked:** the service-worker path in Safari and Chromium mobile.
 
