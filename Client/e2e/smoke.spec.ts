@@ -135,6 +135,15 @@ async function startReceivingBig(sender: SharePage, receiver: SharePage) {
   return big;
 }
 
+async function terminateMidReceive(a: SharePage, b: SharePage) {
+  const big = await startReceivingBig(a, b);
+  await a.terminate();
+  await Promise.all([a.waitUntilDisconnected(), b.waitUntilDisconnected()]);
+  await expect(b.page.getByText("Receiving...")).toHaveCount(0);
+  expect(await b.receiveProgress()).toBeNull();
+  return big;
+}
+
 test("sends an empty file intact", async ({ peers: { a, b } }) => {
   await sendAndExpectSaved(a, b, await randomFile(0));
   await a.expectToast("Sended file successfully");
@@ -236,11 +245,7 @@ test("reconnect after terminate delivers chat once (B2, B8)", async ({ peers: { 
 });
 
 test("terminate mid-receive clears the receive state, next transfer works", async ({ peers: { a, b } }) => {
-  const big = await startReceivingBig(a, b);
-  await a.terminate();
-  await Promise.all([a.waitUntilDisconnected(), b.waitUntilDisconnected()]);
-  await expect(b.page.getByText("Receiving...")).toHaveCount(0);
-  expect(await b.receiveProgress()).toBeNull();
+  const big = await terminateMidReceive(a, b);
   await expect.poll(() => savedFiles(b.page)).toEqual([expect.objectContaining({ name: big.name, closed: false, aborted: true, removed: true })]);
   expect(await filesOnDisk(b.page)).toEqual([]);
   await pair(a, b);
@@ -258,11 +263,7 @@ test("terminate while the sender is mid-send stops it, next transfer works (1.2)
 });
 
 test("terminate mid-receive through the service-worker download clears the receive state, next transfer works", { tag: "@firefox" }, async ({ swPeers: { a, b } }) => {
-  await startReceivingBig(a, b);
-  await a.terminate();
-  await Promise.all([a.waitUntilDisconnected(), b.waitUntilDisconnected()]);
-  await expect(b.page.getByText("Receiving...")).toHaveCount(0);
-  expect(await b.receiveProgress()).toBeNull();
+  await terminateMidReceive(a, b);
   await pair(a, b);
   await sendAndExpectDownloaded(a, b, await randomFile(1));
 });

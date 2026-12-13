@@ -5,6 +5,8 @@ import { firefoxLaunchOptions, webrtcLaunchOptions } from "./tests/support/brows
 const CLIENT_PORT = Number(process.env.PW_CLIENT_PORT ?? 3000);
 const SERVER_PORT = Number(process.env.PW_SERVER_PORT ?? 8000);
 
+const e2eProject = { testDir: "./e2e", testMatch: /.*\.spec\.ts$/, retries: 0, timeout: 90_000 };
+
 /**
  * Starts the real signaling server and a production build of the client, then runs
  * Playwright projects against them. "bench" is the transfer benchmark (ROADMAP 4.5);
@@ -18,19 +20,13 @@ export default defineConfig({
     { name: "bench", testDir: "./bench", testMatch: /.*\.bench\.ts$/ },
     {
       name: "e2e",
-      testDir: "./e2e",
-      testMatch: /.*\.spec\.ts$/,
-      retries: 0,
-      timeout: 90_000,
+      ...e2eProject,
       use: { launchOptions: webrtcLaunchOptions, trace: "retain-on-failure" },
     },
     {
       name: "e2e-firefox",
-      testDir: "./e2e",
-      testMatch: /.*\.spec\.ts$/,
+      ...e2eProject,
       grep: /@firefox/,
-      retries: 0,
-      timeout: 90_000,
       use: { browserName: "firefox", launchOptions: firefoxLaunchOptions, trace: "retain-on-failure" },
     },
   ],
