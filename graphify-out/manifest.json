@@ -312,9 +312,9 @@
     "semantic_hash": "568fe33228692e85543530ce376f695f"
   },
   "CLAUDE.md": {
-    "mtime": 1797185111.0797653,
-    "seen": 1797341322.659529,
-    "ast_hash": "ffc4e95396a559c665e4afadc9ec721b",
+    "mtime": 1797354269.650744,
+    "seen": 1797354306.4919732,
+    "ast_hash": "41084e7bca771fb27f721193ed902284",
     "semantic_hash": ""
   },
   "Client/README.md": {
@@ -342,51 +342,51 @@
     "semantic_hash": "17c457dbc4e17313f1627c51b3cebecc"
   },
   "docs/API.md": {
-    "mtime": 1797145653.7162044,
-    "seen": 1797146342.756531,
-    "ast_hash": "c6151eddb32be4013deeb5281f2ef05c",
+    "mtime": 1797354225.9143147,
+    "seen": 1797354306.491989,
+    "ast_hash": "59ad857498ba406d4cc6d256c8df2057",
     "semantic_hash": ""
   },
   "docs/Architecture.md": {
-    "mtime": 1797145653.7167,
-    "seen": 1797146342.756532,
-    "ast_hash": "cb0d1966964e119eecde8588583ca04c",
+    "mtime": 1797354234.4400396,
+    "seen": 1797354306.49199,
+    "ast_hash": "01e3a8467983015272ac797dad1394ff",
     "semantic_hash": ""
   },
   "docs/Benchmarks.md": {
-    "mtime": 1797185111.0835178,
-    "seen": 1797341322.659599,
-    "ast_hash": "2d38b573fbecc2034ca171865d47e600",
+    "mtime": 1797354269.6474946,
+    "seen": 1797354306.491991,
+    "ast_hash": "594e174688168ac8485cdb6e87d1035f",
     "semantic_hash": ""
   },
   "docs/Database.md": {
-    "mtime": 1797145653.7191117,
-    "seen": 1797146342.756535,
-    "ast_hash": "75c2e0b5daf582b4a40e310418fd3d8d",
+    "mtime": 1797354234.4420295,
+    "seen": 1797354306.491992,
+    "ast_hash": "5edb35423f43878a3266fc1209adbb3c",
     "semantic_hash": ""
   },
   "docs/Events.md": {
-    "mtime": 1797145653.7195642,
-    "seen": 1797146342.756536,
-    "ast_hash": "ae5574106669d8567b0949615e77a465",
+    "mtime": 1797354225.9164016,
+    "seen": 1797354306.4919932,
+    "ast_hash": "b41ae36820708a5486651caeacd6403d",
     "semantic_hash": ""
   },
   "docs/PRD.md": {
-    "mtime": 1797145653.720269,
-    "seen": 1797146342.7565372,
-    "ast_hash": "045b41d235377775baa1d66d1f701f82",
+    "mtime": 1797354269.6484592,
+    "seen": 1797354306.4919941,
+    "ast_hash": "2898c14a9624b481dc6a85d503c5d0b7",
     "semantic_hash": ""
   },
   "docs/ROADMAP.md": {
-    "mtime": 1797185111.084836,
-    "seen": 1797341322.659631,
-    "ast_hash": "c940b0a1919cbc812a5a5a784f3700bd",
+    "mtime": 1797354269.6480272,
+    "seen": 1797354306.4919949,
+    "ast_hash": "83b9edab93274b627c74af4300af0308",
     "semantic_hash": ""
   },
   "docs/Technical_Decisions.md": {
-    "mtime": 1797185111.085362,
-    "seen": 1797341322.659633,
-    "ast_hash": "85ab3d8e6b4a3a945c0063d6748eb7dc",
+    "mtime": 1797354234.4401789,
+    "seen": 1797354306.4919958,
+    "ast_hash": "439f425e2fa979189d2efbe174ea6a91",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-12-07-1.0-one-peer-module.md": {
