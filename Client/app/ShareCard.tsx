@@ -25,6 +25,7 @@ import {
   PROTOCOL_VERSION,
   type Frame,
 } from "@/lib/transfer/protocol";
+import { createHasher, type Hasher } from "@/lib/transfer/hasher";
 import { openSink, SinkError, type Sink } from "@/lib/transfer/sink";
 import { downloadProgress, uploadProgress } from "@/lib/transfer/progress";
 import FileUpload from "./FileUpload";
@@ -52,6 +53,7 @@ const ShareCard = () => {
   const fileInputRef = useRef<any>(null);
   const [fileSending, setfileSending] = useState(false);
   const [awaitingAccept, setawaitingAccept] = useState(false);
+  const [sentVerified, setsentVerified] = useState(false);
   const [incomingView, setincomingView] = useState<{
     name: string;
     size: number;
@@ -77,6 +79,7 @@ const ShareCard = () => {
     written: number;
     lastAck: number;
     sink: Sink;
+    hasher: Hasher;
     queue: Promise<void>;
     aborted: boolean;
   } | null>(null);
@@ -84,6 +87,7 @@ const ShareCard = () => {
     fileId: string;
     state: "offered" | "sending" | "rejected";
     acked: number;
+    verified?: boolean;
     wake?: () => void;
   } | null>(null);
 
@@ -94,6 +98,7 @@ const ShareCard = () => {
     setincomingView(null);
     if (!incoming) return;
     incoming.aborted = true;
+    incoming.hasher.terminate();
     void incoming.sink.abort();
   };
 
@@ -175,7 +180,12 @@ const ShareCard = () => {
       downloadProgress.reset();
       setincomingView({ name: message.name, size: message.size, phase: "offered" });
     } else if (message.type === "file-end") {
-      finishIncoming(connection, message.fileId);
+      finishIncoming(connection, message.fileId, message.sha256);
+    } else if (message.type === "file-verified") {
+      const outgoing = outgoingRef.current;
+      if (!outgoing || outgoing.fileId !== message.fileId) return;
+      outgoing.verified = message.ok;
+      outgoing.wake?.();
     } else if (message.type === "file-accept" || message.type === "file-reject" || message.type === "ack") {
       const outgoing = outgoingRef.current;
       if (!outgoing || outgoing.fileId !== message.fileId) return;
@@ -226,6 +236,7 @@ const ShareCard = () => {
       written: 0,
       lastAck: 0,
       sink,
+      hasher: createHasher(),
       queue: Promise.resolve(),
       aborted: false,
     };
@@ -248,6 +259,7 @@ const ShareCard = () => {
     const incoming = incomingRef.current;
     if (bytes.length === 0 || !incoming || incoming.received + bytes.length > incoming.size) return;
     incoming.received += bytes.length;
+    incoming.hasher.update(bytes);
     const length = bytes.length;
     incoming.queue = incoming.queue.then(async () => {
       if (incoming.aborted) return;
@@ -269,7 +281,7 @@ const ShareCard = () => {
     });
   };
 
-  const finishIncoming = (connection: PeerConnection, fileId: string) => {
+  const finishIncoming = (connection: PeerConnection, fileId: string, sha256: string) => {
     const incoming = incomingRef.current;
     if (!incoming || incoming.fileId !== fileId) return;
     if (incoming.received !== incoming.size) {
@@ -278,6 +290,20 @@ const ShareCard = () => {
     }
     incoming.queue = incoming.queue.then(async () => {
       if (incoming.aborted) return;
+      let digest: string;
+      try {
+        digest = await incoming.hasher.digest();
+      } catch {
+        if (!incoming.aborted) failIncoming(connection, fileId, "Could not verify the file");
+        return;
+      }
+      if (incoming.aborted) return;
+      if (digest !== sha256) {
+        abortIncoming();
+        toast.error("The file arrived damaged and was deleted");
+        if (!connection.peer.destroyed) connection.send({ type: "file-verified", fileId, ok: false });
+        return;
+      }
       try {
         await incoming.sink.close();
       } catch {
@@ -290,7 +316,9 @@ const ShareCard = () => {
       setincomingView((view) => (view ? { ...view, phase: "done" } : view));
       if (!connection.peer.destroyed) {
         connection.send({ type: "ack", fileId, bytes: incoming.size });
+        connection.send({ type: "file-verified", fileId, ok: true });
       }
+      incoming.hasher.terminate();
       toast.success("File received successfully");
     });
   };
@@ -332,6 +360,7 @@ const ShareCard = () => {
       abortIncoming();
       downloadProgress.reset();
       setawaitingAccept(false);
+      setsentVerified(false);
       outgoingRef.current?.wake?.();
       setcurrentConnection(false);
       toast.error(`${partnerId} disconnected`);
@@ -386,6 +415,8 @@ const ShareCard = () => {
     const fileId = nanoid();
     let offset = 0;
 
+    const hasher = createHasher();
+    setsentVerified(false);
     const outgoing: NonNullable<typeof outgoingRef.current> = { fileId, state: "offered", acked: 0 };
     outgoingRef.current = outgoing;
 
@@ -438,27 +469,33 @@ const ShareCard = () => {
           if (isRejected()) break;
           const bytes = new Uint8Array(await file.slice(offset, offset + MAX_DATA_BYTES).arrayBuffer());
           if (peer.destroyed) return;
+          hasher.update(bytes);
           await connection.sendData(bytes);
           if (peer.destroyed) return;
           offset += bytes.length;
           uploadProgress.set((offset / file.size) * 100);
         }
         if (!isRejected()) {
-          connection.send({ type: "file-end", fileId });
-          await waitFor(() => outgoing.acked >= file.size || isRejected());
+          connection.send({ type: "file-end", fileId, sha256: await hasher.digest() });
+          await waitFor(() => outgoing.verified !== undefined || isRejected());
           if (peer.destroyed) return;
         }
         if (isRejected()) {
           toast.error(`${partnerId} stopped the transfer`);
-        } else {
+        } else if (outgoing.verified) {
           uploadProgress.set(100);
+          setsentVerified(true);
           toast.success("Sended file successfully");
+        } else {
+          toast.error(`${partnerId} received a damaged file`);
         }
         finish();
       } catch (err) {
         console.log(err);
         finish();
         toast.error("Could not read the file");
+      } finally {
+        hasher.terminate();
       }
     };
 
@@ -581,7 +618,7 @@ const ShareCard = () => {
                     handleClick={handleWebRTCUpload}
                     disabled={!currentConnection || fileSending}
                     showProgress={fileSending && !awaitingAccept}
-                    status={awaitingAccept ? `Waiting for ${partnerId} to accept…` : undefined}
+                    status={awaitingAccept ? `Waiting for ${partnerId} to accept…` : sentVerified ? "Sent · verified ✓" : undefined}
                   />
                 ) : null}
               </div>

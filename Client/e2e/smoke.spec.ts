@@ -5,6 +5,7 @@
 import { expect, test as base, type Browser } from "@playwright/test";
 import { randomFile, sha256OfStream, type TestFile } from "../tests/support/files";
 import { pair, SharePage } from "../tests/support/sharePage";
+import { corruptNextDataFrame, installFrameCorruptor } from "../tests/support/corruptFrame";
 import { clearSavedFiles, filesOnDisk, savedFiles, setPickerMode, sha256OfSavedFile, stubSavePicker, type PickerMode } from "../tests/support/savePicker";
 
 // B is the receiver in every test. A's picker is never used.
@@ -16,11 +17,12 @@ async function openPeers(
   provide: (peers: Peers) => Promise<void>,
   paired: boolean,
   receiverPicker: PickerMode = "save",
+  corruptReceiver = false,
 ) {
   const pageErrors: string[] = [];
   const contexts = await Promise.all([
     newPeer(browser, baseURL, "A", pageErrors, "save"),
-    newPeer(browser, baseURL, "B", pageErrors, receiverPicker),
+    newPeer(browser, baseURL, "B", pageErrors, receiverPicker, corruptReceiver),
   ]);
   const [a, b] = contexts.map((c) => c.share);
   await Promise.all([a.open(), b.open()]);
@@ -31,18 +33,21 @@ async function openPeers(
   expect(pageErrors).toEqual([]);
 }
 
-const test = base.extend<{ peers: Peers; unpairedPeers: Peers; swPeers: Peers; failPeers: Peers; slowClosePeers: Peers }>({
+const test = base.extend<{ peers: Peers; unpairedPeers: Peers; swPeers: Peers; failPeers: Peers; slowClosePeers: Peers; corruptPeers: Peers; corruptSwPeers: Peers }>({
   peers: ({ browser, baseURL }, provide) => openPeers(browser, baseURL!, provide, true),
   unpairedPeers: ({ browser, baseURL }, provide) => openPeers(browser, baseURL!, provide, false),
   // Receiver without showSaveFilePicker: the app saves through its service worker (a browser download).
   swPeers: ({ browser, baseURL }, provide) => openPeers(browser, baseURL!, provide, true, "none"),
   failPeers: ({ browser, baseURL }, provide) => openPeers(browser, baseURL!, provide, true, "fail"),
   slowClosePeers: ({ browser, baseURL }, provide) => openPeers(browser, baseURL!, provide, true, "slowClose"),
+  corruptPeers: ({ browser, baseURL }, provide) => openPeers(browser, baseURL!, provide, true, "save", true),
+  corruptSwPeers: ({ browser, baseURL }, provide) => openPeers(browser, baseURL!, provide, true, "none", true),
 });
 
-async function newPeer(browser: Browser, baseURL: string, role: string, pageErrors: string[], picker: PickerMode) {
+async function newPeer(browser: Browser, baseURL: string, role: string, pageErrors: string[], picker: PickerMode, corrupt = false) {
   const context = await browser.newContext({ baseURL, acceptDownloads: true });
   await stubSavePicker(context, picker);
+  if (corrupt) await installFrameCorruptor(context);
   const page = await context.newPage();
   page.on("pageerror", (e) => pageErrors.push(`${role}: ${e.message}`));
   return { share: new SharePage(page), close: () => context.close() };
@@ -271,4 +276,50 @@ test("terminate mid-receive through the service-worker download clears the recei
 test("leaving the page disconnects the peer", async ({ peers: { a, b } }) => {
   await a.goHome();
   await b.waitUntilDisconnected();
+});
+
+async function expectVerifiedBothSides(a: SharePage, b: SharePage) {
+  await expect(a.page.getByText("Sent · verified ✓")).toBeVisible();
+  await expect(b.page.getByText("Received · verified ✓")).toBeVisible();
+}
+
+test("an untouched transfer shows verified on both sides", async ({ peers: { a, b } }) => {
+  await sendAndExpectSaved(a, b, await randomFile(1));
+  await expectVerifiedBothSides(a, b);
+});
+
+test("an untouched service-worker download shows verified on both sides", { tag: "@firefox" }, async ({ swPeers: { a, b } }) => {
+  await sendAndExpectDownloaded(a, b, await randomFile(1));
+  await expectVerifiedBothSides(a, b);
+});
+
+test("an empty file is verified", async ({ peers: { a, b } }) => {
+  await sendAndExpectSaved(a, b, await randomFile(0));
+  await expectVerifiedBothSides(a, b);
+});
+
+/** Flips one byte in transit; both sides report damage and no side shows success or "verified". */
+async function sendCorruptedAndExpectDamage(a: SharePage, b: SharePage, file: TestFile) {
+  await corruptNextDataFrame(b.page);
+  await offerAndAccept(a, b, file);
+  await b.expectToast("The file arrived damaged and was deleted");
+  await a.expectToast(`${await b.token()} received a damaged file`);
+  await expect(a.page.getByText("Sended file successfully")).toHaveCount(0);
+  await expect(b.page.getByText("File received successfully")).toHaveCount(0);
+  await expect(a.page.getByText(/verified ✓/)).toHaveCount(0);
+  await expect(b.page.getByText(/verified ✓/)).toHaveCount(0);
+}
+
+test("one corrupted byte is caught, nothing is kept, next transfer works", async ({ corruptPeers: { a, b } }) => {
+  const file = await randomFile(1);
+  await sendCorruptedAndExpectDamage(a, b, file);
+  await expect.poll(() => savedFiles(b.page)).toEqual([expect.objectContaining({ aborted: true, removed: true, closed: false })]);
+  expect(await filesOnDisk(b.page)).toEqual([]);
+  await expect(a.page.getByRole("button", { name: "Send file" })).toBeEnabled();
+  await sendAndExpectSaved(a, b, file);
+  await a.expectToast("Sended file successfully");
+});
+
+test("one corrupted byte is caught on the service-worker path", { tag: "@firefox" }, async ({ corruptSwPeers: { a, b } }) => {
+  await sendCorruptedAndExpectDamage(a, b, await randomFile(1));
 });

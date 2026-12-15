@@ -40,7 +40,7 @@ const FileDownload = ({ fileName, fileSize, phase, onAccept, onDecline }: fileDo
               <span>{truncateString(fileName)}</span>
               <span className="text-xs text-muted-foreground">
                 {formatSize(fileSize)}
-                {phase === "receiving" ? " · Receiving..." : phase === "done" ? " · Received" : ""}
+                {phase === "receiving" ? " · Receiving..." : phase === "done" ? " · Received · verified ✓" : ""}
               </span>
             </div>
             {phase === "offered" || phase === "opening" ? (

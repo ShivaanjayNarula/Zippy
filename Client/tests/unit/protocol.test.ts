@@ -18,7 +18,8 @@ describe("protocol", () => {
       { type: "file-accept", fileId: "a", offset: 0 },
       { type: "file-reject", fileId: "a" },
       { type: "ack", fileId: "a", bytes: 1048576 },
-      { type: "file-end", fileId: "a" },
+      { type: "file-end", fileId: "a", sha256: "a".repeat(64) },
+      { type: "file-verified", fileId: "a", ok: true },
     ];
     for (const message of messages) {
       expect(decodeFrame(encodeControl(message))).toEqual({
@@ -69,13 +70,13 @@ describe("protocol", () => {
     }
   });
 
-  it("is protocol version 3 (accept and ack flow)", () => {
-    expect(PROTOCOL_VERSION).toBe(3);
+  it("is protocol version 4 (sha256 in file-end, file-verified)", () => {
+    expect(PROTOCOL_VERSION).toBe(4);
   });
 
   it("rejects invalid file-accept, file-reject and ack fields", () => {
     const encode = (message: object) =>
-      Uint8Array.of(0x01, ...new TextEncoder().encode(JSON.stringify({ v: 3, ...message })));
+      Uint8Array.of(0x01, ...new TextEncoder().encode(JSON.stringify({ v: 4, ...message })));
     expect(decodeFrame(encode({ type: "file-accept", fileId: "a", offset: 0 }))).not.toBeNull();
     expect(decodeFrame(encode({ type: "file-reject", fileId: "a" }))).not.toBeNull();
     expect(decodeFrame(encode({ type: "ack", fileId: "a", bytes: 5 }))).not.toBeNull();
@@ -106,5 +107,20 @@ describe("protocol", () => {
     expect(frames).toBe(Math.ceil(size / MAX_DATA_BYTES));
     expect(wire).toBe(size + frames);
     expect((wire - size) / size).toBeLessThan(0.01);
+  });
+
+  it("rejects invalid file-end sha256 and file-verified fields", () => {
+    const encode = (message: object) =>
+      Uint8Array.of(0x01, ...new TextEncoder().encode(JSON.stringify({ v: 4, ...message })));
+    const good = "0123456789abcdef".repeat(4);
+    expect(decodeFrame(encode({ type: "file-end", fileId: "a", sha256: good }))).not.toBeNull();
+    for (const sha256 of [undefined, good.toUpperCase(), good.slice(1), good + "0", "g".repeat(64), 5]) {
+      expect(decodeFrame(encode({ type: "file-end", fileId: "a", sha256 }))).toBeNull();
+    }
+    expect(decodeFrame(encode({ type: "file-verified", fileId: "a", ok: false }))).not.toBeNull();
+    for (const ok of [undefined, "true", 1, null]) {
+      expect(decodeFrame(encode({ type: "file-verified", fileId: "a", ok }))).toBeNull();
+    }
+    expect(decodeFrame(encode({ type: "file-verified", ok: true }))).toBeNull();
   });
 });
