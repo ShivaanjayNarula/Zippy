@@ -161,16 +161,17 @@ loop until offset ≥ size:
   await file.slice(o, o+16 383).arrayBuffer()
   sendData(bytes) → frame [0x02 | bytes] → peer.write; if false, await drain  ─── 0x02 ──►  decodeFrame → sink.write(bytes), received += n
   uploadProgress.set(offset / size)                                  every 1 MiB written: ◄── ack {fileId, bytes}
-send file-end {fileId} ───────────────────────────────────────────►  received === size ?
-                                 ◄───────────────────────────────────   yes: sink.close(), final ack {bytes: size}, toast "File received successfully"
-                                                                       no:  sink.abort() (partial file removed), toast "File transfer was incomplete"
+send file-end {fileId, sha256} ─────────────────────────────────►  received === size ? then digest === sha256 ?
+                                 ◄───────────────────────────────────   yes, digest matches: sink.close(), final ack {bytes: size}, file-verified {ok: true}, toast "File received successfully"
+                                                                       size short: sink.abort() (partial file removed), toast "File transfer was incomplete"
+                                                                       digest differs: sink.abort(), file-verified {ok: false}, toast "The file arrived damaged and was deleted"
 ```
 
 What this design implies:
 - The sender waits for `drain` when `write()` returns `false`, so queued writes stay bounded ([1.2](./ROADMAP.md#12-backpressure), done). A read error mid-send stops the loop with the toast "Could not read the file".
 - The receiver writes each chunk to the sink as it arrives ([1.3](./ROADMAP.md#13-stream-received-files-to-disk), done). Receiver memory no longer grows with the file. Measured numbers, and the Firefox caveat, are in [Benchmarks.md](./Benchmarks.md#after-13).
 - The sender also waits for acks: it pauses while more than 8 MiB is unacknowledged, so a slow disk slows the sender too.
-- Nothing checks that the received bytes match the original (fixed by [1.4](./ROADMAP.md#14-sha-256-integrity-check)).
+- The receiver hashes the bytes as they arrive and compares its digest with the sender's `sha256` after the last write ([1.4](./ROADMAP.md#14-sha-256-integrity-check), done). A mismatch deletes the file and is reported on both sides; the sender's success toast waits for `file-verified`.
 
 The wire format is done ([1.1](./ROADMAP.md#11-send-raw-bytes-not-json)): frame overhead is one byte per 16 383 bytes, and progress counts bytes. The rest of the target pipeline is in [§9.2](#92-transfer-pipeline).
 
@@ -246,7 +247,7 @@ What changes compared with §1:
 | Wire format | JSON number arrays | Done in 1.1: binary frames with a 1-byte type; typed JSON control envelope | 1.1 |
 | Flow control | Done in 1.2: sender waits for `drain` when `write()` returns `false` | Same | 1.2 |
 | Receiver storage | All chunks in worker memory, one Blob | Done in 1.3: streamed to disk as it arrives (save picker or service worker); memory only up to 500 MB | 1.3 |
-| Integrity | None | Incremental SHA-256, checked at the end | 1.4 |
+| Integrity | None | Done in 1.4: incremental SHA-256 in a worker on both sides, checked at `file-end`; a mismatch deletes the file | 1.4 |
 | ICE | Caller: demo TURN only (no STUN); callee: simple-peer default STUN only; non-trickle | STUN + TURN from server env on both sides, trickle | 1.5 |
 | Identity | Client-chosen 10-char token, trusted blindly | Server-bound to `socket.id`; later server-issued `ZIP-XXXX` codes | 2.4, 3.4 |
 | Server | ~90 lines of JS, startup log only | TypeScript, validated inputs, error events, rate limits, pino, `/health`, graceful shutdown | 2.1–2.7 |
@@ -268,8 +269,8 @@ loop:
   frame = [0x02 | bytes]
   if !peer.write(frame) → await "drain"  ─── 0x02 ────► sink.write(bytes); hash.update(bytes)
                                       ◄──────────────── ack {fileId, bytes}   (every ~1 MiB)
-file-end {fileId, sha256} ────────────────────────────► sink.close(); compare hashes
-                                      ◄──────────────── file-verified {fileId, ok}
+file-end {fileId, sha256} ────────────────────────────► all writes done; hash.digest(); compare with sha256
+                                      ◄──────────────── sink.close(), ack, file-verified {ok: true}   or   sink.abort(), file-verified {ok: false}
 ```
 
 Memory on both sides stays bounded by the buffers (a few MiB), not the file size.
@@ -292,7 +293,7 @@ Zippy/
 │   │   ├── FileUploadButton.tsx  was FUButton.tsx
 │   │   ├── FileDownload.tsx      was FD.tsx
 │   │   └── truncate.ts           was f.ts
-│   ├── lib/transfer/             peer.ts (1.0), protocol.ts frame codec + constants (1.1), progress.ts throttled store (1.1), sink.ts save sinks (1.3); later hashing, speed/ETA (Phase 1, 3)
+│   ├── lib/transfer/             peer.ts (1.0), protocol.ts frame codec + constants (1.1), progress.ts throttled store (1.1), sink.ts save sinks (1.3), hasher.ts and hashWorker.ts SHA-256 (1.4); later speed/ETA (Phase 1, 3)
 │   ├── tests/ and e2e/           Vitest unit tests, Playwright E2E + benchmark harness (4.1, 4.2, 4.5)
 │   └── public/                   PWA manifest, icons (3.6), download service worker zippy-download-sw.js (1.3)
 ├── Server/

@@ -96,12 +96,21 @@ sequenceDiagram
             Note over R: received += bytes.length → downloadProgress (throttled)
             R-->>S: 0x01 {type:"ack", fileId, bytes} (every 1 MiB written)
         end
-        S->>R: 0x01 {type:"file-end", fileId}
+        S->>R: 0x01 {type:"file-end", fileId, sha256}
         alt received === size
-            R->>D: close()
-            R-->>S: 0x01 {type:"ack", fileId, bytes: size}
-            Note over R: progress 100%, toast "File received successfully"
-            Note over S: toast "Sended file successfully"
+            Note over R: wait for all writes, then digest (hash worker)
+            alt digest === sha256
+                R->>D: close()
+                R-->>S: 0x01 {type:"ack", fileId, bytes: size}
+                R-->>S: 0x01 {type:"file-verified", fileId, ok: true}
+                Note over R: progress 100%, "Received · verified ✓", toast "File received successfully"
+                Note over S: toast "Sended file successfully", "Sent · verified ✓"
+            else digest differs
+                R->>D: abort() (partial file removed)
+                R-->>S: 0x01 {type:"file-verified", fileId, ok: false}
+                Note over R: toast "The file arrived damaged and was deleted"
+                Note over S: toast "the partner received a damaged file"
+            end
         else received !== size
             R->>D: abort() (partial file removed)
             Note over R: toast "File transfer was incomplete"
@@ -115,14 +124,14 @@ sequenceDiagram
 | Frame | Receiver handling (`ShareCard.handleFrame` / `receiveData`) | UI effect |
 |---|---|---|
 | `0x02` data | Ignored unless an accepted file is open and the bytes fit within `size`; written to the sink in order | Download bar advances (throttled store) |
-| `hello` | `v` ≠ 3 → toast, connection destroyed | Mismatch toast |
+| `hello` | `v` ≠ 4 → toast, connection destroyed | Mismatch toast |
 | `file-offer` | Records the offer; no sink yet | Accept / Decline card with the name and size |
-| `file-end` | Ignored unless `fileId` matches the open file | Sink closed and "File received successfully", or the incomplete toast |
+| `file-end` | Ignored unless `fileId` matches the open file. Short by bytes: incomplete toast. Otherwise the digest is compared with `sha256`: equal closes the sink and sends the final `ack` and `file-verified {ok: true}`; different aborts the sink and sends `file-verified {ok: false}` | "Received · verified ✓" and "File received successfully", or the damaged-file toast |
 | `chat` | Handled by `Chat` | Appends bubble on the left |
 
-Sender-side handling of the receiver's replies (`handleFrame`): `file-accept` starts the data loop, `file-reject` stops it (toast "<partner> declined the file" before data, "<partner> stopped the transfer" during), and `ack` raises the acknowledged count that the sender waits on.
+Sender-side handling of the receiver's replies (`handleFrame`): `file-accept` starts the data loop, `file-reject` stops it (toast "<partner> declined the file" before data, "<partner> stopped the transfer" during), and `ack` raises the acknowledged count that the sender waits on. `file-verified` sets the result the sender waits on: `ok: true` gives the success toast and "Sent · verified ✓", `ok: false` gives "<partner> received a damaged file".
 
-Sender-side UI events during upload: `fileSending` is true from the offer until the transfer ends; `awaitingAccept` shows "Waiting for <partner> to accept…" until `file-accept` or `file-reject`; `uploadProgress` is updated per data frame and set to 100 after the final `ack`, then the "Sended file successfully" toast follows.
+Sender-side UI events during upload: `fileSending` is true from the offer until the transfer ends; `awaitingAccept` shows "Waiting for <partner> to accept…" until `file-accept` or `file-reject`; `uploadProgress` is updated per data frame and set to 100 once `file-verified` arrives with `ok: true`, then the "Sended file successfully" toast follows.
 
 ---
 
@@ -185,15 +194,18 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 | Invalid token entered. | error | Connect with a token whose length isn't 10 |
 | Successful connection with <id> | success | Both sides: peer `connect` (data channel open) |
 | <id> disconnected | error | Peer `close` |
-| The other side runs a different version of Zippy. Please reload the page. | error | `hello` with `v` ≠ 3; connection ended |
+| The other side runs a different version of Zippy. Please reload the page. | error | `hello` with `v` ≠ 4; connection ended |
 | File transfer was incomplete | error | `file-end` arrives with fewer bytes than the offer; sink aborted, partial file removed |
+| The file arrived damaged and was deleted | error | Receiver: digest ≠ `sha256` at `file-end`; sink aborted (file removed), `file-verified` with `ok: false` sent |
+| Could not verify the file | error | Receiver: the hash worker fails at `file-end`; sink aborted, `file-reject` sent |
 | This browser can't save files this large | error | Accept on a file over 500 MB when there is neither a save picker nor a service worker; `file-reject` sent |
 | Could not save the file | error | Receiver: a sink write fails or the download stalls; sink aborted, `file-reject` sent |
 | <id> declined the file | error | Sender: `file-reject` before the data frames |
 | <id> stopped the transfer | error | Sender: `file-reject` during the data frames |
-| Could not read the file | error | Sender's file read fails mid-send (1.2); sending stops, state resets so the user can retry |
-| Sended file successfully | success | Final `ack` received: the receiver has closed the file |
-| File received successfully | success | Complete `file-end` received; sink closed |
+| <id> received a damaged file | error | Sender: `file-verified` with `ok: false` |
+| Could not read the file | error | Sender's file read or hash fails mid-send (1.2, 1.4); sending stops, state resets so the user can retry |
+| Sended file successfully | success | `file-verified` with `ok: true` received: the receiver has closed the file and checked its hash |
+| File received successfully | success | `file-end` digest matched; sink closed |
 
 ---
 
@@ -225,38 +237,15 @@ sequenceDiagram
     S->>B: signal {from: A, data: answer}
     A-->>B: candidates both ways (trickle)
     B-->>A: data channel open → peer "connect" on both sides
-    A->>B: hello {v:3}
-    B->>A: hello {v:3}
+    A->>B: hello {v:4}
+    B->>A: hello {v:4}
 ```
 
 If `to` isn't registered, the server replies `error {code: "PEER_NOT_FOUND"}` right away and the caller's spinner stops. If the callee never accepts, the caller gives up after ~30 s. If A clicks Decline, or is already connected or showing a prompt, A sends `decline {to: B, reason: "declined" | "busy"}` and B receives `declined {from: A, reason}` ([3.9](./ROADMAP.md#39-decline-and-busy)); queued candidates are dropped.
 
 ### 6.2 File transfer ([ROADMAP 1.1–1.4](./ROADMAP.md#-phase-1-fix-the-transfer-engine))
 
-> **1.1, 1.2 and 1.3 are done** (binary frames, the accept step, `ack`, byte-counted progress through the store, the sender's `drain` wait and the disk sink; see [§3](#3-data-channel-messages)). The diagram below is the target after 1.4; the frames 1.4 adds are still planned.
-
-```mermaid
-sequenceDiagram
-    participant S as Sender
-    participant R as Receiver
-    participant D as Receiver disk (FSA / service worker)
-
-    S->>R: file-offer {fileId, name, size, mime}
-    Note over R: user clicks Accept → showSaveFilePicker()
-    R->>S: file-accept {fileId, offset: 0}
-    loop until offset = size
-        S->>R: 0x02 data frame (≤ 16 KiB)
-        Note over S: write() returned false → wait for drain
-        R->>D: write(bytes) + update hash
-        R-->>S: ack {fileId, bytes} (every ~1 MiB)
-    end
-    S->>R: file-end {fileId, sha256}
-    R->>D: close()
-    Note over R: compare hashes → "verified ✓" or error
-    R->>S: file-verified {fileId, ok}
-```
-
-The diagram is the end state after 1.4. Which item adds what: 1.1 brought `file-offer`, data frames and `file-end {fileId}`; 1.2 added the `drain` wait; 1.3 added `file-accept`, `file-reject`, `ack` and the disk sink (all done); 1.4 adds `sha256` to `file-end`, hashing and `file-verified`.
+> **Done (1.1–1.4).** The flow, frames and toasts are in [§3](#3-data-channel-messages); the wire format is in [API.md §3](./API.md#3-webrtc-data-channel-protocol).
 
 Progress on both sides comes from bytes counted (sender) and bytes written (receiver), published through a throttled store (≤ ~10 updates/s, [1.1](./ROADMAP.md#11-send-raw-bytes-not-json)); speed and ETA ([3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining)) are smoothed over ~2 s.
 
@@ -280,7 +269,7 @@ Resume only works while both tabs stay open.
 | Accept file | Open save picker (or service worker), send `file-accept` | 1.3 (done) |
 | Drop files or a folder on the card | Add to the send queue | 3.1 |
 | Pause / Resume / Cancel buttons | Send the control message | 3.2 |
-| `file-verified` / local hash check | Show "verified ✓" or an error | 1.4 |
+| `file-verified` / local hash check | Show "verified ✓" or an error | 1.4 (done) |
 | Socket `error` | Toast with a readable message per `code`; stop spinners | 2.4 |
 | Click Decline on an incoming request | Send `decline {reason: "declined"}`; hide the prompt | 3.9 |
 | Incoming request while connected or already prompting | Send `decline {reason: "busy"}` automatically; the live connection is untouched | 3.9 |

@@ -2,7 +2,7 @@
 
 The improvement plan for Zippy, in five phases. **Each numbered item is one GitHub issue and one pull request.** Item IDs (`1.1`, `2.4`, `B2` …) are stable: use them in issue titles, branch names and PR descriptions so the docs, issues and PRs stay linked.
 
-Last updated: 2026-12-11. Progress is tracked in [issue #34](https://github.com/ShivaanjayNarula/Zippy/issues/34), in the recommended order.
+Last updated: 2026-12-15. Progress is tracked in [issue #34](https://github.com/ShivaanjayNarula/Zippy/issues/34), in the recommended order.
 
 - Current behaviour (v0.1) is described in [Architecture.md](./Architecture.md), [API.md](./API.md) and [Events.md](./Events.md).
 - The design choices behind this plan are recorded as proposed ADRs in [Technical_Decisions.md](./Technical_Decisions.md#proposed-decisions-improvement-plan).
@@ -48,7 +48,7 @@ The phases are grouped by theme, not by the order they should be done in. Some i
 | 7 | [4.6](#46-accessible-names-and-stable-selectors), then [4.2](#42-end-to-end-tests-playwright) A | ✅ Done. Accessible names give the E2E tests stable role-based selectors; the E2E smoke test, running in CI, then guards 1.0 and Phase 1 |
 | 8 | [1.0](#10-one-peer-module-shared-by-caller-and-callee) (fixes B2, B8) | ✅ Done. Removes the duplicated caller/callee code so every later item changes one place, not two |
 | 9 | [4.1](#41-unit-and-integration-tests-vitest) A, [4.3](#43-github-actions-ci) B | ✅ Done (4.1 A and 4.3 B). A unit-test runner before 1.1's codec test; duplication, unused-code and link guards before the big rewrites |
-| 10 | ✅ [1.1](#11-send-raw-bytes-not-json), [1.2](#12-backpressure), [1.3](#13-stream-received-files-to-disk) and [4.2](#42-end-to-end-tests-playwright) B (Firefox E2E, [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21)) (done). Next: [1.4](#14-sha-256-integrity-check). [1.6](#16-replace-simple-peer-with-a-native-peer-module) not needed: the 1.2 benchmark gate kept simple-peer | Each builds on the previous one. The 1.6 gate used 1.2's benchmark, and the 64 KiB cap did not limit throughput |
+| 10 | ✅ [1.1](#11-send-raw-bytes-not-json), [1.2](#12-backpressure), [1.3](#13-stream-received-files-to-disk) and [4.2](#42-end-to-end-tests-playwright) B (Firefox E2E, [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21)) and [1.4](#14-sha-256-integrity-check) (done). [1.6](#16-replace-simple-peer-with-a-native-peer-module) not needed: the 1.2 benchmark gate kept simple-peer | Each builds on the previous one. The 1.6 gate used 1.2's benchmark, and the 64 KiB cap did not limit throughput |
 | 11 | [4.5](#45-benchmarks) part B: "after" numbers | Produces the README table |
 | 12 | [2.1](#21-migrate-the-server-to-typescript) (starts 4.1 B) → [2.3](#23-cors-allowlist-from-env) → [1.5](#15-ice-servers-stun-turn-from-env-trickle-ice) → [2.2](#22-fix-the-userroommap-leak) → [2.4](#24-validate-inputs-and-report-errors) → [2.5](#25-rate-limiting) → [2.6](#26-structured-logging) B → [2.7](#27-health-check-graceful-shutdown-production-start) → [2.8](#28-security-headers) | The server moves to TypeScript before 1.5 rewrites signaling, so that code is written once. 2.3 comes before 1.5 so the server checks origins before it hands out TURN credentials. 1.5 doesn't affect the benchmark (same machine, no TURN), so it can wait |
 | 13 | [5.6](#56-bundle-and-render-performance) → [5.7](#57-wake-the-server-early) | Trim the bundle, then wake the server early, before building new UI on it |
@@ -174,6 +174,8 @@ The sender computes a SHA-256 of the file and the receiver checks it at the end,
 - **Change from the original plan:** send the hash in the end-of-file message, not in the up-front metadata. Hashing before sending means reading the whole file twice and delaying the start of large transfers; hashing while sending costs nothing extra.
 
 **Acceptance:** an untouched transfer shows "verified ✓"; a test that corrupts one byte shows a clear error; hashing doesn't lower throughput by more than ~10%.
+
+**Status: done** (`feature/1.4-sha256-verify`, [#5](https://github.com/ShivaanjayNarula/Zippy/issues/5)). `hash-wasm` runs in a worker on both sides ([ADR-016](./Technical_Decisions.md#adr-016-incremental-sha-256-integrity-check)). Protocol v4 adds `sha256` to `file-end` and `file-verified` ([API.md §3](./API.md#3-webrtc-data-channel-protocol)). The receiver deletes a damaged file and both sides say so; the sender's success toast waits for `file-verified`. Measured in [Benchmarks.md](./Benchmarks.md#after-14): hash mode −1% (100 MB) and −2% (1 GB), save mode −2% at 500 MB; 100 MB in save mode is within run-to-run noise. The E2E corrupt-one-byte test shows the damaged-file error on both sides and the next transfer still works. C7 (resume re-hash) waits for [3.2](#32-pause-resume-cancel-and-resume-after-a-dropped-connection). [B12](#bugs-found-in-code-review) stays open: the check is now in place to catch a mismatch.
 
 ### 1.5 ICE servers: STUN, TURN from env, trickle ICE
 `perf` `client` `server` · ADR: [ADR-017](./Technical_Decisions.md#adr-017-ice-configuration-from-the-server-and-trickle-ice) · Issue [#6](https://github.com/ShivaanjayNarula/Zippy/issues/6)

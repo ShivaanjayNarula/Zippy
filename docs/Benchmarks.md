@@ -8,6 +8,7 @@ How fast Zippy moves a file between two browsers, and how much memory that takes
 | [After 1.1](#after-11) | Binary frames and throttled progress (`ddfce43`) | ✅ Recorded 2026-12-10 |
 | [After 1.2](#after-12) | Sender backpressure and `slice().arrayBuffer()` reads (`7d79a6a`, `2970853`); 1.6 gate | ✅ Recorded 2026-12-11 |
 | [After 1.3](#after-13) | Receiver streams to disk: accept step, save sinks, `ack` and the sender's ack window (`e225b3c` with the 1.3 changes in the working tree) | ✅ Recorded 2026-12-12 |
+| [After 1.4](#after-14) | SHA-256 check on both sides: hash worker, `file-end` digest, `file-verified` (protocol v4; base `338eaba`) | ✅ Recorded 2026-12-15 |
 | After Phase 1 | After [1.3–1.4](./ROADMAP.md#-phase-1-fix-the-transfer-engine) | ⏳ [ROADMAP 4.5](./ROADMAP.md#45-benchmarks) part B |
 
 ---
@@ -21,7 +22,7 @@ For each file size, every run uses two **fresh** headless Chrome instances (a se
 | **Time** | From clicking upload on the sender, after the receiver accepts, until the receiver has saved the whole file (the sink is closed). Before 1.3 this was when the worker's Blob was ready |
 | **MB/s** | File size ÷ time. "MB" here is MiB (1 MB = 1 048 576 bytes) |
 | **Sender / receiver peak +MiB** | Peak resident memory (RSS) of that browser's whole process tree during the transfer, minus its idle RSS just before the transfer. Sampled every 250 ms with `ps` |
-| **Completed** | The saved file's SHA-256 equals the original's. From 1.3 the bench saves through a stub that hashes the bytes in Node (hash mode, see [After 1.3](#after-13)). A run is marked *stalled* if receive progress doesn't change for 60 s, or *crashed* if a page crashes |
+| **Completed** | The saved file's SHA-256 equals the original's. From 1.3 the bench saves through a stub that hashes the bytes in Node (hash mode, see [After 1.3](#after-13)). A run is marked *stalled* if receive progress doesn't change for 60 s, *crashed* if a page crashes, or *timeout* if it runs past `BENCH_RUN_TIMEOUT_SECONDS` |
 
 Time and MB/s are medians across runs; memory is the worst run. Files are random bytes, so nothing compresses.
 
@@ -43,6 +44,8 @@ npm run bench                # 10 MB ×3, 100 MB ×3, 1 GB ×1 — about 8 minut
 | `BENCH_SIZES` | `10,100,1024` | File sizes in MB |
 | `BENCH_RUNS` | `3` | Runs per size; sizes ≥ 1 GB run once |
 | `BENCH_STALL_SECONDS` | `60` | No progress for this long counts as stalled |
+| `BENCH_SAVE_MODE` | `hash` | `hash`: the save stub hashes the bytes in Node and stores nothing ([After 1.3](#after-13)). `save`: the receiver writes to OPFS, so the run measures real disk writes; the saved file is hashed from OPFS and deleted after each run. The OPFS quota in a test profile is about 1 GB, so keep sizes small |
+| `BENCH_RUN_TIMEOUT_SECONDS` | `1800` | Whole-run limit. A run that exceeds it is closed and marked `timeout` instead of hanging |
 | `PW_CHANNEL` | `chrome` | Browser channel, e.g. `chromium` for Playwright's bundled build |
 | `PW_CLIENT_PORT` | `3000` | Port for the production client (bench and `npm run e2e`) |
 | `PW_SERVER_PORT` | `8000` | Port for the signaling server (bench and `npm run e2e`) |
@@ -170,3 +173,33 @@ Run by hand, not by the bench harness: a real Firefox receives a 2 GB file from 
 - **Hashes match** in every run.
 - **Not checked:** the service-worker path in Safari and Chromium mobile.
 
+---
+
+## After 1.4
+
+Both sides hash the file as it passes ([ROADMAP 1.4](./ROADMAP.md#14-sha-256-integrity-check), [ADR-016](./Technical_Decisions.md#adr-016-incremental-sha-256-integrity-check)). The sender hashes each chunk before it is sent. The receiver hashes each chunk as it arrives and compares its digest with the `sha256` in `file-end` after the last write. Protocol version 4. The hash runs in a Web Worker (`hash-wasm`, SHA-256), fed in batches of 1 MiB.
+
+Environment: the same machine and Chrome as [After 1.3](#after-13). "Before" is `338eaba`, the commit before 1.4, run with the same bench harness in a worktree (removed after the runs). Commands: hash mode `BENCH_SIZES=100,1024 BENCH_LABEL=after-1.4 npm run bench`; save mode `BENCH_SAVE_MODE=save BENCH_SIZES=100 BENCH_RUNS=3 BENCH_LABEL=after-1.4-save100 npm run bench` and `BENCH_SAVE_MODE=save BENCH_SIZES=500 BENCH_RUNS=1 BENCH_LABEL=after-1.4-save500 npm run bench`. The 10-run comparison at 100 MB ran before and after interleaved, not through the bench command. Raw data: [after-1.4.json](../Client/bench/results/after-1.4.json), [after-1.4-save100-q8.json](../Client/bench/results/after-1.4-save100-q8.json), [after-1.4-save500.json](../Client/bench/results/after-1.4-save500.json).
+
+**Hash mode** (not comparable with the save mode numbers below). "After 1.3" in brackets.
+
+| File | Completed | Time (s, median) | MB/s | Sender peak +MiB | Receiver peak +MiB |
+|---|---|---|---|---|---|
+| 100 MB | 3/3 | 10.2 | 9.8 (9.9) | 67 (25) | 39 (24) |
+| 1 GB | 1/1 | 100.8 | 10.2 (10.4) | 98 (47) | 111 (85) |
+
+**Save mode** (OPFS, the receiver writes to disk):
+
+| Test | Before (`338eaba`) MB/s | After (1.4) MB/s | Change | Peak +MiB sender / receiver |
+|---|---|---|---|---|
+| 100 MB, 10 runs per side, interleaved (all 20 completed, hashes matched) | median 14.7 (range 12.1–18.8) | median 18.2 (range 11.7–18.5) | +24% | 37 / 112 → 59 / 155 (medians) |
+| 100 MB, two batches of 3 runs per side (6 runs) | median 20.8 | median 18.3 | −12% | not pooled |
+| 500 MB, 1 run | 22.2 | 21.8 | −2% | 97 / 373 → 130 / 373 |
+
+### What the after-1.4 numbers show
+
+- **Throughput:** hash mode −1% at 100 MB and −2% at 1 GB; save mode −2% at 500 MB. Within the 10% target.
+- **100 MB in save mode is noisy.** The two batches gave −12% and the interleaved comparison +24%. Single runs ranged from 11.7 to 18.8 MB/s on both sides, and the first run of a batch was often slow on either side. The spread is wider than the difference, so the result is no measurable loss, not a gain. The 10-run interleaved comparison is the one used for the decision.
+- **Memory:** hashing adds about 40 MiB at the sender and 15–26 MiB at the receiver in hash mode (the worker, the WASM module and the 1 MiB batches). At 500 MB in save mode the receiver peak stayed at 373 MiB.
+- **Hashes match** in every run. No stalls, timeouts or page errors.
+- **Not measured:** throughput with a real Firefox receiver. The E2E tests cover the Firefox check path for correctness, not speed.

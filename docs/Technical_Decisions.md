@@ -5,7 +5,7 @@ Architecture Decision Records (ADRs) for Zippy.
 - **ADR-001 to ADR-012** describe the code as it is today (v0.1). The project didn't record decisions as it went, so these were **reconstructed from the code**.
 - **ADR-013 onwards** are **proposed** decisions for the improvement plan in [ROADMAP.md](./ROADMAP.md). When the PR that implements one is merged, change its status to *Accepted* and mark the ADR it replaces as *Superseded*.
 
-Last updated: 2026-12-12.
+Last updated: 2026-12-15.
 
 | ADR | Decision | Status |
 |---|---|---|
@@ -311,19 +311,20 @@ Last updated: 2026-12-12.
 
 ### ADR-016: Incremental SHA-256 integrity check
 
-**Status.** Proposed · [ROADMAP 1.4](./ROADMAP.md#14-sha-256-integrity-check)
+**Status.** Accepted (implemented in [ROADMAP 1.4](./ROADMAP.md#14-sha-256-integrity-check), protocol v4)
 
 **Context.** Nothing confirms the received file matches the original. WebRTC data channels are reliable, but bugs in chunking, resume or disk writes would go unnoticed.
 
 **Decision.**
-- Both sides hash incrementally as bytes pass through, using a streaming SHA-256 (`hash-wasm` or similar) in a Web Worker. `crypto.subtle.digest` needs the whole input at once, so it can't be used for large files.
+- Both sides hash incrementally as bytes pass through, using a streaming SHA-256 (`hash-wasm`, chosen over `@noble/hashes` for speed) in a Web Worker. The library is loaded only inside the worker, so it stays out of the `/share` bundle. `crypto.subtle.digest` needs the whole input at once, so it can't be used for large files.
 - The sender puts the hex digest in `file-end { fileId, sha256 }`. The receiver compares it with its own digest and shows **verified ✓** or an error.
 - **Differs from the original plan**, which put the hash in the up-front metadata. That would mean reading the whole file twice and delaying the start of every large transfer.
-- On resume, the sender re-hashes from the start of the file while streaming the remainder (hash state can't be serialised by every library). Measure the cost.
+- On resume, the sender re-hashes from the start of the file while streaming the remainder (hash state can't be serialised by every library). Measure the cost. Not built yet: resume is [3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection).
 
 **Consequences.**
 - ➕ End-to-end proof of correctness, and a cheap assertion for E2E tests ([ROADMAP 4.2](./ROADMAP.md#42-end-to-end-tests-playwright)).
-- ➖ Adds a WASM dependency and some CPU. Target < 10% throughput loss.
+- ➖ Adds a WASM dependency and some CPU. Target < 10% throughput loss: met (hash mode −1% and −2%, save mode −2% at 500 MB, 100 MB within run-to-run noise; see [Benchmarks](./Benchmarks.md#after-14)).
+- ➖ Protocol v4: v0.1, v2 and v3 tabs are refused through `hello`, as before.
 
 ---
 

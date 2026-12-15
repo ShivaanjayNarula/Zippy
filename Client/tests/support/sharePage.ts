@@ -75,11 +75,11 @@ export class SharePage {
     return value == null ? null : Number(value);
   }
 
-  /** Receiver side: true once the file is saved: "Received" shown, "Receiving..." gone, name listed. */
+  /** Receiver side: true once the file is saved: "Received · verified ✓" shown, "Receiving..." gone, name listed. */
   async isReceived(fileName: string): Promise<boolean> {
     return (
       (await this.page.getByText("Receiving...").count()) === 0 &&
-      (await this.page.getByText(/· Received$/).count()) > 0 &&
+      (await this.page.getByText(/· Received · verified ✓$/).count()) > 0 &&
       (await this.page.getByText(fileName).count()) > 0
     );
   }
