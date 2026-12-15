@@ -9,7 +9,7 @@ This document covers:
 4. A proposed schema, if persistence is ever added
 5. In-memory state planned by the improvement plan ([ROADMAP.md](./ROADMAP.md)). The plan adds **no database**; [ADR-008](./Technical_Decisions.md#adr-008-in-memory-server-state-no-database) still holds
 
-Last updated: 2026-12-08.
+Last updated: 2026-12-15.
 
 ---
 
@@ -80,7 +80,8 @@ All browser state is in React component memory and disappears on refresh.
 | Partner token, connection flags | `ShareCard` `useState` | Page |
 | Active peer | `SocketProvider.peerState` and `ShareCard.peerRef`, both a `PeerConnection` from `lib/transfer/peer.ts` | Until `close`, or until a newer peer replaces it |
 | Selected file (`FileList`) | `ShareCard.fileUpload` | Until a new file is picked or the peer closes |
-| Received file in progress | `ShareCard.incomingRef`: `fileId`, `size`, `received`, `written`, `lastAck`, `aborted` and the open `Sink` from `lib/transfer/sink.ts` ([1.3](./ROADMAP.md#13-stream-received-files-to-disk)) | Until `file-end` closes the sink, or the sink is aborted (disconnect, size mismatch, write failure, decline). The data goes to disk as it arrives; nothing is kept in React state |
+| Outgoing hash state | `ShareCard.sendChunks`: a `Hasher` (worker plus one pending batch of at most 1 MiB) | Until the `file-end` digest is taken, or the send ends (the worker is terminated in `finally`) |
+| Received file in progress | `ShareCard.incomingRef`: `fileId`, `size`, `received`, `written`, `lastAck`, `aborted`, the open `Sink` from `lib/transfer/sink.ts` ([1.3](./ROADMAP.md#13-stream-received-files-to-disk)) and the `Hasher` from `lib/transfer/hasher.ts` (a worker plus one pending batch of at most 1 MiB; [1.4](./ROADMAP.md#14-sha-256-integrity-check)) | Until `file-end` closes the sink, or the sink is aborted (disconnect, size mismatch, write failure, decline). The data goes to disk as it arrives; nothing is kept in React state |
 | Memory sink (files up to 500 MB, only when there is no save picker and no service worker) | `sink.ts`: an array of `Uint8Array` parts | Until `close()`; then one `Blob` behind an object URL, revoked 10 s later |
 | Chat history | `Chat.messages` | Until the peer changes (cleared for each new peer, B8) |
 | Theme | `next-themes` (`localStorage` key `theme`) | Persistent. The only persisted value |
@@ -176,8 +177,8 @@ Each structure is still per process, so the single-instance limit in §3 still a
 | Data | Owner | Lifetime | Item |
 |---|---|---|---|
 | Send queue: `{ fileId, File, relativePath, status }[]` | Sender | Page | [3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue) |
-| Per-file send state: `offset`, `ackedBytes`, hash state | Sender | Until `file-verified` or `cancel` | [1.2](./ROADMAP.md#12-backpressure), [1.4](./ROADMAP.md#14-sha-256-integrity-check), [3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection) |
-| Per-file receive state: open sink (FSA writable or service-worker stream), `written`, hash state | Receiver | Until `file-end` + verify, or `cancel` | [1.3](./ROADMAP.md#13-stream-received-files-to-disk) (done, without the hash state), 1.4, 3.2 |
+| Per-file send state: `offset`, `ackedBytes` | Sender | Until `file-verified` or `cancel` | [1.2](./ROADMAP.md#12-backpressure), [3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection) |
+| Per-file receive state: open sink (FSA writable or service-worker stream), `written` | Receiver | Until `file-end` + verify, or `cancel` | [1.3](./ROADMAP.md#13-stream-received-files-to-disk) (done), 3.2 |
 | Queued ICE candidates from a not-yet-accepted caller | Callee | Until Accept or timeout | [1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) |
 | Progress store: bytes done (1.1), plus speed samples over ~2 s (3.5); notifies React at most ~10×/s | Both, `lib/transfer/progress.ts` | Per file | [1.1](./ROADMAP.md#11-send-raw-bytes-not-json), [3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining) |
 | PWA cache (app shell) | Service worker | Persistent, until the next deploy | [3.6](./ROADMAP.md#36-pwa-optional) |
