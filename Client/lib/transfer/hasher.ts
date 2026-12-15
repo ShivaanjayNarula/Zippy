@@ -15,6 +15,7 @@ export function createHasher(): Hasher {
   const post = (request: HashRequest, transfer: Transferable[] = []) => worker.postMessage(request, transfer);
   let batch = new Uint8Array(BATCH_BYTES);
   let used = 0;
+  let failed = false;
   let pending: { resolve: (hex: string) => void; reject: (error: Error) => void } | null = null;
 
   const flush = () => {
@@ -32,6 +33,7 @@ export function createHasher(): Hasher {
     else done?.reject(new Error("Hashing failed"));
   };
   worker.onerror = () => {
+    failed = true;
     const done = pending;
     pending = null;
     done?.reject(new Error("Hashing failed"));
@@ -51,6 +53,7 @@ export function createHasher(): Hasher {
     digest() {
       flush();
       return new Promise((resolve, reject) => {
+        if (failed) return reject(new Error("Hashing failed"));
         pending = { resolve, reject };
         post({ type: "digest" });
       });

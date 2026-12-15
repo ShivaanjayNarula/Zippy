@@ -1,0 +1,236 @@
+{
+ "environment": {
+  "date": "2026-12-15",
+  "commit": "cf23a37 + staged 1.4 fix",
+  "os": "Darwin 24.6.0 (arm64)",
+  "cpu": "Apple M2",
+  "node": "v24.5.0",
+  "browser": "chrome 159",
+  "label": "after-1.4-save100-q8"
+ },
+ "note": "save mode (OPFS), 100 MB, 10 interleaved runs per side; before=338eaba",
+ "before": [
+  {
+   "sizeMB": 100,
+   "run": 1,
+   "status": "ok",
+   "senderGrowthMiB": 20,
+   "receiverGrowthMiB": 174,
+   "lastProgress": 96.1816291809082,
+   "pageErrors": [],
+   "seconds": 7.05,
+   "mbPerSecond": 14.18
+  },
+  {
+   "sizeMB": 100,
+   "run": 1,
+   "status": "ok",
+   "senderGrowthMiB": 36,
+   "receiverGrowthMiB": 76,
+   "lastProgress": 98.21275520324707,
+   "pageErrors": [],
+   "seconds": 7.82,
+   "mbPerSecond": 12.79
+  },
+  {
+   "sizeMB": 100,
+   "run": 1,
+   "status": "ok",
+   "senderGrowthMiB": 65,
+   "receiverGrowthMiB": 234,
+   "lastProgress": 98.21275520324707,
+   "pageErrors": [],
+   "seconds": 8.27,
+   "mbPerSecond": 12.08
+  },
+  {
+   "sizeMB": 100,
+   "run": 1,
+   "status": "ok",
+   "senderGrowthMiB": 41,
+   "receiverGrowthMiB": 108,
+   "lastProgress": 98.25962734222412,
+   "pageErrors": [],
+   "seconds": 5.32,
+   "mbPerSecond": 18.81
+  },
+  {
+   "sizeMB": 100,
+   "run": 1,
+   "status": "ok",
+   "senderGrowthMiB": 9,
+   "receiverGrowthMiB": 116,
+   "lastProgress": 97.8065299987793,
+   "pageErrors": [],
+   "seconds": 5.31,
+   "mbPerSecond": 18.82
+  },
+  {
+   "sizeMB": 100,
+   "run": 1,
+   "status": "ok",
+   "senderGrowthMiB": 38,
+   "receiverGrowthMiB": 60,
+   "lastProgress": 99.27519035339355,
+   "pageErrors": [],
+   "seconds": 6.3,
+   "mbPerSecond": 15.87
+  },
+  {
+   "sizeMB": 100,
+   "run": 1,
+   "status": "ok",
+   "senderGrowthMiB": 23,
+   "receiverGrowthMiB": 98,
+   "lastProgress": 96.6659746170044,
+   "pageErrors": [],
+   "seconds": 8.21,
+   "mbPerSecond": 12.18
+  },
+  {
+   "sizeMB": 100,
+   "run": 1,
+   "status": "ok",
+   "senderGrowthMiB": 42,
+   "receiverGrowthMiB": 57,
+   "lastProgress": 97.91589832305908,
+   "pageErrors": [],
+   "seconds": 5.92,
+   "mbPerSecond": 16.89
+  },
+  {
+   "sizeMB": 100,
+   "run": 1,
+   "status": "ok",
+   "senderGrowthMiB": 62,
+   "receiverGrowthMiB": 202,
+   "lastProgress": 99.79078388214111,
+   "pageErrors": [],
+   "seconds": 6.54,
+   "mbPerSecond": 15.29
+  },
+  {
+   "sizeMB": 100,
+   "run": 1,
+   "status": "ok",
+   "senderGrowthMiB": 17,
+   "receiverGrowthMiB": 146,
+   "lastProgress": 99.16582202911377,
+   "pageErrors": [],
+   "seconds": 7.57,
+   "mbPerSecond": 13.2
+  }
+ ],
+ "after": [
+  {
+   "sizeMB": 100,
+   "run": 1,
+   "status": "ok",
+   "senderGrowthMiB": 60,
+   "receiverGrowthMiB": 168,
+   "lastProgress": 98.49398803710938,
+   "pageErrors": [],
+   "seconds": 7.02,
+   "mbPerSecond": 14.25
+  },
+  {
+   "sizeMB": 100,
+   "run": 1,
+   "status": "ok",
+   "senderGrowthMiB": 58,
+   "receiverGrowthMiB": 57,
+   "lastProgress": 96.72847080230713,
+   "pageErrors": [],
+   "seconds": 5.48,
+   "mbPerSecond": 18.26
+  },
+  {
+   "sizeMB": 100,
+   "run": 1,
+   "status": "ok",
+   "senderGrowthMiB": 61,
+   "receiverGrowthMiB": 133,
+   "lastProgress": 97.88465023040771,
+   "pageErrors": [],
+   "seconds": 5.48,
+   "mbPerSecond": 18.24
+  },
+  {
+   "sizeMB": 100,
+   "run": 1,
+   "status": "ok",
+   "senderGrowthMiB": 5,
+   "receiverGrowthMiB": 102,
+   "lastProgress": 96.71284675598145,
+   "pageErrors": [],
+   "seconds": 5.58,
+   "mbPerSecond": 17.91
+  },
+  {
+   "sizeMB": 100,
+   "run": 1,
+   "status": "ok",
+   "senderGrowthMiB": 73,
+   "receiverGrowthMiB": 171,
+   "lastProgress": 98.22837924957275,
+   "pageErrors": [],
+   "seconds": 8.52,
+   "mbPerSecond": 11.74
+  },
+  {
+   "sizeMB": 100,
+   "run": 1,
+   "status": "ok",
+   "senderGrowthMiB": 84,
+   "receiverGrowthMiB": 183,
+   "lastProgress": 98.74397277832031,
+   "pageErrors": [],
+   "seconds": 5.43,
+   "mbPerSecond": 18.41
+  },
+  {
+   "sizeMB": 100,
+   "run": 1,
+   "status": "ok",
+   "senderGrowthMiB": 29,
+   "receiverGrowthMiB": 162,
+   "lastProgress": 97.47842502593994,
+   "pageErrors": [],
+   "seconds": 6.17,
+   "mbPerSecond": 16.2
+  },
+  {
+   "sizeMB": 100,
+   "run": 1,
+   "status": "ok",
+   "senderGrowthMiB": 28,
+   "receiverGrowthMiB": 93,
+   "lastProgress": 97.79090595245361,
+   "pageErrors": [],
+   "seconds": 5.41,
+   "mbPerSecond": 18.47
+  },
+  {
+   "sizeMB": 100,
+   "run": 1,
+   "status": "ok",
+   "senderGrowthMiB": 51,
+   "receiverGrowthMiB": 148,
+   "lastProgress": 98.63460445404053,
+   "pageErrors": [],
+   "seconds": 5.48,
+   "mbPerSecond": 18.26
+  },
+  {
+   "sizeMB": 100,
+   "run": 1,
+   "status": "ok",
+   "senderGrowthMiB": 69,
+   "receiverGrowthMiB": 179,
+   "lastProgress": 97.65028953552246,
+   "pageErrors": [],
+   "seconds": 5.43,
+   "mbPerSecond": 18.4
+  }
+ ]
+}

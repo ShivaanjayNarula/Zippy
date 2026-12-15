@@ -77,6 +77,16 @@ test("sends a 1 MB file intact", async ({ peers: { a, b } }) => {
   expect(save).toMatchObject({ name: "zippy-1MB.bin", closed: true, aborted: false, removed: false });
 });
 
+test("sender shows an error, not a hang, when the hash worker fails to load", async ({ peers: { a, b } }) => {
+  await a.page.route("**/_next/static/chunks/**", (route) => route.abort());
+  const file = await randomFile(1);
+  await a.chooseFile(file.path);
+  await a.startUpload();
+  await b.waitForOffer(file.name);
+  await b.acceptFile();
+  await a.expectToast("Could not read the file");
+});
+
 async function sendAndExpectDownloaded(sender: SharePage, receiver: SharePage, file: TestFile) {
   await sender.chooseFile(file.path);
   await sender.startUpload();

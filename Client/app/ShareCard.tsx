@@ -415,7 +415,6 @@ const ShareCard = () => {
     const fileId = nanoid();
     let offset = 0;
 
-    const hasher = createHasher();
     setsentVerified(false);
     const outgoing: NonNullable<typeof outgoingRef.current> = { fileId, state: "offered", acked: 0 };
     outgoingRef.current = outgoing;
@@ -454,7 +453,9 @@ const ShareCard = () => {
     });
 
     const sendChunks = async () => {
+      let hasher: Hasher | undefined;
       try {
+        hasher = createHasher();
         await waitFor(() => outgoing.state !== "offered");
         if (peer.destroyed) return;
         setawaitingAccept(false);
@@ -495,7 +496,7 @@ const ShareCard = () => {
         finish();
         toast.error("Could not read the file");
       } finally {
-        hasher.terminate();
+        hasher?.terminate();
       }
     };
 
