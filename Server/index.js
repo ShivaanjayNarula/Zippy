@@ -81,7 +81,7 @@ io.on("connection", (socket) => {
     const associatedUniqueId = userIdMap.get(userSocketId);
 
     userIdMap.delete(userSocketId);
-    uniqueIdMap.delete(associatedUniqueId);
+    if (uniqueIdMap.get(associatedUniqueId) === userSocketId) uniqueIdMap.delete(associatedUniqueId);
   });
 });
 

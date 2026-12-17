@@ -167,7 +167,7 @@ socket.on("roomMsg", (messageContent: any) => {});
 |---|---|---|
 | `connection` | server | Registers per-socket handlers |
 | `connect` | client | Triggers `details` registration |
-| `disconnect` | server | Deletes the socket's entries from `userIdMap` and `uniqueIdMap` |
+| `disconnect` | server | Deletes the socket's entry from `userIdMap`; deletes the token from `uniqueIdMap` only if it still maps to this socket |
 
 ---
 

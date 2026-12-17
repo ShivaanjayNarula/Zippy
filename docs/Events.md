@@ -42,7 +42,7 @@ Payload types are in [API.md](./API.md).
 | `details` | none | `userIdMap[socketId] = uniqueId`, `uniqueIdMap[uniqueId] = socketId` | none |
 | `send-signal` | `uniqueIdMap[to]` | none | `signaling` → target socket |
 | `accept-signal` | `uniqueIdMap[to]` | none | `callAccepted` → target socket |
-| `disconnect` | `userIdMap[socket.id]` | deletes both entries | none |
+| `disconnect` | `userIdMap[socket.id]` | deletes `userIdMap[socket.id]`; deletes `uniqueIdMap[token]` only if it still maps to `socket.id` | none |
 | `joinRoom` | none | `userRoomMap[socket.id] = n`; `socket.join(n)` | `ack` → sender |
 | `message` | `userRoomMap[socket.id]` | none | `roomMsg` → room |
 
