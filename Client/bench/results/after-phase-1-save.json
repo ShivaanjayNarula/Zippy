@@ -1,0 +1,113 @@
+{
+  "environment": {
+    "date": "2026-12-17T13:27:14.763Z",
+    "label": "after-phase-1-save",
+    "commit": "172a4cd",
+    "os": "Darwin 24.6.0 (arm64)",
+    "cpu": "Apple M2",
+    "memoryGiB": 8,
+    "node": "v24.5.0",
+    "browser": "chrome 159.0.8154.58"
+  },
+  "results": [
+    {
+      "sizeMB": 10,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 88,
+      "receiverGrowthMiB": 139,
+      "lastProgress": 80.46383857727051,
+      "pageErrors": [],
+      "seconds": 0.8,
+      "mbPerSecond": 12.57
+    },
+    {
+      "sizeMB": 10,
+      "run": 2,
+      "status": "ok",
+      "senderGrowthMiB": 101,
+      "receiverGrowthMiB": 175,
+      "lastProgress": 78.43271255493164,
+      "pageErrors": [],
+      "seconds": 0.77,
+      "mbPerSecond": 13.03
+    },
+    {
+      "sizeMB": 10,
+      "run": 3,
+      "status": "ok",
+      "senderGrowthMiB": 54,
+      "receiverGrowthMiB": 92,
+      "lastProgress": 97.49404907226562,
+      "pageErrors": [],
+      "seconds": 0.93,
+      "mbPerSecond": 10.76
+    },
+    {
+      "sizeMB": 100,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 85,
+      "receiverGrowthMiB": 220,
+      "lastProgress": 97.66591358184814,
+      "pageErrors": [],
+      "seconds": 6.72,
+      "mbPerSecond": 14.88
+    },
+    {
+      "sizeMB": 100,
+      "run": 2,
+      "status": "ok",
+      "senderGrowthMiB": 71,
+      "receiverGrowthMiB": 187,
+      "lastProgress": 99.79078388214111,
+      "pageErrors": [],
+      "seconds": 6.1,
+      "mbPerSecond": 16.39
+    },
+    {
+      "sizeMB": 100,
+      "run": 3,
+      "status": "ok",
+      "senderGrowthMiB": 106,
+      "receiverGrowthMiB": 232,
+      "lastProgress": 97.25968837738037,
+      "pageErrors": [],
+      "seconds": 6.62,
+      "mbPerSecond": 15.12
+    },
+    {
+      "sizeMB": 500,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 131,
+      "receiverGrowthMiB": 294,
+      "lastProgress": 99.9595235824585,
+      "pageErrors": [],
+      "seconds": 31.15,
+      "mbPerSecond": 16.05
+    },
+    {
+      "sizeMB": 500,
+      "run": 2,
+      "status": "ok",
+      "senderGrowthMiB": 112,
+      "receiverGrowthMiB": 288,
+      "lastProgress": 99.6189193725586,
+      "pageErrors": [],
+      "seconds": 29.28,
+      "mbPerSecond": 17.08
+    },
+    {
+      "sizeMB": 500,
+      "run": 3,
+      "status": "ok",
+      "senderGrowthMiB": 61,
+      "receiverGrowthMiB": 316,
+      "lastProgress": 99.61266975402832,
+      "pageErrors": [],
+      "seconds": 34.66,
+      "mbPerSecond": 14.43
+    }
+  ]
+}

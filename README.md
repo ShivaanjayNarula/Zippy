@@ -9,6 +9,37 @@ Zippy is a peer to peer file sharing application built with Next.js, allowing us
 - **Responsive Design**: Works on various devices and screen sizes.
 - **Easy to Use**: Intuitive interface for quick file sharing.
 
+## Performance
+
+Before and after Phase 1 (the transfer engine rewrite), measured with the same harness on the same machine: Apple M2, 8 GB RAM, macOS (Darwin 24.6.0). Before: Chrome 158, Zippy v0.1 (`51562fa`). After: Chrome 159 (`172a4cd`). Both are two headless browsers on one machine, paired through the real signaling server.
+
+Speed, median MB/s:
+
+| File | Before (v0.1) | After Phase 1 | Change |
+|---|---|---|---|
+| 10 MB | 6.1 | 12.5 | about 2× |
+| 100 MB | 6.7 | 15.1 | about 2.3× |
+| 500 MB | not measured | 16.1 | |
+
+Receiver peak memory (extra RAM over idle, worst run):
+
+| File | Before (v0.1) | After Phase 1 | Change |
+|---|---|---|---|
+| 1 GB | 1 379 MiB | 98 MiB | about 14× less |
+| 4 GB | not measured | 163 MiB | |
+
+- **Speed** is measured in save mode: the receiver writes the file to disk. v0.1 kept the file in memory, so its speed is not a like-for-like comparison.
+- **Memory** is measured in hash mode: the receiver hashes the bytes and stores nothing, so the numbers show the transfer engine alone. Hash-mode speed is capped at about 10 MB/s by the test stub, so only its memory is compared.
+
+Reproduce from `Client/` (needs Google Chrome; about 22 minutes on an M2):
+
+```bash
+BENCH_SAVE_MODE=save BENCH_SIZES=10,100,500 BENCH_RUNS=3 BENCH_LABEL=after-phase-1-save npm run bench
+BENCH_SIZES=1024,4096 BENCH_RUNS=1 BENCH_LABEL=after-phase-1 npm run bench
+```
+
+Full tables, caveats and raw data: [docs/Benchmarks.md](docs/Benchmarks.md).
+
 ## Getting Started
 
 To get started with z1ppie, follow these steps:

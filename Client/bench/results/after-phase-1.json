@@ -1,0 +1,36 @@
+{
+  "environment": {
+    "date": "2026-12-17T13:41:05.876Z",
+    "label": "after-phase-1",
+    "commit": "172a4cd",
+    "os": "Darwin 24.6.0 (arm64)",
+    "cpu": "Apple M2",
+    "memoryGiB": 8,
+    "node": "v24.5.0",
+    "browser": "chrome 159.0.8154.58"
+  },
+  "results": [
+    {
+      "sizeMB": 1024,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 82,
+      "receiverGrowthMiB": 98,
+      "lastProgress": 99.96795812621713,
+      "pageErrors": [],
+      "seconds": 107.1,
+      "mbPerSecond": 9.56
+    },
+    {
+      "sizeMB": 4096,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 135,
+      "receiverGrowthMiB": 163,
+      "lastProgress": 99.96910246554762,
+      "pageErrors": [],
+      "seconds": 398.14,
+      "mbPerSecond": 10.29
+    }
+  ]
+}
