@@ -25,7 +25,7 @@ Defined in [Server/index.js](../Server/index.js#L36-L39). All three are JavaScri
 
 - **Written:** on `details`
 - **Read:** on `send-signal` and `accept-signal`, to route offers and answers
-- **Deleted:** on `disconnect` (via `userIdMap` lookup)
+- **Deleted:** on `disconnect` (via `userIdMap` lookup), only if the token still maps to the disconnecting socket
 
 ### `userIdMap`: socket → token (reverse index)
 
@@ -57,7 +57,7 @@ page load ──► socket "connect" ──► emit "details" ──► INSERT b
 tab closed / network drop ──► "disconnect" ──────────────► DELETE both maps
 ```
 
-On a Socket.io reconnect the client fires `connect` again and re-sends `details` with the **same token** and a **new socket id**, so the entry is updated in place. The `disconnect` for the old socket then deletes the token from `uniqueIdMap`. If the reconnect registration arrives before that delete, the token becomes unreachable until the next reconnect (bug [B11](./ROADMAP.md#bugs-found-in-code-review)).
+On a Socket.io reconnect the client fires `connect` again and re-sends `details` with the **same token** and a **new socket id**, so the entry is updated in place. The `disconnect` for the old socket deletes the token from `uniqueIdMap` only if the token still points to the old socket id. If the reconnect registration has already run, the token points to the new socket and is left alone, so it stays reachable (fixed in [B11](./ROADMAP.md#bugs-found-in-code-review)).
 
 ### Integrity rules
 
@@ -65,7 +65,7 @@ On a Socket.io reconnect the client fires `connect` again and re-sends `details`
 |---|---|---|
 | Token is unique | No. A second registration with the same token overwrites the first | Refuse with `TOKEN_TAKEN`, except for the same page reconnecting, proven by a per-page `secret` ([2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)) |
 | Token belongs to the socket that registered it | No. The server trusts `socketId` from the payload | Use `socket.id` ([2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)) |
-| Both maps stay consistent | Mostly. Can drift in the reconnect race above | On disconnect, delete the token only if it still points to this socket |
+| Both maps stay consistent | Yes for reconnects: the server deletes the token only if it still points to the disconnecting socket (B11). Other drift is still possible | On disconnect, delete the token only if it still points to this socket |
 | Size bound / TTL | No. Bounded only by live connections | Room codes get a TTL ([3.4](./ROADMAP.md#34-short-room-codes)); connections per IP are rate-limited ([2.5](./ROADMAP.md#25-rate-limiting)) |
 
 ---
