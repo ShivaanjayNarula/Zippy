@@ -299,9 +299,7 @@ test("leaving /share closes the socket and coming back registers a fresh, reacha
   await a.startSharing();
   const second = await a.token();
   expect(second).not.toBe(first);
-  await b.connectTo(second);
-  await a.acceptIncoming();
-  await Promise.all([a.waitUntilConnected(await b.token()), b.waitUntilConnected(second)]);
+  await pair(b, a);
   await sendAndExpectSaved(a, b, await randomFile(1));
 });
 
