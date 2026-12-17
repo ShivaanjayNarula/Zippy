@@ -438,9 +438,9 @@
     "semantic_hash": ""
   },
   "Client/e2e/smoke.spec.ts": {
-    "mtime": 1797530630.9985104,
-    "seen": 1797531009.9157069,
-    "ast_hash": "9a2105fc09eedc80584a5987ae36901a",
+    "mtime": 1797531373.6657495,
+    "seen": 1797531379.512827,
+    "ast_hash": "18b1d957cf76d1404bc8f2ddf4061090",
     "semantic_hash": ""
   },
   "Client/lib/transfer/peer.ts": {
