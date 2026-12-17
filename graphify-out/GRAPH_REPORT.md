@@ -1,17 +1,17 @@
-# Graph Report - Zippy  (2026-12-15)
+# Graph Report - Zippy  (2026-12-17)
 
 ## Corpus Check
-- 103 files · ~60,205 words
+- 107 files · ~62,703 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 8 file(s) not represented in the graph (top: (none) 6, .ico 1, .jsonc 1)
 
 ## Summary
-- 790 nodes · 1333 edges · 64 communities (42 shown, 22 thin omitted)
+- 792 nodes · 1333 edges · 66 communities (42 shown, 24 thin omitted)
 - Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 77 edges (avg confidence: 0.84)
 - Token cost: 290,805 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `51789cd8`
+- Built from commit: `4eb4efec`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -113,7 +113,7 @@
 - **v0.1 ADRs replaced by proposed ADRs** — docs_technical_decisions_adr_005, docs_technical_decisions_adr_006, docs_technical_decisions_adr_007, docs_technical_decisions_adr_009 [EXTRACTED 1.00]
 - **v0.1 signaling handshake** — docs_api_details_event, docs_api_send_signal_event, docs_api_signaling_event, docs_api_accept_signal_event, docs_api_callaccepted_event [EXTRACTED 1.00]
 
-## Communities (64 total, 22 thin omitted)
+## Communities (66 total, 24 thin omitted)
 
 ### Community 0 - "ShareCard.tsx"
 Cohesion: 0.06
@@ -287,8 +287,8 @@ Nodes (12): SiteFooter(), Home(), BackgroundBeams, ParticlesProps, SparklesCore(
 
 ## Knowledge Gaps
 - **70 isolated node(s):** `UX flow: landing, share, pair, transfer`, `2.8 Security headers`, `B6 Download before file complete`, `ADR-003 Socket.io for signaling`, `2.5 Rate limiting` (+65 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 302 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **22 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 304 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **24 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
@@ -300,7 +300,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `ShareCard.tsx` be split into smaller, more focused modules?**
   _Cohesion score 0.06315789473684211 - nodes in this community are weakly interconnected._
 - **Why does `react` connect `ShareCard.tsx` to `app/page.tsx`, `dependencies`, `Client Dev Tooling`, `layout.tsx`?**
-  _High betweenness centrality (0.055) - this node is a cross-community bridge._
+  _High betweenness centrality (0.054) - this node is a cross-community bridge._
 - **Should `SharePage` be split into smaller, more focused modules?**
   _Cohesion score 0.13450292397660818 - nodes in this community are weakly interconnected._
 - **Why does `vitest` connect `protocol.ts` to `progress.ts`, `ShareCard.tsx`, `sink.ts`, `Client Dev Tooling`?**
