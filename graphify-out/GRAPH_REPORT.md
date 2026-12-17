@@ -1,26 +1,26 @@
-# Graph Report - Zippy  (2026-12-17)
+# Graph Report - Zippy  (2026-12-18)
 
 ## Corpus Check
-- 107 files · ~62,924 words
+- 113 files · ~63,860 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 8 file(s) not represented in the graph (top: (none) 6, .ico 1, .jsonc 1)
+- Unclassified: 9 file(s) not represented in the graph (top: (none) 7, .ico 1, .jsonc 1)
 
 ## Summary
-- 793 nodes · 1334 edges · 77 communities (48 shown, 29 thin omitted)
-- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 77 edges (avg confidence: 0.84)
+- 839 nodes · 1409 edges · 71 communities (47 shown, 24 thin omitted)
+- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 77 edges (avg confidence: 0.84)
 - Token cost: 290,805 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `6e8407ba`
+- Built from commit: `86be2884`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- ShareCard.tsx
+- compilerOptions
 - SharePage
 - Roadmap revision implementation plan
 - with
-- Signaling Server
+- Server/package.json
 - dependencies
 - Client Dev Tooling
 - layout.tsx
@@ -58,33 +58,29 @@
 - updates
 - smoke.spec.ts
 - @playwright/test
-- runOnce
+- shared/protocol.ts
 - UI Events Inventory
 - Wake Lock Item
 - Repo Hygiene Item
 - Rename Files Item
 - B9 Copy Bug
 - ADR-010 UI Stack
-- react
+- ShareCard.tsx
 - server
 - client
 - createHasher
 - e2e
 - on
-- Button
+- dependencies
+- server.test.ts
+- scripts
 - zippy-download-sw.js
-- ShareLink.tsx
-- app/page.tsx
+- index.ts
+- fileDownloadProps
 - Client/package.json
-- SocketProvider.tsx
-- Share.tsx
+- engines
 - eslint
-- nanoid
 - @radix-ui/react-dialog
-- @radix-ui/react-label
-- react-dom@^19.3.1
-- react-hot-toast
-- tailwind-merge
 
 ## God Nodes (most connected - your core abstractions)
 1. `cn()` - 39 edges
@@ -99,10 +95,10 @@
 10. `scripts` - 11 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `/graphify skill trigger` --semantically_similar_to--> `graphify usage rule`  [INFERRED] [semantically similar]
-  .claude/CLAUDE.md → CLAUDE.md
 - `Zippy-Client README` --semantically_similar_to--> `Zippy README (P2P file sharing app)`  [INFERRED] [semantically similar]
   Client/README.md → README.md
+- `/graphify skill trigger` --semantically_similar_to--> `graphify usage rule`  [INFERRED] [semantically similar]
+  .claude/CLAUDE.md → CLAUDE.md
 - `Simplicity first` --semantically_similar_to--> `Engineering principles: no duplication, optimised by default`  [INFERRED] [semantically similar]
   .claude/skills/karpathy-guidelines/SKILL.md → CLAUDE.md
 - `Findings F1-F25 (doc/code inconsistencies)` --conceptually_related_to--> `docs/ as source of truth`  [INFERRED]
@@ -124,51 +120,51 @@
 - **v0.1 ADRs replaced by proposed ADRs** — docs_technical_decisions_adr_005, docs_technical_decisions_adr_006, docs_technical_decisions_adr_007, docs_technical_decisions_adr_009 [EXTRACTED 1.00]
 - **v0.1 signaling handshake** — docs_api_details_event, docs_api_send_signal_event, docs_api_signaling_event, docs_api_accept_signal_event, docs_api_callaccepted_event [EXTRACTED 1.00]
 
-## Communities (77 total, 29 thin omitted)
+## Communities (71 total, 24 thin omitted)
 
-### Community 0 - "ShareCard.tsx"
-Cohesion: 0.20
-Nodes (18): ShareCard(), abortIncoming(), acceptUser(), callUser(), declineOffer(), failIncoming(), finishIncoming(), handleConnectionMaking() (+10 more)
+### Community 0 - "compilerOptions"
+Cohesion: 0.13
+Nodes (13): extends, include, compilerOptions, esModuleInterop, module, moduleResolution, outDir, rootDir (+5 more)
 
 ### Community 1 - "SharePage"
 Cohesion: 0.13
-Nodes (3): terminateMidReceive(), pair(), SharePage
+Nodes (4): sendCorruptedAndExpectDamage(), terminateMidReceive(), pair(), SharePage
 
 ### Community 2 - "Roadmap revision implementation plan"
-Cohesion: 0.05
-Nodes (41): /graphify skill trigger, Karpathy guidelines, Main-session workflow and agent roles (developer, qa, architect, docs), docs/ as source of truth, Gotchas (JSON-encoded bytes, no backpressure, trickle false, ICE per side), graphify usage rule, Known bugs B2 and B5-B10, Repo layout (Client, Server, docs) (+33 more)
+Cohesion: 0.06
+Nodes (33): /graphify skill trigger, Karpathy guidelines, Main-session workflow and agent roles (developer, qa, architect, docs), docs/ as source of truth, Gotchas (JSON-encoded bytes, no backpressure, trickle false, ICE per side), graphify usage rule, Known bugs B2 and B5-B10, Progress files and CLAUDE.local.md task inputs (+25 more)
 
 ### Community 3 - "with"
 Cohesion: 0.18
 Nodes (11): with, args, cache, cache-dependency-path, fail, key, lycheeVersion, name (+3 more)
 
-### Community 4 - "Signaling Server"
-Cohesion: 0.06
-Nodes (35): cors, dotenv, express, nodemon, socket.io, allowedOrigins, app, cors (+27 more)
+### Community 4 - "Server/package.json"
+Cohesion: 0.11
+Nodes (23): nodemon, @types/cors, @types/express, author, description, devDependencies, nodemon@^3.1.14, socket.io-client@^4.8.4 (+15 more)
 
 ### Community 5 - "dependencies"
-Cohesion: 0.10
-Nodes (21): dependencies, class-variance-authority@^0.7.1, clsx@^2.1.1, framer-motion@^11.18.2, hash-wasm@^4.13.0, lucide-react@^0.577.0, qrcode.react@^4.2.0, @radix-ui/react-slot@^1.1.0 (+13 more)
+Cohesion: 0.09
+Nodes (23): dependencies, class-variance-authority@^0.7.1, clsx@^2.1.1, framer-motion@^11.18.2, lucide-react@^0.577.0, nanoid@^6.0.2, @radix-ui/react-label@^2.1.18, @radix-ui/react-progress@^1.2.2 (+15 more)
 
 ### Community 6 - "Client Dev Tooling"
-Cohesion: 0.11
-Nodes (19): devDependencies, jscpd@^5.4.3, knip@^6.55.0, postcss@^8, rolldown@^1.4.0, @types/node@^24.19.4, @types/react@^19.3.3, @types/react-dom@^19.3.0 (+11 more)
+Cohesion: 0.10
+Nodes (21): devDependencies, jscpd@^5.4.3, knip@^6.55.0, postcss@^8, rolldown@^1.4.0, @types/node@^24.19.4, @types/react@^19.3.3, @types/react-dom@^19.3.0 (+13 more)
 
 ### Community 7 - "layout.tsx"
-Cohesion: 0.16
-Nodes (10): AppToaster(), inter, metadata, RootLayout(), Navbar(), ThemeButton(), ThemeProvider(), LettersPullUp() (+2 more)
+Cohesion: 0.15
+Nodes (12): AppToaster(), inter, metadata, RootLayout(), Navbar(), ThemeButton(), ThemeProvider(), LettersPullUp() (+4 more)
 
 ### Community 8 - "Data Channel Transfer Protocol"
 Cohesion: 0.11
 Nodes (20): Binary frames (0x01 control, 0x02 data), v2 control messages (hello, file-offer, file-accept, ack, file-end, file-verified), Data channel JSON protocol (v0.1), useSocket client context API, v0.1 file transfer pipeline (JSON chunks), receiveWorker Web Worker, ShareCard component, SocketProvider context (+12 more)
 
 ### Community 9 - "TypeScript Config"
-Cohesion: 0.11
-Nodes (18): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib, module (+10 more)
+Cohesion: 0.10
+Nodes (19): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib, module (+11 more)
 
 ### Community 10 - "protocol.ts"
-Cohesion: 0.07
-Nodes (28): createPeer(), ICE_SERVERS, createProgressStore(), flush(), publish(), ControlInput, ControlMessage, decodeFrame() (+20 more)
+Cohesion: 0.06
+Nodes (27): createPeer(), ICE_SERVERS, PeerConnection, createProgressStore(), flush(), publish(), ControlInput, ControlMessage (+19 more)
 
 ### Community 11 - "shadcn Config"
 Cohesion: 0.12
@@ -201,8 +197,8 @@ Cohesion: 0.29
 Nodes (10): Target personas, User stories US-1 to US-24, 1.3 Stream received files to disk, 1.4 SHA-256 integrity check, 3.1 Multiple files and folders with a queue, 3.2 Pause, resume, cancel, resume after drop, 3.6 PWA (optional), ADR-015 Stream received files to disk (+2 more)
 
 ### Community 18 - "Product Goals and Roadmap"
-Cohesion: 0.27
-Nodes (12): API Reference doc, Architecture doc, Benchmarks doc, Database doc, Events doc, Product Requirements Document: Zippy, Goals G1-G4, Release plan v0.1.x to v1.0 (+4 more)
+Cohesion: 0.13
+Nodes (20): Repo layout (Client, Server, docs), Socket.io signaling server, Zippy (browser-to-browser file sharing), Zippy-Client README, API Reference doc, Architecture doc, Benchmarks doc, Database doc (+12 more)
 
 ### Community 19 - "Throughput and Native Peer"
 Cohesion: 0.31
@@ -233,11 +229,11 @@ Cohesion: 0.50
 Nodes (4): v2 error codes, Planned protocol v2, Local docker compose stack (client, server, coturn), Target architecture after improvement plan
 
 ### Community 30 - "runOnce"
-Cohesion: 0.38
-Nodes (5): expectSavedMatches(), offerAndAccept(), sendAndExpectDownloaded(), sendAndExpectSaved(), startReceivingBig()
+Cohesion: 0.29
+Nodes (6): runOnce(), expectSavedMatches(), offerAndAccept(), sendAndExpectDownloaded(), sendAndExpectSaved(), startReceivingBig()
 
 ### Community 31 - "steps"
-Cohesion: 0.42
+Cohesion: 0.44
 Nodes (9): steps, steps, steps, steps, if, name, run, uses (+1 more)
 
 ### Community 33 - "transfer.bench.ts"
@@ -257,20 +253,20 @@ Cohesion: 0.15
 Nodes (12): minor-and-patch, dependency-name, update-types, update-types, interval, updates, directory, groups (+4 more)
 
 ### Community 40 - "smoke.spec.ts"
-Cohesion: 0.15
-Nodes (16): openSide(), newPeer(), Peers, sendCorruptedAndExpectDamage(), @playwright/test@^1.65.2, corruptNextDataFrame(), installFrameCorruptor(), filesOnDisk() (+8 more)
+Cohesion: 0.14
+Nodes (16): openSide(), newPeer(), openPeers(), Peers, test, corruptNextDataFrame(), installFrameCorruptor(), clearSavedFiles() (+8 more)
 
 ### Community 42 - "@playwright/test"
-Cohesion: 0.38
-Nodes (5): CLIENT_PORT, e2eProject, SERVER_PORT, firefoxLaunchOptions, webrtcLaunchOptions
+Cohesion: 0.27
+Nodes (7): @playwright/test@^1.65.2, CLIENT_PORT, e2eProject, SERVER_PORT, firefoxLaunchOptions, webrtcLaunchOptions, @playwright/test
 
-### Community 43 - "runOnce"
-Cohesion: 0.29
-Nodes (4): runOnce(), openPeers(), test, clearSavedFiles()
+### Community 43 - "shared/protocol.ts"
+Cohesion: 0.24
+Nodes (9): AcceptSignalPayload, CallAcceptedPayload, ClientToServerEvents, DetailsPayload, ErrorCode, EVENTS, SendSignalPayload, ServerToClientEvents (+1 more)
 
-### Community 50 - "react"
-Cohesion: 0.15
-Nodes (16): FileDownload(), fileDownloadProps, formatSize(), IncomingPhase, UNITS, FileUpload(), fileUploadProps, TransferProgress() (+8 more)
+### Community 50 - "ShareCard.tsx"
+Cohesion: 0.05
+Nodes (78): Chat(), copyText(), FileDownload(), formatSize(), IncomingPhase, UNITS, FileUpload(), fileUploadProps (+70 more)
 
 ### Community 51 - "server"
 Cohesion: 0.29
@@ -281,8 +277,8 @@ Cohesion: 0.33
 Nodes (6): env, name, runs-on, NEXT_PUBLIC_SOCKET_SERVER_URL, NEXT_TELEMETRY_DISABLED, client
 
 ### Community 55 - "createHasher"
-Cohesion: 0.14
-Nodes (13): handleWebRTCUpload(), finish(), isRejected(), sendChunks(), waitFor(), createHasher(), flush(), post() (+5 more)
+Cohesion: 0.12
+Nodes (15): handleWebRTCUpload(), finish(), isRejected(), sendChunks(), waitFor(), createHasher(), flush(), post() (+7 more)
 
 ### Community 56 - "e2e"
 Cohesion: 0.40
@@ -292,29 +288,25 @@ Nodes (5): env, name, runs-on, CI, e2e
 Cohesion: 0.50
 Nodes (4): on, pull_request, push, branches
 
-### Community 59 - "Button"
-Cohesion: 0.24
-Nodes (10): Chat(), fileUploadBtn, FileUploadBtn(), useSocket(), Button, ButtonProps, buttonVariants, Input (+2 more)
+### Community 59 - "dependencies"
+Cohesion: 0.25
+Nodes (8): cors, express, socket.io, dependencies, cors@^2.8.6, dotenv@^16.6.1, express@^4.22.3, socket.io@^4.8.4
 
-### Community 65 - "ShareLink.tsx"
-Cohesion: 0.27
-Nodes (9): copyText(), CopyToClipboard(), buildShareUrl(), ShareLink(), DialogContent, DialogDescription, DialogHeader(), DialogOverlay (+1 more)
+### Community 62 - "server.test.ts"
+Cohesion: 0.29
+Nodes (4): Client, client(), clients, wait()
 
-### Community 66 - "app/page.tsx"
-Cohesion: 0.27
-Nodes (10): SiteFooter(), Home(), BackgroundBeams, EyeCatchingButton_v1(), ParticlesProps, SparklesCore(), TypewriterEffectSmooth(), renderWords() (+2 more)
+### Community 63 - "scripts"
+Cohesion: 0.33
+Nodes (6): scripts, build, dev, start, test, typecheck
+
+### Community 65 - "index.ts"
+Cohesion: 0.40
+Nodes (3): dotenv, { httpServer }, createServer()
 
 ### Community 67 - "Client/package.json"
-Cohesion: 0.14
-Nodes (13): next-themes@^0.4.6, @radix-ui/react-icons@^1.3.2, @radix-ui/react-progress@^1.2.2, @tsparticles/react@^3.0.0, engines, node, name, private (+5 more)
-
-### Community 68 - "SocketProvider.tsx"
-Cohesion: 0.21
-Nodes (7): page(), SocketContext, SocketProvider(), DELAYS, LoadingDots(), LoadingDotsProps, PeerConnection
-
-### Community 69 - "Share.tsx"
-Cohesion: 0.27
-Nodes (8): Share(), getRandomStartPoint(), ShootingStar, ShootingStars(), ShootingStarsProps, StarBackgroundProps, StarProps, StarsBackground()
+Cohesion: 0.12
+Nodes (15): qrcode.react@^4.2.0, @radix-ui/react-icons@^1.3.2, react-dom@^19.3.1, simple-peer@^9.11.1, socket.io-client@^4.8.4, engines, node, socket.io-client (+7 more)
 
 ### Community 70 - "eslint"
 Cohesion: 0.40
@@ -322,23 +314,23 @@ Nodes (4): eslint@^9.39.5, eslint-config-next@^16.5.1, eslint, eslint-config-nex
 
 ## Knowledge Gaps
 - **70 isolated node(s):** `UX flow: landing, share, pair, transfer`, `2.8 Security headers`, `B6 Download before file complete`, `ADR-003 Socket.io for signaling`, `2.5 Rate limiting` (+65 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 305 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **29 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 319 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **24 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `@playwright/test` connect `smoke.spec.ts` to `transfer.bench.ts`, `@playwright/test`, `Client/package.json`, `SharePage`?**
-  _High betweenness centrality (0.101) - this node is a cross-community bridge._
+- **Why does `@playwright/test` connect `@playwright/test` to `smoke.spec.ts`, `transfer.bench.ts`, `Client/package.json`?**
+  _High betweenness centrality (0.096) - this node is a cross-community bridge._
 - **What connects `UX flow: landing, share, pair, transfer`, `2.8 Security headers`, `B6 Download before file complete` to the rest of the system?**
   _70 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `compilerOptions` be split into smaller, more focused modules?**
+  _Cohesion score 0.13333333333333333 - nodes in this community are weakly interconnected._
+- **Why does `react` connect `ShareCard.tsx` to `Client/package.json`, `dependencies`, `layout.tsx`?**
+  _High betweenness centrality (0.061) - this node is a cross-community bridge._
 - **Should `SharePage` be split into smaller, more focused modules?**
   _Cohesion score 0.12631578947368421 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `react` to `ShareCard.tsx`, `ShareLink.tsx`, `app/page.tsx`, `Client/package.json`, `SocketProvider.tsx`, `Share.tsx`, `dependencies`, `layout.tsx`, `Button`?**
-  _High betweenness centrality (0.054) - this node is a cross-community bridge._
+- **Why does `SharePage` connect `SharePage` to `smoke.spec.ts`, `transfer.bench.ts`, `@playwright/test`, `runOnce`?**
+  _High betweenness centrality (0.024) - this node is a cross-community bridge._
 - **Should `Roadmap revision implementation plan` be split into smaller, more focused modules?**
-  _Cohesion score 0.050170068027210885 - nodes in this community are weakly interconnected._
-- **Why does `vitest` connect `protocol.ts` to `transfer.bench.ts`, `react`, `Client/package.json`, `sink.ts`?**
-  _High betweenness centrality (0.026) - this node is a cross-community bridge._
-- **Should `Signaling Server` be split into smaller, more focused modules?**
-  _Cohesion score 0.06401137980085349 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06219512195121951 - nodes in this community are weakly interconnected._
