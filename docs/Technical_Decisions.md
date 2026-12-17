@@ -84,7 +84,7 @@ Last updated: 2026-12-15.
 
 **Context.** Users need a short handle to find each other, with no accounts.
 
-**Decision.** Each browser generates `nanoid(10)` on page load ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L32-L34)) and registers it with `details`. The client checks only that a token is 10 characters long.
+**Decision.** Each browser generates `nanoid(10)` on page load ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L39-L41)) and registers it with `details`. The client checks only that a token is 10 characters long.
 
 **Consequences.**
 - ➕ No server round-trip to get an identity. Easy to put in a URL or QR code.

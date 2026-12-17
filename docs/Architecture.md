@@ -34,7 +34,7 @@ flowchart LR
 
 | Concern | Where it happens |
 |---|---|
-| Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L32-L34)) |
+| Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L39-L41)) |
 | Discovery / signaling | Socket.io server, in-memory maps ([index.js](../Server/index.js#L36-L86)) |
 | File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L380-L466) sender, [#L156-L296](../Client/app/ShareCard.tsx#L156-L296) receiver) |
 | File saving | Streamed to disk through `lib/transfer/sink.ts`: save picker (File System Access), else a same-origin service-worker download, else an in-memory Blob up to 500 MB ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)) |
@@ -99,7 +99,7 @@ RootLayout (ThemeProvider, Navbar, AppToaster: react-hot-toast outlet + cold-sta
 
 ### State ownership
 
-- **`SocketProvider` (context)** owns the long-lived objects: one Socket.io connection per page load (`useMemo`), the user's 10-character token, and `peerState`, the active `PeerConnection` from `lib/transfer/peer.ts`, shared with `Chat`.
+- **`SocketProvider` (context)** owns the long-lived objects: one Socket.io connection per `/share` visit (created with `useMemo`, connected on mount, disconnected on unmount), the user's 10-character token, and `peerState`, the active `PeerConnection` from `lib/transfer/peer.ts`, shared with `Chat`.
 - **`ShareCard`** owns everything else in local `useState`: partner token, connection flags, selected file, upload/download progress, and the incoming offer. It also owns the open save sink (`incomingRef`) and the current `PeerConnection` (`peerRef`), created by `createPeer()` in `lib/transfer/peer.ts`.
 - Nothing is stored in `localStorage`, cookies or the URL except the optional `?code=` query parameter used to pre-fill the partner token.
 
