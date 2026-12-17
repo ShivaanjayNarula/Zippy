@@ -288,6 +288,21 @@ test("leaving the page disconnects the peer", async ({ peers: { a, b } }) => {
   await b.waitUntilDisconnected();
 });
 
+test("leaving /share closes the socket and coming back registers a fresh, reachable token", async ({ unpairedPeers: { a, b } }) => {
+  await a.goHome();
+  const socketOpened = a.page.waitForEvent("websocket", (ws) => ws.url().includes("socket.io"));
+  await a.startSharing();
+  const ws = await socketOpened;
+  const first = await a.token();
+  await a.goHome();
+  await expect.poll(() => ws.isClosed()).toBe(true);
+  await a.startSharing();
+  const second = await a.token();
+  expect(second).not.toBe(first);
+  await pair(b, a);
+  await sendAndExpectSaved(a, b, await randomFile(1));
+});
+
 async function expectVerifiedBothSides(a: SharePage, b: SharePage) {
   await expect(a.page.getByText("Sent · verified ✓")).toBeVisible();
   await expect(b.page.getByText("Received · verified ✓")).toBeVisible();

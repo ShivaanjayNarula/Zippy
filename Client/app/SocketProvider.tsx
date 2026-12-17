@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import React, {
   createContext,
   useContext,
+  useEffect,
   useMemo,
   useState,
 } from "react";
@@ -24,8 +25,16 @@ export const useSocket = () => {
 
 export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
   const socket = useMemo(() => {
-    return io(String(process.env.NEXT_PUBLIC_SOCKET_SERVER_URL));
+    return io(String(process.env.NEXT_PUBLIC_SOCKET_SERVER_URL), {
+      autoConnect: false,
+    });
   }, []);
+  useEffect(() => {
+    socket.connect();
+    return () => {
+      socket.disconnect();
+    };
+  }, [socket]);
   const [peerState, setpeerState] = useState<PeerConnection | undefined>();
   const userId = useMemo(() => {
     return nanoid(10);

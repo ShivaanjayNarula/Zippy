@@ -54,10 +54,10 @@ page load ──► socket "connect" ──► emit "details" ──► INSERT b
                                                          │
                          peers look up the token ◄───────┤ (send-signal / accept-signal)
                                                          │
-tab closed / network drop ──► "disconnect" ──────────────► DELETE both maps
+tab closed, /share left, or network drop ──► "disconnect" ──► DELETE both maps
 ```
 
-On a Socket.io reconnect the client fires `connect` again and re-sends `details` with the **same token** and a **new socket id**, so the entry is updated in place. The `disconnect` for the old socket deletes the token from `uniqueIdMap` only if the token still points to the old socket id. If the reconnect registration has already run, the token points to the new socket and is left alone, so it stays reachable (fixed in [B11](./ROADMAP.md#bugs-found-in-code-review)).
+Leaving `/share` (client-side navigation) disconnects the socket on purpose, so the token is freed at once. Coming back to `/share` registers a new token. On a Socket.io reconnect the client fires `connect` again and re-sends `details` with the **same token** and a **new socket id**, so the entry is updated in place. The `disconnect` for the old socket deletes the token from `uniqueIdMap` only if the token still points to the old socket id. If the reconnect registration has already run, the token points to the new socket and is left alone, so it stays reachable (fixed in [B11](./ROADMAP.md#bugs-found-in-code-review)).
 
 ### Integrity rules
 
@@ -76,7 +76,7 @@ All browser state is in React component memory and disappears on refresh.
 
 | Data | Owner | Lifetime |
 |---|---|---|
-| Own token (`userId`) | `SocketProvider` context, `useMemo(() => nanoid(10))` | Until the page reloads. Reloading gives a new token |
+| Own token (`userId`) | `SocketProvider` context, `useMemo(() => nanoid(10))` | Until the page reloads or `/share` is left. Reloading or coming back gives a new token |
 | Partner token, connection flags | `ShareCard` `useState` | Page |
 | Active peer | `SocketProvider.peerState` and `ShareCard.peerRef`, both a `PeerConnection` from `lib/transfer/peer.ts` | Until `close`, or until a newer peer replaces it |
 | Selected file (`FileList`) | `ShareCard.fileUpload` | Until a new file is picked or the peer closes |

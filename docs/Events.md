@@ -54,6 +54,8 @@ Payload types are in [API.md](./API.md).
 | `signaling` | `ShareCard` mount | same |
 | `callAccepted` | `ShareCard` mount, once. Routed to the current peer in `peerRef`, and ignored if that peer is destroyed | `socket.off("callAccepted", ...)` in the same cleanup. Connect clicks no longer add listeners ([ROADMAP B2](./ROADMAP.md#bugs-found-in-code-review)) |
 
+Socket lifecycle: `SocketProvider` connects the socket when `/share` mounts and disconnects it on unmount, so leaving `/share` frees the token on the server ([ROADMAP B13](./ROADMAP.md#bugs-found-in-code-review)). Automatic reconnection after a network drop is unchanged.
+
 ---
 
 ## 2. simple-peer events
