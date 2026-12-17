@@ -47,6 +47,12 @@ export class SharePage {
     await this.page.waitForURL((url) => url.pathname === "/");
   }
 
+  /** Come back to /share by client-side navigation (home page button), so the SocketProvider remounts. */
+  async startSharing() {
+    await this.page.getByRole("link", { name: "Start sharing files" }).click();
+    await this.page.waitForURL((url) => url.pathname === "/share");
+  }
+
   async waitUntilDisconnected() {
     await expect(this.page.getByRole("status", { name: "Connection Status" })).toHaveText("No connection", { timeout: 30_000 });
   }
