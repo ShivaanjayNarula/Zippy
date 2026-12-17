@@ -9,7 +9,7 @@ How fast Zippy moves a file between two browsers, and how much memory that takes
 | [After 1.2](#after-12) | Sender backpressure and `slice().arrayBuffer()` reads (`7d79a6a`, `2970853`); 1.6 gate | ✅ Recorded 2026-12-11 |
 | [After 1.3](#after-13) | Receiver streams to disk: accept step, save sinks, `ack` and the sender's ack window (`e225b3c` with the 1.3 changes in the working tree) | ✅ Recorded 2026-12-12 |
 | [After 1.4](#after-14) | SHA-256 check on both sides: hash worker, `file-end` digest, `file-verified` (protocol v4; base `338eaba`) | ✅ Recorded 2026-12-15 |
-| After Phase 1 | After [1.3–1.4](./ROADMAP.md#-phase-1-fix-the-transfer-engine) | ⏳ [ROADMAP 4.5](./ROADMAP.md#45-benchmarks) part B |
+| [After Phase 1](#after-phase-1) | `main` at `172a4cd`, after [1.3–1.4](./ROADMAP.md#-phase-1-fix-the-transfer-engine) | ✅ Recorded 2026-12-17 |
 
 ---
 
@@ -203,3 +203,47 @@ Environment: the same machine and Chrome as [After 1.3](#after-13). "Before" is 
 - **Memory:** hashing adds about 40 MiB at the sender and 15–26 MiB at the receiver in hash mode (the worker, the WASM module and the 1 MiB batches). At 500 MB in save mode the receiver peak stayed at 373 MiB.
 - **Hashes match** in every run. No stalls, timeouts or page errors.
 - **Not measured:** throughput with a real Firefox receiver. The E2E tests cover the Firefox check path for correctness, not speed.
+
+---
+
+## After Phase 1
+
+The transfer engine after [1.1–1.4](./ROADMAP.md#-phase-1-fix-the-transfer-engine), on `main` at `172a4cd`. Same machine as the [baseline](#baseline-v01); Chrome 159 instead of 158. Run on 2026-12-17.
+
+Environment: Apple M2, 8 GB RAM, macOS (Darwin 24.6.0, arm64), Node v24.5.0, Chrome 159.0.8154.58 (headless), both browsers on the same machine. Raw data: [after-phase-1-save.json](../Client/bench/results/after-phase-1-save.json) and [.md](../Client/bench/results/after-phase-1-save.md), [after-phase-1.json](../Client/bench/results/after-phase-1.json) and [.md](../Client/bench/results/after-phase-1.md).
+
+Commands (from `Client/`; they start the production client and the server, see [How to run](#how-to-run)):
+
+```bash
+BENCH_SAVE_MODE=save BENCH_SIZES=10,100,500 BENCH_RUNS=3 BENCH_LABEL=after-phase-1-save npm run bench
+BENCH_SIZES=1024,4096 BENCH_RUNS=1 BENCH_LABEL=after-phase-1 npm run bench
+```
+
+**Save mode** (OPFS, the receiver writes to disk; 3 runs per size). Compared with the baseline, which kept the file in memory, so the two do not share a sink:
+
+| File | Completed | Time (s, median) | MB/s | Sender peak +MiB | Receiver peak +MiB | Baseline MB/s | Baseline receiver +MiB |
+|---|---|---|---|---|---|---|---|
+| 10 MB | 3/3 | 0.8 | 12.5 | 101 | 175 | 6.1 | 181 |
+| 100 MB | 3/3 | 6.6 | 15.1 | 106 | 232 | 6.7 | 343 |
+| 500 MB | 3/3 | 31.1 | 16.1 | 131 | 316 | not measured | not measured |
+
+**Hash mode** (the receiver hashes the bytes and stores nothing; 1 run per size). Speed is capped at about 10 MB/s by the Node hashing stub, so only memory is compared with the baseline:
+
+| File | Completed | Time (s) | MB/s (stub-capped) | Sender peak +MiB | Receiver peak +MiB | Baseline sender / receiver +MiB |
+|---|---|---|---|---|---|---|
+| 1 GB | 1/1 | 107.1 | 9.6 | 82 | 98 | 205 / 1 379 |
+| 4 GB | 1/1 | 398.1 | 10.3 | 135 | 163 | not measured |
+
+### What the after-phase-1 numbers show
+
+- **Speed roughly doubled** for 10 MB and 100 MB (6.1 → 12.5 and 6.7 → 15.1 MB/s). The baseline's speed fell from 100 MB to 1 GB (6.7 → 4.9 MB/s); after Phase 1 it holds at 15–16 MB/s from 100 MB to 500 MB. The 4 GB run is hash-mode and stub-capped, so it says nothing about speed.
+- **Receiver memory no longer scales with a 1 GB file.** At 1 GB the receiver peaks at +98 MiB, against +1 379 MiB for the baseline. At 4 GB it is +163 MiB. Four times the data cost about 65 MiB more, which fits a bounded buffer (the ack window and the sink). The 4 GB figure is one run, so it is not proof.
+- **The sender peak is bounded too:** +205 MiB → +82 MiB at 1 GB. It rises to +135 MiB at 4 GB, which this single run does not explain.
+- **Save mode costs more memory than hash mode, and it still grows with size.** The receiver peak is +175, +232 and +316 MiB at 10, 100 and 500 MB. At 10 MB it is about the same as the baseline (+181 MiB); the savings show from 100 MB up. Whether the OPFS path stays flat at 1 GB is not measured here: the test profile's OPFS quota is about 1 GB, so save mode stops at 500 MB.
+- **Hashes match** in every run. No stalls, timeouts or page errors.
+- **Caveats:**
+  - The baseline cannot be re-run on current code (its harness predates the accept step and the 4.6 selectors), so its numbers are the recorded ones.
+  - The baseline receiver logged `TypeError: … is not a function` on every run (B1, fixed since).
+  - 1 GB and 4 GB were run once each, and 4 GB has no baseline. 10 MB, 100 MB and 500 MB have three runs; the table gives medians for time and speed and the worst run for memory.
+  - Chrome 158 (baseline) and 159 (after) differ. The browser version is not isolated from the code change.
+  - Firefox was not measured in this run.
