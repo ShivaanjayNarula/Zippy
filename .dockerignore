@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/.next
+**/.env*
+.git
+Client
+docs
+graphify-out
+progress

@@ -7,15 +7,15 @@ import React, {
   useMemo,
   useState,
 } from "react";
-import { io } from "socket.io-client";
-import { Socket } from "socket.io-client/debug";
+import { io, type Socket } from "socket.io-client";
+import type { ClientToServerEvents, ServerToClientEvents } from "@shared/protocol";
 import type { PeerConnection } from "@/lib/transfer/peer";
 
 const SocketContext = createContext<any>({});
 
 export const useSocket = () => {
   const socket: {
-    socket: Socket;
+    socket: Socket<ServerToClientEvents, ClientToServerEvents>;
     userId: any;
     peerState: PeerConnection | undefined;
     setpeerState: (connection: PeerConnection | undefined) => void;

@@ -32,7 +32,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: "node index.js",
+      command: "npm run build && npm run start",
       cwd: "../Server",
       url: `http://localhost:${SERVER_PORT}/`,
       env: { PORT: String(SERVER_PORT) },
