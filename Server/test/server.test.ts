@@ -10,10 +10,11 @@ let app: ReturnType<typeof createServer>;
 let url: string;
 let clients: Client[] = [];
 
+const ORIGIN = "http://localhost:3000";
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function client(uniqueId?: string): Promise<Client> {
-  const c: Client = connect(url, { forceNew: true, transports: ["websocket"] });
+  const c: Client = connect(url, { forceNew: true, transports: ["websocket"], extraHeaders: { Origin: ORIGIN } });
   clients.push(c);
   await new Promise<void>((r) => c.on("connect", r));
   if (uniqueId) {
@@ -27,7 +28,7 @@ const once = <T>(c: Client, ev: "signaling" | "callAccepted") =>
   new Promise<T>((r) => (c as Socket).once(ev, r));
 
 beforeEach(async () => {
-  app = createServer();
+  app = createServer({ corsOrigins: [ORIGIN] });
   await new Promise<void>((r) => app.httpServer.listen(0, r));
   url = `http://localhost:${(app.httpServer.address() as AddressInfo).port}`;
 });
@@ -104,5 +105,71 @@ describe("signaling server", () => {
     await got;
     await wait(100);
     expect(leaked).toBe(false);
+  });
+});
+
+describe("CORS allowlist", () => {
+  const BAD = "http://evil.test";
+
+  const attempt = (transports: string[], origin?: string) =>
+    new Promise<"connected" | "refused">((resolve) => {
+      const c: Client = connect(url, {
+        forceNew: true,
+        reconnection: false,
+        transports,
+        extraHeaders: origin ? { Origin: origin } : {},
+      });
+      clients.push(c);
+      c.on("connect", () => resolve("connected"));
+      c.on("connect_error", () => resolve("refused"));
+    });
+
+  for (const transports of [["websocket"], ["polling"]]) {
+    it(`listed origin connects over ${transports[0]}`, async () => {
+      expect(await attempt(transports, ORIGIN)).toBe("connected");
+    });
+
+    it(`unlisted origin is refused over ${transports[0]} and never reaches connection`, async () => {
+      let seen = 0;
+      app.io.on("connection", () => seen++);
+      expect(await attempt(transports, BAD)).toBe("refused");
+      await wait(100);
+      expect(seen).toBe(0);
+    });
+
+    it(`missing Origin is refused over ${transports[0]}`, async () => {
+      let seen = 0;
+      app.io.on("connection", () => seen++);
+      expect(await attempt(transports)).toBe("refused");
+      await wait(100);
+      expect(seen).toBe(0);
+    });
+  }
+
+  it("HTTP from an unlisted origin gets 403", async () => {
+    const res = await fetch(url, { headers: { Origin: BAD } });
+    expect(res.status).toBe(403);
+  });
+
+  it("HTTP without Origin gets 200", async () => {
+    expect((await fetch(url)).status).toBe(200);
+  });
+
+  it("HTTP from a listed origin gets 200 and the CORS header", async () => {
+    const res = await fetch(url, { headers: { Origin: ORIGIN } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+  });
+
+  it("preflight: unlisted origin gets 403 without CORS header, listed origin gets 2xx with it", async () => {
+    const preflight = (origin: string) =>
+      fetch(url, { method: "OPTIONS", headers: { Origin: origin, "Access-Control-Request-Method": "GET" } });
+    const bad = await preflight(BAD);
+    expect(bad.status).toBe(403);
+    expect(bad.headers.get("access-control-allow-origin")).toBeNull();
+    const ok = await preflight(ORIGIN);
+    expect(ok.status).toBeGreaterThanOrEqual(200);
+    expect(ok.status).toBeLessThan(300);
+    expect(ok.headers.get("access-control-allow-origin")).toBe(ORIGIN);
   });
 });

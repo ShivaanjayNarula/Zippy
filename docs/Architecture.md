@@ -196,7 +196,7 @@ Render's free plan sleeps idle services, so the first socket connection after id
 | `PORT` | Server | `8000` | HTTP/Socket.io listen port |
 | `NODE_ENV` | Server | none | Only passed to `dotenv`'s `silent` option |
 
-CORS is hard-coded in [server.ts](../Server/src/server.ts#L11-L28): Express gets `["*"]`, which matches no origin (in an array, `cors` compares entries as literal strings); Socket.io gets `origin: "*"`, which allows every origin. See [API.md §1](./API.md#cors).
+CORS comes from `CORS_ORIGINS` (exact origins, default `http://localhost:3000`), read in [index.ts](../Server/src/index.ts#L6-L10) and applied in [server.ts](../Server/src/server.ts#L11-L37). Express refuses an unlisted `Origin` with 403. Socket.io refuses handshakes over polling and WebSocket unless `Origin` is listed. See [API.md §1](./API.md#cors).
 
 ## 8. Scaling and limits
 
@@ -314,7 +314,7 @@ Zippy/
 |---|---|---|---|
 | `NEXT_PUBLIC_SOCKET_SERVER_URL` | Client | Signaling server URL | (exists) |
 | `PORT` | Server | Listen port, default 8000 | (exists) |
-| `CORS_ORIGINS` | Server | Comma-separated allowed origins | 2.3 |
+| `CORS_ORIGINS` | Server | Comma-separated exact allowed origins, default `http://localhost:3000` | (exists) |
 | `LOG_LEVEL` | Server | pino level, default `info` | 2.6 |
 | `TURN_URLS` | Server | Comma-separated `turn:`/`turns:` URLs | 1.5 |
 | `TURN_SECRET` | Server | coturn `static-auth-secret`, used to mint short-lived credentials | 1.5 |

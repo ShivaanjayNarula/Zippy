@@ -351,14 +351,14 @@ Last updated: 2026-12-15.
 
 ### ADR-018: Server hardening: TypeScript, validation, rate limits, structured logs
 
-**Status.** Partly accepted: the TypeScript and shared-types parts are Accepted (2.1, [ROADMAP 2.1](./ROADMAP.md#21-migrate-the-server-to-typescript)); the rest is Proposed ([ROADMAP 2.2–2.7](./ROADMAP.md#-phase-2-harden-the-server)).
+**Status.** Partly accepted: the TypeScript, shared-types and CORS parts are Accepted (2.1, [ROADMAP 2.1](./ROADMAP.md#21-migrate-the-server-to-typescript); 2.3, [ROADMAP 2.3](./ROADMAP.md#23-cors-allowlist-from-env)); the rest is Proposed ([ROADMAP 2.2, 2.4–2.8](./ROADMAP.md#-phase-2-harden-the-server)).
 
 **Decision.**
 - **TypeScript**, strict mode, compiled with `tsc` (no bundler) to `dist/`; run with `node dist/Server/src/index.js`.
 - **Shared protocol types:** socket event names, payload types and error codes live once in repo-root `shared/protocol.ts`, imported by both packages. The server's Docker build context becomes the repo root (Render: Dockerfile path `Server/Dockerfile`, context `.`); the client imports only types from `shared/protocol.ts` through a `@shared/*` path (no `experimental.externalDir`, no `turbopack.root`; the typed Socket checks the event names). Data-channel constants stay client-only in `Client/lib/transfer/protocol.ts`. No hand-kept duplicate types.
 - **Validation:** every incoming payload checked at the boundary (`zod`, or hand-written guards). Bad input → `error` event with a stable `code`; never a silent drop.
 - **Identity:** a socket's token is bound to `socket.id` on the server; the payload's `socketId` is ignored.
-- **CORS:** `CORS_ORIGINS` env, comma-separated, shared by Express and Socket.io. Socket.io also gets an `allowRequest` origin check, because browsers don't apply CORS to WebSockets and engine.io's `cors` option never rejects a connection.
+- **CORS (Accepted, 2.3):** `CORS_ORIGINS` env, comma-separated exact origins, default `http://localhost:3000`, shared by Express and Socket.io. Socket.io also gets an `allowRequest` origin check, because browsers don't apply CORS to WebSockets and engine.io's `cors` option never rejects a connection.
 - **Rate limiting:** in-memory token buckets per IP (connections) and per socket (signaling events).
 - **Logging:** `pino` JSON logs. Never log SDP, ICE candidates or tokens at `info`.
 - **Operations:** `GET /health`; graceful shutdown on `SIGTERM`/`SIGINT`.
