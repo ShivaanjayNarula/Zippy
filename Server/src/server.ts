@@ -5,6 +5,14 @@ import cors from "cors";
 import { EVENTS } from "../../shared/protocol.js";
 import type { ClientToServerEvents, ServerToClientEvents } from "../../shared/protocol.js";
 
+export function parseCorsOrigins(value: string | undefined): string[] {
+  const origins = (value ?? "")
+    .split(",")
+    .map((o) => o.trim().replace(/\/+$/, "").toLowerCase())
+    .filter(Boolean);
+  return origins.length > 0 ? origins : ["http://localhost:3000"];
+}
+
 export function createServer({ corsOrigins }: { corsOrigins: string[] }) {
   const app = express();
 
