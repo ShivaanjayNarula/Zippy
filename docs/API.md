@@ -220,7 +220,7 @@ Receiver rules:
 | `/share` | [app/share/page.tsx](../Client/app/share/page.tsx) | Sharing UI |
 | `/share?code=<token>` | same | Pre-fills "Peer's Token" with `<token>`. The user still clicks **Connect** |
 
-Share links and QR codes have the form `https://zippy-two.vercel.app/share?code=<token>` ([ShareLink.tsx](../Client/app/ShareLink.tsx)).
+Share links and QR codes have the form `https://zippy-iota.vercel.app/share?code=<token>` ([ShareLink.tsx](../Client/app/ShareLink.tsx#L19)); see [ROADMAP B15](./ROADMAP.md#bugs-found-in-code-review).
 
 ---
 

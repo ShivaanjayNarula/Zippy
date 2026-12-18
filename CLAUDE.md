@@ -6,7 +6,7 @@ Guide for Claude Code (and humans) working in this repository. It loads in every
 
 Browser-to-browser file sharing. A small Socket.io **signaling server** introduces two browsers. Files and chat then go **directly between the browsers** over a WebRTC data channel (`simple-peer`). The server never sees file bytes, and there is no database.
 
-- Live client: https://zippy-iota.vercel.app (Vercel). `zippy-two.vercel.app` is inactive, but share links still hard-code it until B15 ([#93](https://github.com/ShivaanjayNarula/Zippy/issues/93)). Server: https://zippy-8wnu.onrender.com (Docker on Render free tier, cold starts).
+- Live client: https://zippy-iota.vercel.app (Vercel). `zippy-two.vercel.app` is inactive; share links use the live domain since B15 ([#93](https://github.com/ShivaanjayNarula/Zippy/issues/93)). Server: https://zippy-8wnu.onrender.com (Docker on Render free tier, cold starts).
 - GitHub: https://github.com/ShivaanjayNarula/Zippy
 
 ## Project facts
@@ -46,8 +46,8 @@ Read the relevant doc before changing behaviour, and **update it in the same PR*
 
 - **One roadmap item → one GitHub issue → one branch → one PR.** Don't bundle items. Issues #1–#33 (and newer ones for later items) map to roadmap items, and each item in ROADMAP.md links its issue. [#34](https://github.com/ShivaanjayNarula/Zippy/issues/34) tracks them in the recommended order; tick it when a PR merges.
 - Follow the **recommended order** in ROADMAP.md.
-  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4/B5/B6/B7/B9/B10/B11/B13, one peer module (1.0, fixes B2 and B8), security patches (5.4 A), SDP logging removal (2.6 A), the Next.js 16 / React 19 / Node 24 major upgrade (5.4 B), accessible names with stable selectors (4.6), E2E smoke (4.2 A), Vitest unit tests (4.1 A), binary frames and throttled progress (1.1), sender backpressure (1.2), receiver streaming to disk (1.3), Firefox E2E for the service-worker download path (4.2 B), CI guards (4.3 B), the SHA-256 integrity check (1.4), the "after" benchmarks (4.5 B), server TypeScript and the shared protocol (2.1, starts 4.1 B), the CORS allowlist from `CORS_ORIGINS` (2.3).
-  - Next: B15 (share links, [#93](https://github.com/ShivaanjayNarula/Zippy/issues/93)), then 1.5. 1.6 is not needed (the 1.2 gate kept simple-peer).
+  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4/B5/B6/B7/B9/B10/B11/B13/B15, one peer module (1.0, fixes B2 and B8), security patches (5.4 A), SDP logging removal (2.6 A), the Next.js 16 / React 19 / Node 24 major upgrade (5.4 B), accessible names with stable selectors (4.6), E2E smoke (4.2 A), Vitest unit tests (4.1 A), binary frames and throttled progress (1.1), sender backpressure (1.2), receiver streaming to disk (1.3), Firefox E2E for the service-worker download path (4.2 B), CI guards (4.3 B), the SHA-256 integrity check (1.4), the "after" benchmarks (4.5 B), server TypeScript and the shared protocol (2.1, starts 4.1 B), the CORS allowlist from `CORS_ORIGINS` (2.3).
+  - Next: B16 (trailing slash in `CORS_ORIGINS`, [#95](https://github.com/ShivaanjayNarula/Zippy/issues/95)), then 1.5. 1.6 is not needed (the 1.2 gate kept simple-peer).
   - If an item's dependency in this order isn't done, flag it.
 - Branch: `<type>/<id>-<slug>`, e.g. `perf/1.1-binary-chunks`. Never commit straight to `main`.
 - Issue title: `[<id>] <title>`. PR body: `Closes #<n>`, what changed, how it was tested, which docs were updated.
@@ -147,7 +147,7 @@ curl localhost:8000/   # "hello from server"
 - The wire format is binary frames (ADR-013, `lib/transfer/protocol.ts`). Control messages are JSON after the type byte; file bytes are never JSON. The sender honours backpressure (1.2, waits for `drain` and for acks, at most 8 MiB unacked); the receiver writes each file to a sink as it arrives (1.3: save picker, own service worker, or memory up to 500 MB). Keep the sink order and the ack window; they are the memory bound. The receiver also hashes as bytes arrive (1.4): at `file-end` it waits for all writes, compares the digest, then closes or aborts the sink. Keep that order.
 - v4 (1.4) is not compatible with v0.1, v2 or v3 tabs. A peer on another version is detected only if it sends `hello` (v2+); a v0.1 tab sends none and stays silent. A v2 tab streams without waiting for `file-accept`, so v4 must not reach it. Keep the `hello` shape stable in every version.
 - Peers use `trickle: false`. Only the caller passes ICE servers (`ICE_SERVERS` in `lib/transfer/peer.ts`, dead/demo TURN, no STUN), which replace simple-peer's default; the callee passes none and gets simple-peer's default STUN. Phase 1.5.
-- Known bugs: B14 in ROADMAP.md (two sessions on one machine never connect, fixed by 1.5, workaround in B14).
+- Known bugs in ROADMAP.md: B14 (two sessions on one machine never connect, fixed by 1.5, workaround in B14) and B16 (a trailing slash in `CORS_ORIGINS` refuses the live site).
 - The server trusts the `socketId` sent by the client. Never add logging of SDP, ICE candidates or tokens.
 - Toasts: `react-hot-toast` only, through the single `<AppToaster />` in the root layout. Another `<Toaster />` would show every toast twice.
 - `components/ui/` is copied shadcn/Aceternity code. Compose it rather than rewriting it, and delete anything that becomes unused.

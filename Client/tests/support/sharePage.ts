@@ -21,6 +21,12 @@ export class SharePage {
     return (await box.innerText()).trim();
   }
 
+  /** Open the "Share link" dialog and return the link shown in its field. */
+  async shareLink(): Promise<string> {
+    await this.page.getByRole("button", { name: "Share link", exact: true }).click();
+    return this.page.getByLabel("Share link URL").inputValue();
+  }
+
   /** Caller side: enter the peer's token and press Connect. */
   async connectTo(peerToken: string) {
     await this.page.getByLabel("Peer's Token").fill(peerToken);
