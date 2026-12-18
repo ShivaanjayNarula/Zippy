@@ -6,7 +6,7 @@ Guide for Claude Code (and humans) working in this repository. It loads in every
 
 Browser-to-browser file sharing. A small Socket.io **signaling server** introduces two browsers. Files and chat then go **directly between the browsers** over a WebRTC data channel (`simple-peer`). The server never sees file bytes, and there is no database.
 
-- Live client: Vercel. Share links hard-code `zippy-two.vercel.app`; `zippy-iota.vercel.app` appears only in a commented-out server line. Which one is final isn't settled yet. Server: Docker on Render free tier (cold starts).
+- Live client: https://zippy-iota.vercel.app (Vercel). `zippy-two.vercel.app` is inactive, but share links still hard-code it until B15 ([#93](https://github.com/ShivaanjayNarula/Zippy/issues/93)). Server: https://zippy-8wnu.onrender.com (Docker on Render free tier, cold starts).
 - GitHub: https://github.com/ShivaanjayNarula/Zippy
 
 ## Project facts
@@ -46,8 +46,8 @@ Read the relevant doc before changing behaviour, and **update it in the same PR*
 
 - **One roadmap item → one GitHub issue → one branch → one PR.** Don't bundle items. Issues #1–#33 (and newer ones for later items) map to roadmap items, and each item in ROADMAP.md links its issue. [#34](https://github.com/ShivaanjayNarula/Zippy/issues/34) tracks them in the recommended order; tick it when a PR merges.
 - Follow the **recommended order** in ROADMAP.md.
-  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4/B5/B6/B7/B9/B10/B11/B13, one peer module (1.0, fixes B2 and B8), security patches (5.4 A), SDP logging removal (2.6 A), the Next.js 16 / React 19 / Node 24 major upgrade (5.4 B), accessible names with stable selectors (4.6), E2E smoke (4.2 A), Vitest unit tests (4.1 A), binary frames and throttled progress (1.1), sender backpressure (1.2), receiver streaming to disk (1.3), Firefox E2E for the service-worker download path (4.2 B), CI guards (4.3 B), the SHA-256 integrity check (1.4), the "after" benchmarks (4.5 B), server TypeScript and the shared protocol (2.1, starts 4.1 B).
-  - Next: 2.3 (origin check), then 1.5. 1.6 is not needed (the 1.2 gate kept simple-peer).
+  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4/B5/B6/B7/B9/B10/B11/B13, one peer module (1.0, fixes B2 and B8), security patches (5.4 A), SDP logging removal (2.6 A), the Next.js 16 / React 19 / Node 24 major upgrade (5.4 B), accessible names with stable selectors (4.6), E2E smoke (4.2 A), Vitest unit tests (4.1 A), binary frames and throttled progress (1.1), sender backpressure (1.2), receiver streaming to disk (1.3), Firefox E2E for the service-worker download path (4.2 B), CI guards (4.3 B), the SHA-256 integrity check (1.4), the "after" benchmarks (4.5 B), server TypeScript and the shared protocol (2.1, starts 4.1 B), the CORS allowlist from `CORS_ORIGINS` (2.3).
+  - Next: B15 (share links, [#93](https://github.com/ShivaanjayNarula/Zippy/issues/93)), then 1.5. 1.6 is not needed (the 1.2 gate kept simple-peer).
   - If an item's dependency in this order isn't done, flag it.
 - Branch: `<type>/<id>-<slug>`, e.g. `perf/1.1-binary-chunks`. Never commit straight to `main`.
 - Issue title: `[<id>] <title>`. PR body: `Closes #<n>`, what changed, how it was tested, which docs were updated.
@@ -102,7 +102,7 @@ Client/   Next.js 16 App Router, React 19, TS strict, Tailwind, shadcn/ui (new-y
   bench/               Transfer benchmark (Playwright); results in bench/results/
   e2e/                 Playwright E2E smoke tests (4.2 A and B), run with npm run e2e
   playwright.config.ts Starts server + production client; projects: bench, e2e (Chrome), e2e-firefox (@firefox tests in Firefox) (ports: PW_CLIENT_PORT, PW_SERVER_PORT)
-Server/   Express + Socket.io 4 signaling server in TypeScript: src/server.ts (createServer, handlers), src/index.ts (PORT, listen), test/ (Vitest), Dockerfile (build context = repo root)
+Server/   Express + Socket.io 4 signaling server in TypeScript: src/server.ts (createServer, handlers), src/index.ts (PORT, CORS_ORIGINS, listen), test/ (Vitest), Dockerfile (build context = repo root)
 shared/   protocol.ts: Socket.io event names and payload types, imported by Client (types only) and Server (2.1)
 docs/     Project documentation (see above)
 ```
@@ -134,8 +134,8 @@ npm run typecheck && npm test   # tsc --noEmit; Vitest integration tests in Serv
 curl localhost:8000/   # "hello from server"
 ```
 
-- Env: `Client/.env` (git-ignored) needs `NEXT_PUBLIC_SOCKET_SERVER_URL=http://localhost:8000`. The server reads `PORT` (default 8000).
-- CORS is hard-coded in `Server/src/server.ts`: Express gets `["*"]` (matches nothing), Socket.io gets `"*"` (allows every origin). Moving to `CORS_ORIGINS` is ROADMAP 2.3.
+- Env: `Client/.env` (git-ignored) needs `NEXT_PUBLIC_SOCKET_SERVER_URL=http://localhost:8000`. The server reads `PORT` (default 8000) and `CORS_ORIGINS` (default `http://localhost:3000`); see [Server/.env.example](Server/.env.example).
+- CORS: `CORS_ORIGINS` (exact origins, comma-separated) is the only allow list, for Express and Socket.io (ROADMAP 2.3). Socket.io refuses a handshake with no `Origin` or an unlisted one; Express returns 403 for an unlisted `Origin`.
 - CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every PR and on pushes to `main`: client `npm ci` → lint → type-check → unit (`npm test`) → build; server `npm ci` → typecheck → build → test, and `docker build -f Server/Dockerfile .` from the repo root; the `e2e` job installs Playwright Firefox and runs `npm run e2e` (both projects); the `guards` job runs `npm run knip`, `npm run dup` and the lychee check above. Run the same commands locally before committing.
 - **E2E smoke tests exist** (`npm run e2e`, Playwright). Client unit tests exist (`npm test`, Vitest); server integration tests exist since 2.1 (`npm test` in Server, 4.1 B started). Manual check: run both apps, open `/share` in two browser windows, connect one to the other's token, accept, send a file, and compare the downloaded file.
 - Use Node 24 LTS locally (`.nvmrc` is 24; `engines` is `>=22`). Docker and CI run 24. The README's "Node v14" is wrong.

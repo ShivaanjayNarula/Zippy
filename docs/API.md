@@ -37,14 +37,14 @@ Socket.io's own transport endpoint (polling plus WebSocket upgrade). Clients don
 
 ### CORS
 
-Express and Socket.io are configured differently ([server.ts:11-28](../Server/src/server.ts#L11-L28)):
+The allowed origins come from `CORS_ORIGINS`, a comma-separated list of exact origins (`scheme://host[:port]`, lowercase, no trailing slash). Unset or empty, it defaults to `http://localhost:3000`. It is read in [index.ts](../Server/src/index.ts#L6-L10) and applied in [server.ts](../Server/src/server.ts#L11-L37):
 
 | Layer | Setting | Effect |
 |---|---|---|
-| Express (`cors`, `credentials: true`) | `origin: ["*"]` (the `localhost:3000` and `zippy-iota` entries are commented out) | In an array, `cors` compares each entry as a literal string, so `"*"` matches no origin: browsers can't read Express routes cross-origin |
-| Socket.io | `cors: { origin: "*" }` | A real wildcard: **any website can open a signaling socket** |
+| Express (`cors`, `credentials: true`) | Origin check middleware, then `cors({ origin: corsOrigins })` ([server.ts#L11-L24](../Server/src/server.ts#L11-L24)) | A request whose `Origin` isn't listed gets `403`, preflights included, with no CORS header. Requests with no `Origin` (curl, health checks) get `200`. Listed origins get `Access-Control-Allow-Origin` |
+| Socket.io | `cors: { origin: corsOrigins }` and `allowRequest` ([server.ts#L33-L37](../Server/src/server.ts#L33-L37)) | Handshakes over polling and WebSocket are refused unless `Origin` is listed. A missing `Origin` is refused too. Browsers always send `Origin` |
 
-No deployed domain is listed anywhere in the server. [ROADMAP 2.3](./ROADMAP.md#23-cors-allowlist-from-env) moves it to the `CORS_ORIGINS` env var.
+Browsers don't apply CORS to WebSockets, and engine.io's `cors` option never rejects a connection, so the `allowRequest` check is what keeps other sites off the signaling socket. [ROADMAP 2.3](./ROADMAP.md#23-cors-allowlist-from-env) added this. Render's `CORS_ORIGINS` setting is in [Server/README.md](../Server/README.md#deploy-on-render).
 
 ---
 

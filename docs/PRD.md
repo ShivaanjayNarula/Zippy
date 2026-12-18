@@ -146,7 +146,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | Privacy | No file or chat content on the server | ✅ Met | ✅ Kept; also no SDP or tokens in logs (2.6) |
 | Security | Explicit consent before connecting; DTLS-encrypted data channel | ✅ Met (WebRTC default) | ✅ Kept, plus per-file accept (1.3) |
 | Security | Server must not allow token impersonation | ❌ Server trusts client-sent socket id | ✅ Bound to `socket.id` (2.4) |
-| Security | Abuse limits on signaling | ❌ None; Socket.io accepts every origin | ✅ Rate limits, CORS allowlist from env (2.3, 2.5) |
+| Security | Abuse limits on signaling | ❌ No rate limits; ✅ CORS allowlist from `CORS_ORIGINS` (2.3) | ✅ Rate limits (2.5) |
 | Security | No known critical/high advisories in production dependencies | ✅ Client: only `ws` left (Node-only path, no fix in range). Server: 2 moderate via `nodemon` until 2.7. Dependabot on (5.4 A) |
 | Security | The user can check that nobody intercepted the connection; consent can't be clickjacked | ❌ | ✅ Safety code (3.8), `frame-ancestors 'none'` (2.8) |
 | Performance | UI stays responsive during large transfers | ⚠️ Partial: reassembly runs in a worker; frame decoding runs on the main thread (no per-chunk React state since 1.1) | ✅ No per-chunk JSON; hashing in a worker |
@@ -184,7 +184,7 @@ Landing "/" ──"Start sharing files"──► /share
 |---|---|---|
 | R1 | Public TURN relays may stop working | Cross-network transfers would then fail. Decide whether to pay for TURN (Twilio, Metered, self-hosted coturn) |
 | R2 | Large files crash low-memory mobile browsers | Mitigated in 1.3: files stream to disk; the in-memory fallback is capped at 500 MB |
-| R3 | Share links hard-code `zippy-two.vercel.app`; the deployed domain isn't recorded in the repo (`zippy-iota` appears only in a commented-out server line), and Socket.io accepts every origin | Pick one canonical domain; 3.3 builds links from `window.location.origin`, 2.3 lists allowed origins in `CORS_ORIGINS` |
+| R3 | Share links hard-code `zippy-two.vercel.app`, which is no longer active (the live client is `zippy-iota.vercel.app`) | CORS part done in 2.3: `CORS_ORIGINS` lists the allowed origins. Share links: B15 ([#93](https://github.com/ShivaanjayNarula/Zippy/issues/93)); 3.3 builds links from `window.location.origin` |
 | Q1 | Should tokens persist across reloads? | Better for repeat pairs, but tokens become linkable |
 | Q2 | Is "same network only" the intended positioning, or a TURN workaround? | Affects marketing copy and infrastructure spend |
 | Q3 | Should a receiver be able to auto-accept from a known peer? | Convenience vs consent |
@@ -192,7 +192,7 @@ Landing "/" ──"Start sharing files"──► /share
 | R5 | TURN relaying costs bandwidth | Track how many sessions relay ([§7](#7-success-metrics)); cap or rate-limit if costs grow |
 | R6 | Short room codes are guessable | Rate-limit lookups, expire codes, keep explicit accept ([ADR-019](./Technical_Decisions.md#adr-019-server-issued-short-room-codes)) |
 | R7 | The v2 data channel protocol is not compatible with v0.1 | Both peers load the same deployed client; `hello {v}` detects a stale tab. The server must accept old and new socket events for one release ([API.md §7.2](./API.md#72-socketio-v2)) |
-| Q4 | Which domain is canonical for the live demo: `zippy-iota` or `zippy-two`? | Needed for 3.3 and the README (5.3) |
+| Q4 | ✅ Answered: `zippy-iota.vercel.app` is the live demo; `zippy-two` is inactive (share links move in B15, #93) | Needed for 3.3 and the README (5.3) |
 | Q5 | Next 15 (as planned) or straight to Next 16? | **Answered:** Next 16.5 (5.4 B) |
 | R8 | The safety code (3.8) only protects users who compare it | Keep it visible but unobtrusive, with one line on when to compare |
 | R9 | Moving shared types to a repo-root `shared/` changes both deploy setups (Render build context, Vercel files outside the root) | Verify both deploys in the 2.1 PR ([ADR-018](./Technical_Decisions.md#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs)) |
