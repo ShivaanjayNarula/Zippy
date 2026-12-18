@@ -26,8 +26,9 @@
    npm install
    ```
 
-3. Start the server:
+3. Build and start the server:
    ```bash
+   npm run build
    npm start
    ```
 

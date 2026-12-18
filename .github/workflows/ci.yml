@@ -101,7 +101,7 @@ jobs:
           path: Client/test-results/
 
   server:
-    name: Server (install, syntax check)
+    name: Server (type-check, build, test, docker)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -117,8 +117,18 @@ jobs:
 
       - run: npm ci
 
-      - name: Syntax check
-        run: node --check index.js
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        run: npm test
+
+      - name: Docker build (repo-root context)
+        run: docker build -f Server/Dockerfile .
+        working-directory: .
 
   guards:
     name: Guards (unused code, duplication, links)

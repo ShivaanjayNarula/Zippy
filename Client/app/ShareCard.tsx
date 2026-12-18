@@ -36,6 +36,8 @@ import { copyText } from "./copyText";
 import { useSearchParams } from "next/navigation";
 import { LoadingDots } from "@/components/ui/dots";
 import { EyeCatchingButton_v1 } from "@/components/ui/shimmerButton";
+import type Peer from "simple-peer";
+import type { SignalingPayload, CallAcceptedPayload } from "@shared/protocol";
 
 const ShareCard = () => {
   const userDetails = useSocket();
@@ -114,19 +116,19 @@ const ShareCard = () => {
     const register = () => {
       setuserId(userDetails.userId);
       userDetails.socket.emit("details", {
-        socketId: userDetails.socket.id,
+        socketId: userDetails.socket.id!,
         uniqueId: userDetails.userId,
       });
     };
-    const onSignaling = (data: any) => {
+    const onSignaling = (data: SignalingPayload) => {
       setacceptCaller(true);
       setsignalingData(data);
       setpartnerId(data.from);
     };
-    const onCallAccepted = (data: any) => {
+    const onCallAccepted = (data: CallAcceptedPayload) => {
       const peer = peerRef.current?.peer;
       if (!peer || peer.destroyed) return;
-      peer.signal(data.signalData);
+      peer.signal(data.signalData as Peer.SignalData);
       setterminateCall(true);
     };
     userDetails.socket.on("connect", register);

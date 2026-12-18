@@ -1,0 +1,108 @@
+import type { AddressInfo } from "node:net";
+import { io as connect, type Socket } from "socket.io-client";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { ClientToServerEvents, ServerToClientEvents } from "../../shared/protocol.js";
+import { createServer } from "../src/server.js";
+
+type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
+
+let app: ReturnType<typeof createServer>;
+let url: string;
+let clients: Client[] = [];
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function client(uniqueId?: string): Promise<Client> {
+  const c: Client = connect(url, { forceNew: true, transports: ["websocket"] });
+  clients.push(c);
+  await new Promise<void>((r) => c.on("connect", r));
+  if (uniqueId) {
+    c.emit("details", { socketId: c.id!, uniqueId });
+    await wait(50);
+  }
+  return c;
+}
+
+const once = <T>(c: Client, ev: "signaling" | "callAccepted") =>
+  new Promise<T>((r) => (c as Socket).once(ev, r));
+
+beforeEach(async () => {
+  app = createServer();
+  await new Promise<void>((r) => app.httpServer.listen(0, r));
+  url = `http://localhost:${(app.httpServer.address() as AddressInfo).port}`;
+});
+
+afterEach(async () => {
+  clients.forEach((c) => c.close());
+  clients = [];
+  await app.io.close();
+});
+
+describe("signaling server", () => {
+  it("GET / returns hello", async () => {
+    const res = await fetch(url);
+    expect(await res.text()).toBe("hello from server");
+  });
+
+  it("send-signal relays signaling to the token's socket", async () => {
+    const a = await client("A");
+    const b = await client("B");
+    const got = once<unknown>(b, "signaling");
+    a.emit("send-signal", { from: "A", signalData: { x: 1 }, to: "B" });
+    expect(await got).toEqual({ from: "A", signalData: { x: 1 }, to: "B" });
+  });
+
+  it("accept-signal relays callAccepted", async () => {
+    const a = await client("A");
+    const b = await client("B");
+    const got = once<unknown>(a, "callAccepted");
+    b.emit("accept-signal", { signalData: { y: 2 }, to: "A" });
+    expect(await got).toEqual({ signalData: { y: 2 }, to: "A" });
+  });
+
+  it("unknown token delivers nothing", async () => {
+    const a = await client("A");
+    const b = await client("B");
+    let received = false;
+    (b as Socket).on("signaling", () => (received = true));
+    (a as Socket).on("signaling", () => (received = true));
+    a.emit("send-signal", { from: "A", signalData: {}, to: "nobody" });
+    await wait(150);
+    expect(received).toBe(false);
+  });
+
+  it("B11: a late disconnect of the old socket keeps the reconnected token", async () => {
+    const old = await client("A");
+    const fresh = await client("A");
+    const b = await client("B");
+    old.close();
+    await wait(150);
+    const got = once<unknown>(fresh, "signaling");
+    b.emit("send-signal", { from: "B", signalData: {}, to: "A" });
+    expect(await got).toEqual({ from: "B", signalData: {}, to: "A" });
+  });
+
+  it("details with a new token re-registers the socket under it", async () => {
+    const a = await client("A");
+    const b = await client("B");
+    a.emit("details", { socketId: a.id!, uniqueId: "A2" });
+    await wait(50);
+    const got = once<unknown>(a, "signaling");
+    b.emit("send-signal", { from: "B", signalData: {}, to: "A2" });
+    expect(await got).toEqual({ from: "B", signalData: {}, to: "A2" });
+  });
+
+  it("signaling reaches only the target socket", async () => {
+    const a = await client("A");
+    const b = await client("B");
+    const c = await client("C");
+    let leaked = false;
+    (c as Socket).on("signaling", () => (leaked = true));
+    (a as Socket).on("signaling", () => (leaked = true));
+    const got = once<unknown>(b, "signaling");
+    a.emit("send-signal", { from: "A", signalData: {}, to: "B" });
+    await got;
+    await wait(100);
+    expect(leaked).toBe(false);
+  });
+});
