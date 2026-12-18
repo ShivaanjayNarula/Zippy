@@ -37,7 +37,7 @@ Socket.io's own transport endpoint (polling plus WebSocket upgrade). Clients don
 
 ### CORS
 
-Express and Socket.io are configured differently ([index.js:10-33](../Server/index.js#L10-L33)):
+Express and Socket.io are configured differently ([server.ts:11-28](../Server/src/server.ts#L11-L28)):
 
 | Layer | Setting | Effect |
 |---|---|---|
@@ -51,6 +51,8 @@ No deployed domain is listed anywhere in the server. [ROADMAP 2.3](./ROADMAP.md#
 ## 2. Socket.io API
 
 Namespace `/`, Socket.io v4. There is no authentication; any client that can connect can use every event.
+
+Event names and payload types are defined once in [shared/protocol.ts](../shared/protocol.ts) (2.1). The server and the client both import them, so keep this section in step with that file.
 
 ### Identifiers
 

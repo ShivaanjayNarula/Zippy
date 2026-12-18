@@ -46,8 +46,8 @@ Read the relevant doc before changing behaviour, and **update it in the same PR*
 
 - **One roadmap item → one GitHub issue → one branch → one PR.** Don't bundle items. Issues #1–#33 (and newer ones for later items) map to roadmap items, and each item in ROADMAP.md links its issue. [#34](https://github.com/ShivaanjayNarula/Zippy/issues/34) tracks them in the recommended order; tick it when a PR merges.
 - Follow the **recommended order** in ROADMAP.md.
-  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4/B5/B6/B7/B9/B10/B11/B13, one peer module (1.0, fixes B2 and B8), security patches (5.4 A), SDP logging removal (2.6 A), the Next.js 16 / React 19 / Node 24 major upgrade (5.4 B), accessible names with stable selectors (4.6), E2E smoke (4.2 A), Vitest unit tests (4.1 A), binary frames and throttled progress (1.1), sender backpressure (1.2), receiver streaming to disk (1.3), Firefox E2E for the service-worker download path (4.2 B), CI guards (4.3 B), the SHA-256 integrity check (1.4), and the "after" benchmarks (4.5 B).
-  - Next: 2.1 (server TypeScript), then 2.3 (origin check), then 1.5. 1.6 is not needed (the 1.2 gate kept simple-peer).
+  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4/B5/B6/B7/B9/B10/B11/B13, one peer module (1.0, fixes B2 and B8), security patches (5.4 A), SDP logging removal (2.6 A), the Next.js 16 / React 19 / Node 24 major upgrade (5.4 B), accessible names with stable selectors (4.6), E2E smoke (4.2 A), Vitest unit tests (4.1 A), binary frames and throttled progress (1.1), sender backpressure (1.2), receiver streaming to disk (1.3), Firefox E2E for the service-worker download path (4.2 B), CI guards (4.3 B), the SHA-256 integrity check (1.4), the "after" benchmarks (4.5 B), server TypeScript and the shared protocol (2.1, starts 4.1 B).
+  - Next: 2.3 (origin check), then 1.5. 1.6 is not needed (the 1.2 gate kept simple-peer).
   - If an item's dependency in this order isn't done, flag it.
 - Branch: `<type>/<id>-<slug>`, e.g. `perf/1.1-binary-chunks`. Never commit straight to `main`.
 - Issue title: `[<id>] <title>`. PR body: `Closes #<n>`, what changed, how it was tested, which docs were updated.
@@ -102,7 +102,8 @@ Client/   Next.js 16 App Router, React 19, TS strict, Tailwind, shadcn/ui (new-y
   bench/               Transfer benchmark (Playwright); results in bench/results/
   e2e/                 Playwright E2E smoke tests (4.2 A and B), run with npm run e2e
   playwright.config.ts Starts server + production client; projects: bench, e2e (Chrome), e2e-firefox (@firefox tests in Firefox) (ports: PW_CLIENT_PORT, PW_SERVER_PORT)
-Server/   Express + Socket.io 4 signaling server, one file: index.js (~90 lines), Dockerfile
+Server/   Express + Socket.io 4 signaling server in TypeScript: src/server.ts (createServer, handlers), src/index.ts (PORT, listen), test/ (Vitest), Dockerfile (build context = repo root)
+shared/   protocol.ts: Socket.io event names and payload types, imported by Client (types only) and Server (2.1)
 docs/     Project documentation (see above)
 ```
 
@@ -127,14 +128,16 @@ docker run --rm -v "$PWD":/repo -w /repo lycheeverse/lychee:latest --offline --i
 
 # Server (http://localhost:8000)
 cd Server && npm install
-npm start              # runs nodemon (also in Docker, see ROADMAP 2.7)
+npm run dev            # nodemon: rebuilds and restarts on change (src, shared)
+npm run build && npm start   # tsc to Server/dist, then node dist/Server/src/index.js (also in Docker, see ROADMAP 2.7)
+npm run typecheck && npm test   # tsc --noEmit; Vitest integration tests in Server/test
 curl localhost:8000/   # "hello from server"
 ```
 
 - Env: `Client/.env` (git-ignored) needs `NEXT_PUBLIC_SOCKET_SERVER_URL=http://localhost:8000`. The server reads `PORT` (default 8000).
-- CORS is hard-coded in `Server/index.js`: Express gets `["*"]` (matches nothing), Socket.io gets `"*"` (allows every origin). Moving to `CORS_ORIGINS` is ROADMAP 2.3.
-- CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every PR and on pushes to `main`: client `npm ci` → lint → type-check → unit (`npm test`) → build; server `npm ci` → `node --check`; the `e2e` job installs Playwright Firefox and runs `npm run e2e` (both projects); the `guards` job runs `npm run knip`, `npm run dup` and the lychee check above. Run the same commands locally before committing.
-- **E2E smoke tests exist** (`npm run e2e`, Playwright). Client unit tests exist (`npm test`, Vitest); server ones come with 4.1 B. Manual check: run both apps, open `/share` in two browser windows, connect one to the other's token, accept, send a file, and compare the downloaded file.
+- CORS is hard-coded in `Server/src/server.ts`: Express gets `["*"]` (matches nothing), Socket.io gets `"*"` (allows every origin). Moving to `CORS_ORIGINS` is ROADMAP 2.3.
+- CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every PR and on pushes to `main`: client `npm ci` → lint → type-check → unit (`npm test`) → build; server `npm ci` → typecheck → build → test, and `docker build -f Server/Dockerfile .` from the repo root; the `e2e` job installs Playwright Firefox and runs `npm run e2e` (both projects); the `guards` job runs `npm run knip`, `npm run dup` and the lychee check above. Run the same commands locally before committing.
+- **E2E smoke tests exist** (`npm run e2e`, Playwright). Client unit tests exist (`npm test`, Vitest); server integration tests exist since 2.1 (`npm test` in Server, 4.1 B started). Manual check: run both apps, open `/share` in two browser windows, connect one to the other's token, accept, send a file, and compare the downloaded file.
 - Use Node 24 LTS locally (`.nvmrc` is 24; `engines` is `>=22`). Docker and CI run 24. The README's "Node v14" is wrong.
 
 ## Gotchas
@@ -149,7 +152,7 @@ curl localhost:8000/   # "hello from server"
 - Toasts: `react-hot-toast` only, through the single `<AppToaster />` in the root layout. Another `<Toaster />` would show every toast twice.
 - `components/ui/` is copied shadcn/Aceternity code. Compose it rather than rewriting it, and delete anything that becomes unused.
 - Lockfiles: write them with CI's npm (11.19.x, `npx -y npm@11.19.1 install`); older npm (e.g. 11.5) leaves out optional platform entries (e.g. `lightningcss` bindings) and CI's `npm ci` then fails.
-- Dependencies: client `npm audit --omit=dev` reports only `ws` (via socket.io-client → engine.io-client; Node-only path, browsers use native WebSocket; no fix in range). Server reports 2 moderate (`minimatch` via `nodemon`; no in-range fix; nodemon moves to dev in 2.7). `images.unoptimized` stays on by choice. Don't add packages with known advisories.
+- Dependencies: client `npm audit --omit=dev` reports only `ws` (via socket.io-client → engine.io-client; Node-only path, browsers use native WebSocket; no fix in range). Server: `nodemon` is a dev dependency since 2.1, so `npm audit --omit=dev` reports 0; the 2 moderate `minimatch` advisories (via `nodemon`, dev tree only) have no in-range fix. `images.unoptimized` stays on by choice. Don't add packages with known advisories.
 
 ## graphify
 
@@ -234,7 +237,7 @@ Spawn general-purpose sub-agents with these models; no forks. Where the karpathy
 | `architect` | `opus` | Item review |
 | `docs` | `haiku` | Update `docs/` for the item |
 
-**developer**: Invoke the karpathy-guidelines skill first. Read the doc sections in the brief, then only the code you need (graphify first). Build only what the brief asks; reuse, don't duplicate. Change existing code only where the brief lists it, keeping its behaviour. No comments unless the logic is non-obvious; no commented-out code, TODOs or debug logs; never drop validation or error handling to save lines. Unclear point, new package or change outside the task → stop and return a QUESTION. Never edit tests to make them pass. Run `npm run lint`, `npm run typecheck` and `npm run build` (client) or `node --check` (server) once; no test runs. Run `graphify update .` after changes. No commits, no secrets.
+**developer**: Invoke the karpathy-guidelines skill first. Read the doc sections in the brief, then only the code you need (graphify first). Build only what the brief asks; reuse, don't duplicate. Change existing code only where the brief lists it, keeping its behaviour. No comments unless the logic is non-obvious; no commented-out code, TODOs or debug logs; never drop validation or error handling to save lines. Unclear point, new package or change outside the task → stop and return a QUESTION. Never edit tests to make them pass. Run `npm run lint`, `npm run typecheck` and `npm run build` in `Client/` once, or `npm run typecheck` and `npm run build` in `Server/`; no test runs. Run `graphify update .` after changes. No commits, no secrets.
 
 **qa**: Invoke the karpathy-guidelines skill first. Check the change against the brief, the acceptance criteria and the docs, not the code. Where a test setup exists (Vitest, Playwright E2E, `tests/support/`), write tests there: success path, each rule, error and edge cases (disconnects, reconnects, own token, empty and large files), and cleanup of listeners/timers/workers. Run lint, type-check, build and the full suite once; report failures only. For transfer-engine changes run `npm run bench` and compare with docs/Benchmarks.md. Where no tests exist yet, do the manual two-window check and compare the downloaded file. Any existing check that now fails is a defect. Review uncommitted changes (on re-check: only the unstaged fix diff): nothing beyond the brief, no unlisted changes to existing code, no duplication, no needless comments, Engineering principles met. Write results and numbered defects (steps, expected, actual, file hint) in the progress file's QA section; after PASS, shrink it to one line. Never weaken an assertion; a flaky test is a defect.
 

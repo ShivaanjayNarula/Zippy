@@ -20,7 +20,7 @@ flowchart LR
         WB["Save sink<br/>(sink.ts)"]
     end
 
-    S["Signaling server<br/>Express + Socket.io<br/>(Server/index.js)"]
+    S["Signaling server<br/>Express + Socket.io<br/>(Server/src/server.ts)"]
     T["STUN / TURN servers<br/>(public, hard-coded)"]
 
     UIA <-- "Socket.io (WebSocket)<br/>details, send-signal, accept-signal" --> S
@@ -35,8 +35,8 @@ flowchart LR
 | Concern | Where it happens |
 |---|---|
 | Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L39-L41)) |
-| Discovery / signaling | Socket.io server, in-memory maps ([index.js](../Server/index.js#L36-L86)) |
-| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L380-L466) sender, [#L156-L296](../Client/app/ShareCard.tsx#L156-L296) receiver) |
+| Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L31-L85)) |
+| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L382-L468) sender, [#L158-L298](../Client/app/ShareCard.tsx#L158-L298) receiver) |
 | File saving | Streamed to disk through `lib/transfer/sink.ts`: save picker (File System Access), else a same-origin service-worker download, else an in-memory Blob up to 500 MB ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)) |
 | Chat | Same WebRTC data channel, sent through the same `peer.write` queue as file chunks ([Chat.tsx](../Client/app/Chat.tsx)) |
 | Persistence | None. See [Database.md](./Database.md) |
@@ -72,8 +72,11 @@ Zippy/
 │   ├── e2e/                    Playwright E2E smoke tests (ROADMAP 4.2 A), run with `npm run e2e`
 │   └── playwright.config.ts    Starts the server and a production client; projects: bench, e2e (ports: PW_CLIENT_PORT, PW_SERVER_PORT)
 ├── Server/                     Socket.io signaling server, deployed via Docker (Render.com)
-│   ├── index.js                Whole server (~90 lines)
+│   ├── src/server.ts           createServer(): Express, Socket.io and the handlers (~90 lines)
+│   ├── src/index.ts            Reads PORT and listens
+│   ├── test/                   Vitest + socket.io-client integration tests
 │   └── Dockerfile
+├── shared/                     Socket.io event names and payload types, shared by Client and Server (2.1)
 └── docs/                       This documentation
 ```
 
@@ -109,7 +112,7 @@ RootLayout (ThemeProvider, Navbar, AppToaster: react-hot-toast outlet + cold-sta
 
 ## 4. Backend (Server)
 
-**Stack:** Node.js 24 (`node:24-alpine` in Docker), Express 4, Socket.io 4.8, `cors`, `dotenv`.
+**Stack:** Node.js 24 (`node:24-alpine` in Docker), TypeScript (strict, `tsc` to `dist/`), Express 4, Socket.io 4.8, `cors`, `dotenv`. `createServer()` in [server.ts](../Server/src/server.ts) builds the HTTP server, Socket.io and the handlers without listening; [index.ts](../Server/src/index.ts) reads `PORT` and listens. Event names and payload types come from [shared/protocol.ts](../shared/protocol.ts).
 
 The server has one HTTP route (`GET /`) and one Socket.io namespace (`/`). It does three things:
 
@@ -193,7 +196,7 @@ Render's free plan sleeps idle services, so the first socket connection after id
 | `PORT` | Server | `8000` | HTTP/Socket.io listen port |
 | `NODE_ENV` | Server | none | Only passed to `dotenv`'s `silent` option |
 
-CORS is hard-coded in [index.js](../Server/index.js#L10-L33): Express gets `["*"]`, which matches no origin (in an array, `cors` compares entries as literal strings); Socket.io gets `origin: "*"`, which allows every origin. See [API.md §1](./API.md#cors).
+CORS is hard-coded in [server.ts](../Server/src/server.ts#L11-L28): Express gets `["*"]`, which matches no origin (in an array, `cors` compares entries as literal strings); Socket.io gets `origin: "*"`, which allows every origin. See [API.md §1](./API.md#cors).
 
 ## 8. Scaling and limits
 
@@ -303,7 +306,7 @@ Zippy/
 └── docs/
 ```
 
-`lib/transfer/peer.ts` (1.0), `protocol.ts` and `progress.ts` (1.1), and `sink.ts` (1.3) exist now. `shared/protocol.ts` is decided ([ROADMAP](./ROADMAP.md) 2.1). Other module names under `lib/transfer/` and `Server/src/` are suggestions; the PRs that create them decide.
+`lib/transfer/peer.ts` (1.0), `protocol.ts` and `progress.ts` (1.1), and `sink.ts` (1.3) exist now. `shared/protocol.ts`, `Server/src/server.ts`, `index.ts` and `Server/test/` (2.1) exist now. Other module names under `lib/transfer/` and `Server/src/` are suggestions; the PRs that create them decide.
 
 ### 9.4 Configuration after the plan
 

@@ -35,7 +35,7 @@ npm run bench                # 10 MB ×3, 100 MB ×3, 1 GB ×1 — about 8 minut
 ```
 
 - Needs **Google Chrome** installed (see Troubleshooting). Ports **3000** and **8000** must be free, or set `PW_CLIENT_PORT` / `PW_SERVER_PORT` (table below). Stop `npm run dev`, because Playwright would reuse a running dev server and the numbers would be meaningless.
-- Playwright builds and starts a **production** client (`next build && next start`) and the server (`node index.js`), from [playwright.config.ts](../Client/playwright.config.ts).
+- Playwright builds and starts a **production** client (`next build && next start`) and the server (`npm run build && npm run start` in `Server/`, which runs `dist/Server/src/index.js`), from [playwright.config.ts](../Client/playwright.config.ts).
 - Results go to `Client/bench/results/<label>.json` (every run, plus environment) and `<label>.md` (the table).
 
 | Env var | Default | Meaning |

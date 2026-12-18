@@ -23,17 +23,17 @@ Payload types are in [API.md](./API.md).
 
 | Event | Direction | Emitted in | Handled in | Used by client? |
 |---|---|---|---|---|
-| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:127](../Client/app/ShareCard.tsx#L127) | ✅ |
-| `details` | C → S | [ShareCard.tsx:111](../Client/app/ShareCard.tsx#L111) | [index.js:52](../Server/index.js#L52) | ✅ |
-| `send-signal` | C → S | [ShareCard.tsx:311](../Client/app/ShareCard.tsx#L311) | [index.js:60](../Server/index.js#L60) | ✅ |
-| `signaling` | S → C | [index.js:63](../Server/index.js#L63) | [ShareCard.tsx:128](../Client/app/ShareCard.tsx#L128) | ✅ |
-| `accept-signal` | C → S | [ShareCard.tsx:317](../Client/app/ShareCard.tsx#L317) | [index.js:70](../Server/index.js#L70) | ✅ |
-| `callAccepted` | S → C | [index.js:73](../Server/index.js#L73) | [ShareCard.tsx:129](../Client/app/ShareCard.tsx#L129) | ✅ |
-| `disconnect` | built-in, server | socket.io | [index.js:79](../Server/index.js#L79) | ✅ |
-| `joinRoom` | C → S | none | [index.js:41](../Server/index.js#L41) | ❌ dead code |
-| `ack` | S → C | [index.js:44](../Server/index.js#L44) | none | ❌ dead code |
-| `message` | C → S | none | [index.js:47](../Server/index.js#L47) | ❌ dead code |
-| `roomMsg` | S → C (room) | [index.js:49](../Server/index.js#L49) | none | ❌ dead code |
+| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:134](../Client/app/ShareCard.tsx#L134) | ✅ |
+| `details` | C → S | [ShareCard.tsx:118](../Client/app/ShareCard.tsx#L118) | [server.ts:50](../Server/src/server.ts#L50) | ✅ |
+| `send-signal` | C → S | [ShareCard.tsx:341](../Client/app/ShareCard.tsx#L341) | [server.ts:58](../Server/src/server.ts#L58) | ✅ |
+| `signaling` | S → C | [server.ts:61](../Server/src/server.ts#L61) | [ShareCard.tsx:135](../Client/app/ShareCard.tsx#L135) | ✅ |
+| `accept-signal` | C → S | [ShareCard.tsx:347](../Client/app/ShareCard.tsx#L347) | [server.ts:68](../Server/src/server.ts#L68) | ✅ |
+| `callAccepted` | S → C | [server.ts:71](../Server/src/server.ts#L71) | [ShareCard.tsx:136](../Client/app/ShareCard.tsx#L136) | ✅ |
+| `disconnect` | built-in, server | socket.io | [server.ts:77](../Server/src/server.ts#L77) | ✅ |
+| `joinRoom` | C → S | none | [server.ts:38](../Server/src/server.ts#L38) | ❌ dead code |
+| `ack` | S → C | [server.ts:41](../Server/src/server.ts#L41) | none | ❌ dead code |
+| `message` | C → S | none | [server.ts:44](../Server/src/server.ts#L44) | ❌ dead code |
+| `roomMsg` | S → C (room) | [server.ts:47](../Server/src/server.ts#L47) | none | ❌ dead code |
 
 ### Server-side effects
 
