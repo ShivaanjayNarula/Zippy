@@ -39,6 +39,14 @@ import { EyeCatchingButton_v1 } from "@/components/ui/shimmerButton";
 import type Peer from "simple-peer";
 import type { SignalingPayload, CallAcceptedPayload, IceServer } from "@shared/protocol";
 
+type PendingOffer = {
+  from: string;
+  offer: Peer.SignalData;
+  queue: Peer.SignalData[];
+  claimed: boolean;
+  connection?: PeerConnection;
+};
+
 const ShareCard = () => {
   const userDetails = useSocket();
   const [partnerId, setpartnerId] = useState("");
@@ -47,9 +55,9 @@ const ShareCard = () => {
   const [currentConnection, setcurrentConnection] = useState(false);
   const peerRef = useRef<PeerConnection | undefined>(undefined);
   const sendingRef = useRef(false);
-  // Callee: signals from the offering caller; null until an offer arrives, then queued until Accept.
-  const pendingSignals = useRef<{ from: string; queue: Peer.SignalData[] } | null>(null);
-  const accepted = useRef(false);
+  // Callee: the offering caller's offer; candidates queue until Accept, then go to its connection.
+  const pendingSignals = useRef<PendingOffer | null>(null);
+  const unmounted = useRef(false);
   const [userId, setuserId] = useState<any>();
   const [signalingData, setsignalingData] = useState<any>();
   const [acceptCaller, setacceptCaller] = useState(false);
@@ -116,6 +124,7 @@ const ShareCard = () => {
   }
 
   useEffect(() => {
+    unmounted.current = false;
     const register = () => {
       setuserId(userDetails.userId);
       userDetails.socket.emit("details", {
@@ -126,14 +135,14 @@ const ShareCard = () => {
     const onSignaling = (data: SignalingPayload) => {
       const signal = data.signalData as Peer.SignalData;
       if (signal.type === "offer") {
-        pendingSignals.current = { from: data.from, queue: [] };
-        accepted.current = false;
+        pendingSignals.current = { from: data.from, offer: signal, queue: [], claimed: false };
         setacceptCaller(true);
         setsignalingData(data);
         setpartnerId(data.from);
       } else if (pendingSignals.current?.from === data.from) {
-        if (accepted.current) peerRef.current?.peer.signal(signal);
-        else pendingSignals.current.queue.push(signal);
+        const { connection, queue } = pendingSignals.current;
+        if (!connection) queue.push(signal);
+        else if (!connection.peer.destroyed) connection.peer.signal(signal);
       }
     };
     const onCallAccepted = (data: CallAcceptedPayload) => {
@@ -155,6 +164,7 @@ const ShareCard = () => {
       userDetails.socket.off("connect", register);
       userDetails.socket.off("signaling", onSignaling);
       userDetails.socket.off("callAccepted", onCallAccepted);
+      unmounted.current = true;
       peerRef.current?.peer.destroy();
       abortIncoming();
     };
@@ -336,12 +346,13 @@ const ShareCard = () => {
     });
   };
 
-  const startPeer = async (initiator: boolean): Promise<PeerConnection> => {
+  const startPeer = async (initiator: boolean, pending?: PendingOffer): Promise<PeerConnection | undefined> => {
     const iceServers = await userDetails.socket
       .timeout(5000)
       .emitWithAck("ice-servers")
       .then((response) => response.iceServers as IceServer[] | undefined)
       .catch(() => undefined);
+    if (unmounted.current || (pending && pendingSignals.current !== pending)) return undefined;
     const connection = createPeer({ initiator, iceServers });
     const previous = peerRef.current;
     peerRef.current = connection;
@@ -375,6 +386,7 @@ const ShareCard = () => {
 
     peer.on("close", () => {
       if (peerRef.current !== connection) return;
+      if (pendingSignals.current?.connection === connection) pendingSignals.current = null;
       abortIncoming();
       downloadProgress.reset();
       setawaitingAccept(false);
@@ -400,11 +412,15 @@ const ShareCard = () => {
   };
 
   const acceptUser = async () => {
-    const connection = await startPeer(false);
     const pending = pendingSignals.current;
-    connection.peer.signal(signalingData.signalData);
-    pending?.queue.forEach((signal) => connection.peer.signal(signal));
-    accepted.current = true;
+    if (!pending || pending.claimed) return;
+    pending.claimed = true;
+    setacceptCaller(false);
+    const connection = await startPeer(false, pending);
+    if (!connection) return;
+    pending.connection = connection;
+    connection.peer.signal(pending.offer);
+    pending.queue.forEach((signal) => connection.peer.signal(signal));
   };
 
   const handleConnectionMaking = () => {

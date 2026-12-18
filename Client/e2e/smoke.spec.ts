@@ -246,6 +246,32 @@ test("connect clicked twice still pairs", async ({ unpairedPeers: { a, b } }) =>
   await expect(a.page.getByText(/disconnected/)).toHaveCount(0);
 });
 
+test("accept clicked twice still pairs and a file transfers (1.5)", async ({ unpairedPeers: { a, b } }) => {
+  const [aToken, bToken] = await Promise.all([a.token(), b.token()]);
+  await a.connectTo(bToken);
+  await b.acceptIncomingTwice();
+  await Promise.all([a.waitUntilConnected(bToken), b.waitUntilConnected(aToken)]);
+  await sendAndExpectSaved(a, b, await randomFile(1));
+});
+
+test("after terminate, pairing with another peer works (1.5)", async ({ browser, baseURL, peers: { a, b } }) => {
+  const pageErrors: string[] = [];
+  const c = await newPeer(browser, baseURL!, "C", pageErrors, "save");
+  try {
+    await c.share.open();
+    await a.terminate();
+    await Promise.all([a.waitUntilDisconnected(), b.waitUntilDisconnected()]);
+    await pair(a, c.share);
+    await a.sendMessage("to C");
+    await c.share.waitForMessage("to C");
+    await b.page.waitForTimeout(1000); // stale signals for B would surface here
+    await expect(b.page.getByText("Connected to")).toHaveCount(0);
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await c.close();
+  }
+});
+
 test("trickle ICE: one incoming prompt, and a late Accept still connects (1.5)", async ({ unpairedPeers: { a, b } }) => {
   const [aToken, bToken] = await Promise.all([a.token(), b.token()]);
   await a.connectTo(bToken);
