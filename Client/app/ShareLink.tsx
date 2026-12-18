@@ -16,7 +16,7 @@ import { copyText } from "./copyText";
 import { useTheme } from "next-themes";
 
 // Single source for share links. ROADMAP 3.3 (#16) switches this to window.location.origin.
-const SHARE_BASE_URL = "https://zippy-two.vercel.app";
+const SHARE_BASE_URL = "https://zippy-iota.vercel.app";
 
 const buildShareUrl = (code: string) =>
   `${SHARE_BASE_URL}/share?code=${encodeURIComponent(code)}`;

@@ -348,3 +348,8 @@ test("one corrupted byte is caught, nothing is kept, next transfer works", async
 test("one corrupted byte is caught on the service-worker path", { tag: "@firefox" }, async ({ corruptSwPeers: { a, b } }) => {
   await sendCorruptedAndExpectDamage(a, b, await randomFile(1));
 });
+
+test("share dialog link points at the live domain with the token", async ({ unpairedPeers: { a } }) => {
+  const token = await a.token();
+  expect(await a.shareLink()).toBe(`https://zippy-iota.vercel.app/share?code=${token}`);
+});
