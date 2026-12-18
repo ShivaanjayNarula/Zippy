@@ -5,7 +5,7 @@ Architecture Decision Records (ADRs) for Zippy.
 - **ADR-001 to ADR-012** describe the code as it is today (v0.1). The project didn't record decisions as it went, so these were **reconstructed from the code**.
 - **ADR-013 onwards** are **proposed** decisions for the improvement plan in [ROADMAP.md](./ROADMAP.md). When the PR that implements one is merged, change its status to *Accepted* and mark the ADR it replaces as *Superseded*.
 
-Last updated: 2026-12-15.
+Last updated: 2026-12-19.
 
 | ADR | Decision | Status |
 |---|---|---|
@@ -14,10 +14,10 @@ Last updated: 2026-12-15.
 | [003](#adr-003-socketio-for-signaling) | Socket.io for signaling | Accepted |
 | [004](#adr-004-client-generated-nanoid-tokens-as-identity) | Client-generated nanoid tokens as identity | To be replaced by [019](#adr-019-server-issued-short-room-codes) + [018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs) |
 | [005](#adr-005-json-encoded-chunks-on-the-data-channel) | JSON-encoded chunks on the data channel | To be replaced by [013](#adr-013-binary-frames-with-a-typed-control-envelope) |
-| [006](#adr-006-non-trickle-ice) | Non-trickle ICE | To be replaced by [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) |
+| [006](#adr-006-non-trickle-ice) | Non-trickle ICE | Superseded by [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) (1.5) |
 | [007](#adr-007-web-worker-for-chunk-reassembly) | Web Worker for chunk reassembly | Superseded by [015](#adr-015-stream-received-files-to-disk) (1.3) |
 | [008](#adr-008-in-memory-server-state-no-database) | In-memory server state, no database | Accepted |
-| [009](#adr-009-hard-coded-public-turn-servers) | Hard-coded public TURN servers | To be replaced by [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) |
+| [009](#adr-009-hard-coded-public-turn-servers) | Hard-coded public TURN servers | Superseded by [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) (1.5) |
 | [010](#adr-010-nextjs-app-router-with-shadcnui-and-aceternity-components) | Next.js App Router with shadcn/ui and Aceternity components | Accepted |
 | [011](#adr-011-split-deployment-vercel--render-docker) | Split deployment: Vercel + Render (Docker) | Accepted |
 | [012](#adr-012-explicit-accept-before-connecting) | Explicit accept before connecting | Accepted |
@@ -25,7 +25,7 @@ Last updated: 2026-12-15.
 | [014](#adr-014-sender-backpressure) | Sender backpressure | Accepted (1.2) |
 | [015](#adr-015-stream-received-files-to-disk) | Stream received files to disk | Accepted (1.3) |
 | [016](#adr-016-incremental-sha-256-integrity-check) | Incremental SHA-256 integrity check | **Proposed** (1.4) |
-| [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) | ICE configuration from the server, and trickle ICE | **Proposed** (1.5) |
+| [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) | ICE configuration from the server, and trickle ICE | Accepted (1.5) |
 | [018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs) | Server hardening: TypeScript, validation, rate limits, structured logs | **Proposed** (2.1–2.7) |
 | [019](#adr-019-server-issued-short-room-codes) | Server-issued short room codes | **Proposed** (3.4) |
 | [020](#adr-020-testing-and-ci-stack) | Testing and CI stack | Partly accepted (4.3 part 1, 4.1 A); rest **Proposed** (4.1 B, 4.3 B) |
@@ -120,7 +120,7 @@ Last updated: 2026-12-15.
 **Consequences.**
 - ➕ Signaling is exactly one offer and one answer, which keeps the server relay and the client UI simple.
 - ➖ Connection setup waits for ICE gathering to finish. That can add seconds, especially while unreachable TURN servers (such as `numb.viagenie.ca`) time out.
-- **Replaced by** [ADR-017](#adr-017-ice-configuration-from-the-server-and-trickle-ice).
+- **Superseded by** [ADR-017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) (1.5).
 
 ---
 
@@ -164,7 +164,7 @@ Last updated: 2026-12-15.
 - ➕ Zero cost.
 - ➖ Free public relays are unreliable. `numb.viagenie.ca` no longer works, and the `openrelayproject` demo credentials can stop at any time. The UI works around this by telling users to "connect to the same network".
 - ➖ The configuration differs between caller and callee: the caller's list replaces simple-peer's default, so it has TURN but no STUN; the callee has simple-peer's default STUN (Google, Twilio) but no TURN.
-- **Replaced by** [ADR-017](#adr-017-ice-configuration-from-the-server-and-trickle-ice).
+- **Superseded by** [ADR-017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) (1.5).
 
 ---
 
@@ -330,21 +330,24 @@ Last updated: 2026-12-15.
 
 ### ADR-017: ICE configuration from the server, and trickle ICE
 
-**Status.** Proposed · [ROADMAP 1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) · replaces [ADR-006](#adr-006-non-trickle-ice), [ADR-009](#adr-009-hard-coded-public-turn-servers)
+**Status.** Accepted (1.5) · [ROADMAP 1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) · supersedes [ADR-006](#adr-006-non-trickle-ice) and [ADR-009](#adr-009-hard-coded-public-turn-servers) (both now Superseded)
 
 **Context.** The caller has dead or demo TURN servers and no STUN; the callee has simple-peer's default STUN and no TURN; setup is slow because it's non-trickle.
 
 **Decision.**
 - **STUN:** `stun:stun.l.google.com:19302` on both sides.
-- **TURN:** configured on the server from env (`TURN_URLS`, plus either `TURN_SECRET` for coturn `use-auth-secret` or static `TURN_USERNAME`/`TURN_CREDENTIAL`). The server gives clients short-lived credentials through a socket event with an ack, `ice-servers` → `{ iceServers, ttl }`, requested before each new peer. No long-lived secret ends up in the client bundle, and there's no HTTP endpoint that would need CORS or a second request to a cold server. Any `NEXT_PUBLIC_*` variable is public. Hosting: self-hosted coturn (also used by docker compose, [ROADMAP 4.4](./ROADMAP.md#44-docker-compose)) or Metered's free tier.
+- **TURN:** configured on the server from env: `TURN_URLS`, `TURN_USERNAME` and `TURN_CREDENTIAL`. As built in 1.5 the credentials are static, so any allowed-origin page can read them; rotate them at the provider if they're abused. The server hands them out through a socket event with an ack, `ice-servers` → `{ iceServers, ttl }`, requested before each new peer. No HTTP endpoint, so no CORS and no second request to a cold server. Any `NEXT_PUBLIC_*` variable is public, so no secret goes in the bundle. Short-lived credentials (coturn `use-auth-secret` with `TURN_SECRET`, or Metered's API) come with [ROADMAP 4.4](./ROADMAP.md#44-docker-compose). Hosting: Metered's free tier, or self-hosted coturn in docker compose (4.4).
+- **Limits:** `ice-servers` is answered only for allowed origins (2.3). Above 10 calls per minute per socket, the ack carries STUN only. If the ack doesn't arrive within 5 s, the client builds the peer without ICE config and simple-peer's default STUN applies.
 - **Trickle:** `trickle: true` on both peers. Signaling then has to:
   - relay any number of signal messages per side;
   - tell an offer (`data.type === "offer"`) apart from candidates and renegotiation messages, so only the offer shows the incoming-connection prompt;
   - **queue** candidates that reach the callee before the user clicks Accept, and feed them to the peer after it's created.
 
 **Consequences.**
-- ➕ Faster setup (connect on the first working candidate), working cross-network transfers, no secrets in the repo.
-- ➖ The signaling protocol and client state get a little more complex (see [API.md §7](./API.md#7-planned-protocol-v2)).
+- ➕ Faster setup (connect on the first working candidate), working cross-network transfers, no TURN secret in the repo.
+- ➕ Event names are unchanged (`send-signal`, `accept-signal`, `signaling`, `callAccepted`); only `ice-servers` is new. The rename to `signal` is [ROADMAP 2.4](./ROADMAP.md#24-validate-inputs-and-report-errors) (see [API.md §2](./API.md#2-socketio-api)).
+- ➖ The signaling protocol and client state get a little more complex (see [API.md §2](./API.md#2-socketio-api)).
+- ➖ Until 4.4, TURN credentials are static: one leaked credential works until it's rotated.
 - ➖ Running TURN costs bandwidth; track relay usage ([PRD §7](./PRD.md#7-success-metrics)).
 
 ---

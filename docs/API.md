@@ -78,33 +78,51 @@ socket.emit("details", {
 - No acknowledgement or reply.
 - ⚠️ The server trusts the `socketId` in the payload instead of using `socket.id`.
 
+#### `ice-servers`
+
+Asks for the ICE configuration (STUN, plus TURN when the server has it). Both sides call it before each new peer, with an ack callback.
+
+```ts
+socket.timeout(5000).emitWithAck("ice-servers"): Promise<{
+  iceServers: IceServer[], // STUN first, then TURN if configured
+  ttl: number,             // seconds; advisory until short-lived credentials (4.4)
+}>
+```
+
+- Server reply: `{ iceServers: [{ urls: "stun:stun.l.google.com:19302" }], ttl: 3600 }`, plus `{ urls, username, credential }` for TURN when `TURN_URLS`, `TURN_USERNAME` and `TURN_CREDENTIAL` are all set. Without them (dev, CI) it is STUN only. Config: [Server/src/config.ts](../Server/src/config.ts).
+- Served only to allowed origins: the handshake check of [2.3](./ROADMAP.md#23-cors-allowlist-from-env) refuses other origins before the socket exists.
+- Rate limit: 10 calls per minute per socket (fixed window). From the 11th call the ack carries STUN only. There is no `error` event until [2.4](./ROADMAP.md#24-validate-inputs-and-report-errors).
+- TURN credentials are static in 1.5 and can be read by any allowed-origin page. Rotate them at the provider if they are abused. Short-lived credentials come with [4.4](./ROADMAP.md#44-docker-compose).
+- Client timeout 5 s. With no ack (old server, slow cold start), the client builds the peer with no ICE config, so simple-peer's default STUN applies.
+- Implemented in [server.ts](../Server/src/server.ts#L55-L64); client call in [ShareCard.tsx](../Client/app/ShareCard.tsx#L349-L356).
+
 #### `send-signal`
 
-Caller → callee: delivers the WebRTC offer.
+Caller → callee: delivers the WebRTC offer, then each ICE candidate (trickle ICE). The server relays every message, in order.
 
 ```ts
 socket.emit("send-signal", {
   from: string,        // caller's token
   to: string,          // callee's token
-  signalData: SignalData, // simple-peer signal (SDP offer with ICE candidates, trickle disabled)
+  signalData: SignalData, // the offer first, then each ICE candidate
 });
 ```
 
-- Server effect: looks up `uniqueIdMap.get(to)` and emits [`signaling`](#signaling) to that socket.
+- Server effect: looks up `uniqueIdMap.get(to)` and emits [`signaling`](#signaling) to that socket ([server.ts#L86-L94](../Server/src/server.ts#L86-L94)).
 - If `to` is unknown, nothing is delivered and the caller gets no error. The caller's spinner keeps spinning.
 
 #### `accept-signal`
 
-Callee → caller: delivers the WebRTC answer.
+Callee → caller: delivers the WebRTC answer, then the callee's ICE candidates. Sent only after the user clicks Accept.
 
 ```ts
 socket.emit("accept-signal", {
   to: string,             // caller's token
-  signalData: SignalData, // SDP answer
+  signalData: SignalData, // the answer first, then each ICE candidate
 });
 ```
 
-- Server effect: emits [`callAccepted`](#callaccepted) to the socket that owns `to`.
+- Server effect: emits [`callAccepted`](#callaccepted) to the socket that owns `to` ([server.ts#L96-L103](../Server/src/server.ts#L96-L103)).
 
 #### `joinRoom` *(unused by the client)*
 
@@ -126,30 +144,30 @@ Broadcasts `messageContent` as [`roomMsg`](#roommsg-unused-by-the-client) to eve
 
 #### `signaling`
 
-Incoming connection request (offer).
+The caller's signal: the offer first, then its ICE candidates.
 
 ```ts
 socket.on("signaling", (data: {
   from: string;           // caller's token
   to: string;             // your token
-  signalData: SignalData; // offer
+  signalData: SignalData; // offer, then candidates
 }) => { ... });
 ```
 
-Client behaviour: stores `data`, sets the partner token to `data.from`, and shows the "Click here to connect to …" button.
+Client behaviour ([ShareCard.tsx#L135-L147](../Client/app/ShareCard.tsx#L135-L147)): only an offer (`signalData.type === "offer"`) shows the prompt. It stores the offer as pending, sets the partner token to `data.from`, and shows "Click here to connect to …". A later offer replaces the pending one. Other messages from the pending caller are queued and fed to the peer after Accept. Messages from any other token are ignored. A candidate never re-opens the prompt.
 
 #### `callAccepted`
 
-The callee has answered.
+The callee's signal: the answer first, then its ICE candidates.
 
 ```ts
 socket.on("callAccepted", (data: {
   to: string;             // your token
-  signalData: SignalData; // answer
+  signalData: SignalData; // answer, then candidates
 }) => { ... });
 ```
 
-Client behaviour: the listener is registered once, on mount. It signals the current peer (`peer.signal(data.signalData)`) and shows the Terminate button. It is ignored when there is no live peer. The connection is marked established, and the `PeerConnection` published through `setpeerState`, only on the peer's `connect` event.
+Client behaviour ([ShareCard.tsx#L148-L153](../Client/app/ShareCard.tsx#L148-L153)): the listener is registered once, on mount. Each message is signalled to the current peer (`peer.signal(data.signalData)`), and the Terminate button shows on the first one. Messages are ignored when there is no live peer. The connection is marked established, and the `PeerConnection` published through `setpeerState`, only on the peer's `connect` event.
 
 #### `ack` *(unused by the client)*
 
@@ -269,7 +287,7 @@ Planned replacements for these behaviours are the error codes in [§7.2](#72-soc
 |---|---|---|
 | `GET /health` | [2.7](./ROADMAP.md#27-health-check-graceful-shutdown-production-start) | `200 {"status":"ok","uptime":<s>,"connections":<n>}` |
 
-`GET /` may stay as a plain liveness route. CORS origins come from `CORS_ORIGINS`. ICE configuration is **not** an HTTP endpoint: it comes over the socket (`ice-servers`, §7.2), so it needs no CORS and no second request to a cold server.
+`GET /` may stay as a plain liveness route. CORS origins come from `CORS_ORIGINS`. ICE configuration is **not** an HTTP endpoint: it comes over the socket (`ice-servers`, [§2](#2-socketio-api)), so it needs no CORS and no second request to a cold server.
 
 ### 7.2 Socket.io (v2)
 
@@ -281,8 +299,7 @@ The client (Vercel) and server (Render) deploy separately, so **the server must 
 |---|---|---|---|
 | `details` | `{ uniqueId, secret }` | [2.4](./ROADMAP.md#24-validate-inputs-and-report-errors) | `socketId` is ignored; the server uses `socket.id`. `secret` is a random value generated once per page. A token owned by another live socket is refused with `TOKEN_TAKEN`, **unless the secret matches** (the same page reconnecting before the server noticed the old socket drop). Replaced by `register` in 3.4 |
 | `register` | `{}` | [3.4](./ROADMAP.md#34-short-room-codes) | Server replies `registered` with a short code |
-| `signal` | `{ to: string, data: SignalData }` | [1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) | Replaces `send-signal` and `accept-signal`. With trickle ICE each side sends many: the offer or answer plus candidates |
-| `ice-servers` | none; ack callback receives `{ iceServers: RTCIceServer[], ttl: number }` | [1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) | Sent before each new peer, so TURN credentials are always fresh. STUN `stun:stun.l.google.com:19302` plus TURN with short-lived credentials (coturn `use-auth-secret`) |
+| `signal` | `{ to: string, data: SignalData }` | [2.4](./ROADMAP.md#24-validate-inputs-and-report-errors) | Renames `send-signal` and `accept-signal`. Payloads and trickle behaviour are already current ([§2](#2-socketio-api)); only the name changes |
 | `decline` | `{ to: string, reason: "declined" \| "busy" }` | [3.9](./ROADMAP.md#39-decline-and-busy) | Callee refuses an incoming request. A callee that is already connected, or already showing a prompt, sends `busy` automatically |
 
 **Server → Client**

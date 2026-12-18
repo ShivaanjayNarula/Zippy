@@ -2,7 +2,7 @@
 
 Zippy is a browser-to-browser (P2P) file sharing app. A small Node.js signaling server introduces two browsers to each other; after that, files and chat messages travel directly between the browsers over a WebRTC data channel and never pass through the server.
 
-Sections 1–8 describe the code **as it is today (v0.1)**. [Section 9](#9-target-architecture-after-the-improvement-plan) describes where the improvement plan in [ROADMAP.md](./ROADMAP.md) takes it. Last updated: 2026-12-08.
+Sections 1–8 describe the code **as it is today (v0.1)**. [Section 9](#9-target-architecture-after-the-improvement-plan) describes where the improvement plan in [ROADMAP.md](./ROADMAP.md) takes it. Last updated: 2026-12-19.
 
 ## 1. System overview
 
@@ -21,9 +21,9 @@ flowchart LR
     end
 
     S["Signaling server<br/>Express + Socket.io<br/>(Server/src/server.ts)"]
-    T["STUN / TURN servers<br/>(public, hard-coded)"]
+    T["STUN / TURN servers<br/>(STUN default, TURN from server env)"]
 
-    UIA <-- "Socket.io (WebSocket)<br/>details, send-signal, accept-signal" --> S
+    UIA <-- "Socket.io (WebSocket)<br/>details, ice-servers, send-signal, accept-signal" --> S
     UIB <-- "Socket.io (WebSocket)" --> S
     PA <-. "WebRTC data channel<br/>binary frames: file data + chat" .-> PB
     PA -. "ICE" .- T
@@ -35,7 +35,7 @@ flowchart LR
 | Concern | Where it happens |
 |---|---|
 | Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L39-L41)) |
-| Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L31-L85)) |
+| Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L46-L114)) |
 | File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L382-L468) sender, [#L158-L298](../Client/app/ShareCard.tsx#L158-L298) receiver) |
 | File saving | Streamed to disk through `lib/transfer/sink.ts`: save picker (File System Access), else a same-origin service-worker download, else an in-memory Blob up to 500 MB ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)) |
 | Chat | Same WebRTC data channel, sent through the same `peer.write` queue as file chunks ([Chat.tsx](../Client/app/Chat.tsx)) |
@@ -65,14 +65,15 @@ Zippy/
 │   │   └── Navbar, Footer, ThemeButton, ThemeProvider
 │   ├── components/ui/          shadcn/ui primitives, Aceternity-style visual effects, LoadingDots
 │   ├── lib/utils.ts            cn() class-name helper
-│   ├── lib/transfer/peer.ts    createPeer(): one simple-peer wrapper (caller ICE, one data listener, subscribers); used by ShareCard and Chat (1.0)
+│   ├── lib/transfer/peer.ts    createPeer(): one simple-peer wrapper (ICE config from `ice-servers`, one data listener, subscribers); used by ShareCard and Chat (1.0)
 │   ├── tests/unit/             Vitest unit tests (ROADMAP 4.1 A), run with `npm test`; config in vitest.config.ts
 │   ├── tests/support/          Playwright helpers shared by the benchmark and E2E tests
 │   ├── bench/                  Transfer benchmark (ROADMAP 4.5), results in bench/results/
 │   ├── e2e/                    Playwright E2E smoke tests (ROADMAP 4.2 A), run with `npm run e2e`
 │   └── playwright.config.ts    Starts the server and a production client; projects: bench, e2e (ports: PW_CLIENT_PORT, PW_SERVER_PORT)
 ├── Server/                     Socket.io signaling server, deployed via Docker (Render.com)
-│   ├── src/server.ts           createServer(): Express, Socket.io and the handlers (~90 lines)
+│   ├── src/server.ts           createServer(): Express, Socket.io and the handlers (~120 lines)
+│   ├── src/config.ts           CORS origins and ICE servers (STUN, TURN from env) (1.5)
 │   ├── src/index.ts            Reads PORT and listens
 │   ├── test/                   Vitest + socket.io-client integration tests
 │   └── Dockerfile
@@ -114,11 +115,12 @@ RootLayout (ThemeProvider, Navbar, AppToaster: react-hot-toast outlet + cold-sta
 
 **Stack:** Node.js 24 (`node:24-alpine` in Docker), TypeScript (strict, `tsc` to `dist/`), Express 4, Socket.io 4.8, `cors`, `dotenv`. `createServer()` in [server.ts](../Server/src/server.ts) builds the HTTP server, Socket.io and the handlers without listening; [index.ts](../Server/src/index.ts) reads `PORT` and listens. Event names and payload types come from [shared/protocol.ts](../shared/protocol.ts).
 
-The server has one HTTP route (`GET /`) and one Socket.io namespace (`/`). It does three things:
+The server has one HTTP route (`GET /`) and one Socket.io namespace (`/`). It does four things:
 
 1. **Registry:** maps each browser's token (`uniqueId`) to its current `socket.id` (`details` event).
-2. **Relay:** forwards a WebRTC offer (`send-signal` → `signaling`) and answer (`accept-signal` → `callAccepted`) to the socket that owns the target token.
-3. **Cleanup:** removes registry entries on `disconnect`.
+2. **Relay:** forwards every WebRTC signal message, the offer or answer and then the ICE candidates, to the socket that owns the target token (`send-signal` → `signaling`, `accept-signal` → `callAccepted`).
+3. **ICE config:** answers `ice-servers` with the STUN list plus TURN from env, rate limited per socket ([`config.ts`](../Server/src/config.ts#L13-L21): `parseIceServers`; the handler is in [server.ts](../Server/src/server.ts#L55-L64)).
+4. **Cleanup:** removes registry entries on `disconnect`.
 
 It never sees file contents or chat messages. It does see SDP offers and answers, but it does not log them (2.6 A).
 
@@ -136,20 +138,28 @@ sequenceDiagram
     A->>S: connect, then emit details {socketId, uniqueId: tokenA}
     B->>S: connect, then emit details {socketId, uniqueId: tokenB}
     Note over A,B: A shares tokenA by copy, link (/share?code=tokenA) or QR
-    B->>B: createPeer({initiator:true}) (trickle:false)
+    B->>S: ice-servers (ack: {iceServers, ttl})
+    B->>B: createPeer({initiator:true, iceServers}) (trickle:true)
     B->>S: send-signal {from: tokenB, to: tokenA, signalData: offer}
     S->>A: signaling {from: tokenB, to: tokenA, signalData: offer}
-    A->>A: show "Click here to connect to tokenB"
-    A->>A: createPeer({initiator:false}).peer.signal(offer)
+    A->>A: show "Click here to connect to tokenB"; queue later signals from tokenB
+    A->>S: ice-servers (ack: {iceServers, ttl})
+    A->>A: click Accept: createPeer({initiator:false, iceServers}).peer.signal(offer), then queued candidates
     A->>S: accept-signal {to: tokenB, signalData: answer}
     S->>B: callAccepted {to: tokenB, signalData: answer}
     B->>B: peer.signal(answer)
+    loop ICE candidates, both ways
+        B->>S: send-signal {to: tokenA, signalData: candidate}
+        S->>A: signaling {from: tokenB, signalData: candidate}
+        A->>S: accept-signal {to: tokenB, signalData: candidate}
+        S->>B: callAccepted {to: tokenB, signalData: candidate}
+    end
     B-->>A: WebRTC data channel open (ICE via STUN/TURN)
     B->>A: file-offer, then (after A's file-accept) data frames × N, then file-end
     A-->>B: chat {text}
 ```
 
-`trickle: false` means each side sends a single signal message that already contains all ICE candidates. That is why one offer and one answer are enough.
+`trickle: true` means each side sends its offer or answer and then each ICE candidate as it is found. The server relays every message. Only the offer shows the prompt, and candidates that reach the callee before Accept are queued. Both sides get the same ICE config from `ice-servers`. If that call gets no answer within 5 s, the peer is built with no config and simple-peer's default STUN applies. Rules and limits: [API.md §2](./API.md#2-socketio-api).
 
 ## 6. File transfer pipeline
 
@@ -184,7 +194,7 @@ The wire format is done ([1.1](./ROADMAP.md#11-send-raw-bytes-not-json)): frame 
 |---|---|---|
 | Client | Vercel | Live at `https://zippy-iota.vercel.app`. Share links use it ([ShareLink.tsx](../Client/app/ShareLink.tsx#L19), [B15](./ROADMAP.md#bugs-found-in-code-review)); [ROADMAP 3.3](./ROADMAP.md#33-qr-code-and-share-link-fixes) builds them from `window.location.origin` |
 | Server | Render.com free plan, Docker | Toast text in [AppToaster.tsx](../Client/app/AppToaster.tsx); [Dockerfile](../Server/Dockerfile) exposes 8000 |
-| STUN/TURN | Caller: two public TURN entries hard-coded in the client (one dead), no STUN, because its `config` replaces simple-peer's default. Callee: no config, so simple-peer's default STUN (Google, Twilio), no TURN | [peer.ts](../Client/lib/transfer/peer.ts#L3-L14) |
+| STUN/TURN | Server: `stun:stun.l.google.com:19302` plus TURN from env (`TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`), handed out by `ice-servers`. Client: no ICE config in the bundle; one `createPeer()` for both sides ([peer.ts](../Client/lib/transfer/peer.ts#L12-L13)) | [config.ts](../Server/src/config.ts#L1-L21) |
 
 Render's free plan sleeps idle services, so the first socket connection after idle can take several seconds. The app warns about this with a toast on load.
 
@@ -194,15 +204,17 @@ Render's free plan sleeps idle services, so the first socket connection after id
 |---|---|---|---|
 | `NEXT_PUBLIC_SOCKET_SERVER_URL` | Client (build-time) | none (becomes the string `"undefined"`) | Socket.io server URL, e.g. `http://localhost:8000` |
 | `PORT` | Server | `8000` | HTTP/Socket.io listen port |
+| `TURN_URLS` | Server | none (STUN only) | Comma-separated `turn:`/`turns:` URLs handed out by `ice-servers`. Needs `TURN_USERNAME` and `TURN_CREDENTIAL` too |
+| `TURN_USERNAME`, `TURN_CREDENTIAL` | Server | none | Static TURN credentials (1.5). Visible to any allowed-origin page; short-lived credentials come with 4.4 |
 | `NODE_ENV` | Server | none | Only passed to `dotenv`'s `silent` option |
 
-CORS comes from `CORS_ORIGINS` (default `http://localhost:3000`). [index.ts](../Server/src/index.ts#L6) passes it to `parseCorsOrigins()` in [server.ts](../Server/src/server.ts#L8-L14), which trims entries, strips trailing `/` and lowercases them (B16). The list is applied in [server.ts](../Server/src/server.ts#L19-L45). Express refuses an unlisted `Origin` with 403. Socket.io refuses handshakes over polling and WebSocket unless `Origin` is listed. See [API.md §1](./API.md#cors).
+CORS comes from `CORS_ORIGINS` (default `http://localhost:3000`). [index.ts](../Server/src/index.ts#L6) passes it to `parseCorsOrigins()` in [config.ts](../Server/src/config.ts#L5-L11), which trims entries, strips trailing `/` and lowercases them (B16). The list is applied in [server.ts](../Server/src/server.ts#L14-L43). Express refuses an unlisted `Origin` with 403. Socket.io refuses handshakes over polling and WebSocket unless `Origin` is listed. See [API.md §1](./API.md#cors).
 
 ## 8. Scaling and limits
 
 - **Single server instance only.** The token→socket registry is a process-local `Map`. A second instance would not see tokens registered on the first. Scaling out would need a shared store (e.g. Redis with `@socket.io/redis-adapter`) and sticky sessions.
 - **Server load is small.** Each connection costs one WebSocket and two short relay messages, because file bytes never touch the server.
-- **TURN dependency.** When a direct path fails (symmetric NAT, strict firewalls), transfers need a TURN relay. The hard-coded public relays may be unavailable, which is why the UI tells users to be on the same network.
+- **TURN dependency.** When a direct path fails (symmetric NAT, strict firewalls), transfers need a TURN relay. TURN is set through server env. With no TURN env, only STUN is used, and strict NATs fail.
 - **One peer at a time** per page, one file at a time per transfer.
 
 ## 9. Target architecture (after the improvement plan)
@@ -251,7 +263,7 @@ What changes compared with §1:
 | Flow control | Done in 1.2: sender waits for `drain` when `write()` returns `false` | Same | 1.2 |
 | Receiver storage | All chunks in worker memory, one Blob | Done in 1.3: streamed to disk as it arrives (save picker or service worker); memory only up to 500 MB | 1.3 |
 | Integrity | None | Done in 1.4: incremental SHA-256 in a worker on both sides, checked at `file-end`; a mismatch deletes the file | 1.4 |
-| ICE | Caller: demo TURN only (no STUN); callee: simple-peer default STUN only; non-trickle | STUN + TURN from server env on both sides, trickle | 1.5 |
+| ICE | Done in 1.5: STUN + TURN from server env on both sides (`ice-servers`), trickle | Same | 1.5 |
 | Identity | Client-chosen 10-char token, trusted blindly | Server-bound to `socket.id`; later server-issued `ZIP-XXXX` codes | 2.4, 3.4 |
 | Server | ~90 lines of JS, startup log only | TypeScript, validated inputs, error events, rate limits, pino, `/health`, graceful shutdown | 2.1–2.7 |
 | Transfers | One file, no control | Queue of files/folders, pause/resume/cancel, resume after drop | 3.1, 3.2 |
@@ -306,7 +318,7 @@ Zippy/
 └── docs/
 ```
 
-`lib/transfer/peer.ts` (1.0), `protocol.ts` and `progress.ts` (1.1), and `sink.ts` (1.3) exist now. `shared/protocol.ts`, `Server/src/server.ts`, `index.ts` and `Server/test/` (2.1) exist now. Other module names under `lib/transfer/` and `Server/src/` are suggestions; the PRs that create them decide.
+`lib/transfer/peer.ts` (1.0), `protocol.ts` and `progress.ts` (1.1), and `sink.ts` (1.3) exist now. `shared/protocol.ts`, `Server/src/server.ts`, `index.ts` and `Server/test/` (2.1) exist now, and `Server/src/config.ts` (1.5). Other module names under `lib/transfer/` and `Server/src/` are suggestions; the PRs that create them decide.
 
 ### 9.4 Configuration after the plan
 
@@ -316,9 +328,9 @@ Zippy/
 | `PORT` | Server | Listen port, default 8000 | (exists) |
 | `CORS_ORIGINS` | Server | Comma-separated allowed origins (trimmed, trailing `/` stripped, lowercased), default `http://localhost:3000` | (exists) |
 | `LOG_LEVEL` | Server | pino level, default `info` | 2.6 |
-| `TURN_URLS` | Server | Comma-separated `turn:`/`turns:` URLs | 1.5 |
-| `TURN_SECRET` | Server | coturn `static-auth-secret`, used to mint short-lived credentials | 1.5 |
-| `TURN_USERNAME`, `TURN_CREDENTIAL` | Server | Static credentials, if a provider gives those instead | 1.5 |
+| `TURN_URLS` | Server | Comma-separated `turn:`/`turns:` URLs (done in 1.5) | 1.5 |
+| `TURN_SECRET` | Server | coturn `static-auth-secret`, used to mint short-lived credentials | 4.4 (not built in 1.5) |
+| `TURN_USERNAME`, `TURN_CREDENTIAL` | Server | Static credentials (done in 1.5) | 1.5 |
 | `RATE_LIMIT_*` | Server | Limits per IP / per socket | 2.5 |
 
 No TURN secret lives in the client. `NEXT_PUBLIC_*` values are compiled into the public bundle.
