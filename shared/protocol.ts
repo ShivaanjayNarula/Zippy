@@ -16,7 +16,6 @@ export const EVENTS = {
 // Filled in by ROADMAP 2.4.
 export type ErrorCode = never;
 
-
 export interface DetailsPayload {
   socketId: string;
   uniqueId: string;
@@ -33,9 +32,9 @@ export interface AcceptSignalPayload {
   to: string;
 }
 
-export interface SignalingPayload extends SendSignalPayload {}
+export type SignalingPayload = SendSignalPayload;
 
-export interface CallAcceptedPayload extends AcceptSignalPayload {}
+export type CallAcceptedPayload = AcceptSignalPayload;
 
 export interface ClientToServerEvents {
   [EVENTS.details]: (data: DetailsPayload) => void;

@@ -37,7 +37,6 @@ import { useSearchParams } from "next/navigation";
 import { LoadingDots } from "@/components/ui/dots";
 import { EyeCatchingButton_v1 } from "@/components/ui/shimmerButton";
 import type Peer from "simple-peer";
-import { EVENTS } from "@shared/protocol";
 import type { SignalingPayload, CallAcceptedPayload } from "@shared/protocol";
 
 const ShareCard = () => {
@@ -116,7 +115,7 @@ const ShareCard = () => {
   useEffect(() => {
     const register = () => {
       setuserId(userDetails.userId);
-      userDetails.socket.emit(EVENTS.details, {
+      userDetails.socket.emit("details", {
         socketId: userDetails.socket.id!,
         uniqueId: userDetails.userId,
       });
@@ -133,8 +132,8 @@ const ShareCard = () => {
       setterminateCall(true);
     };
     userDetails.socket.on("connect", register);
-    userDetails.socket.on(EVENTS.signaling, onSignaling);
-    userDetails.socket.on(EVENTS.callAccepted, onCallAccepted);
+    userDetails.socket.on("signaling", onSignaling);
+    userDetails.socket.on("callAccepted", onCallAccepted);
     if (userDetails.socket.connected) register();
 
     if (searchParams.get("code")) {
@@ -143,8 +142,8 @@ const ShareCard = () => {
 
     return () => {
       userDetails.socket.off("connect", register);
-      userDetails.socket.off(EVENTS.signaling, onSignaling);
-      userDetails.socket.off(EVENTS.callAccepted, onCallAccepted);
+      userDetails.socket.off("signaling", onSignaling);
+      userDetails.socket.off("callAccepted", onCallAccepted);
       peerRef.current?.peer.destroy();
       abortIncoming();
     };
@@ -339,13 +338,13 @@ const ShareCard = () => {
 
     peer.on("signal", (data) => {
       if (initiator) {
-        userDetails.socket.emit(EVENTS.sendSignal, {
+        userDetails.socket.emit("send-signal", {
           from: userDetails.userId,
           signalData: data,
           to: partnerId,
         });
       } else {
-        userDetails.socket.emit(EVENTS.acceptSignal, {
+        userDetails.socket.emit("accept-signal", {
           signalData: data,
           to: partnerId,
         });
