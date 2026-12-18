@@ -1,18 +1,6 @@
 import Peer from "simple-peer";
+import type { IceServer } from "@shared/protocol";
 import { decodeFrame, encodeControl, encodeData, type ControlInput, type Frame } from "./protocol";
-
-const ICE_SERVERS: RTCIceServer[] = [
-  {
-    urls: "turn:openrelay.metered.ca:80",
-    username: "openrelayproject",
-    credential: "openrelayproject",
-  },
-  {
-    urls: "turn:numb.viagenie.ca",
-    credential: "muazkh",
-    username: "webrtc@live.com",
-  },
-];
 
 export type PeerConnection = {
   peer: Peer.Instance;
@@ -21,13 +9,8 @@ export type PeerConnection = {
   subscribe(handler: (frame: Frame) => void): () => void;
 };
 
-export function createPeer({ initiator }: { initiator: boolean }): PeerConnection {
-  // The callee keeps simple-peer's default STUN config until 1.5 unifies both sides.
-  const peer = new Peer({
-    initiator,
-    trickle: false,
-    config: initiator ? { iceServers: ICE_SERVERS } : undefined,
-  });
+export function createPeer({ initiator, iceServers }: { initiator: boolean; iceServers?: IceServer[] }): PeerConnection {
+  const peer = new Peer({ initiator, trickle: true, ...(iceServers && { config: { iceServers } }) });
   const handlers = new Set<(frame: Frame) => void>();
 
   peer.on("data", (data) => {

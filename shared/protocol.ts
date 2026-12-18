@@ -11,7 +11,19 @@ export const EVENTS = {
   message: "message",
   ack: "ack",
   roomMsg: "roomMsg",
+  iceServers: "ice-servers",
 } as const;
+
+export interface IceServer {
+  urls: string | string[];
+  username?: string;
+  credential?: string;
+}
+
+export interface IceServersResponse {
+  iceServers: IceServer[];
+  ttl: number;
+}
 
 // Filled in by ROADMAP 2.4.
 export type ErrorCode = never;
@@ -42,6 +54,7 @@ export interface ClientToServerEvents {
   [EVENTS.acceptSignal]: (data: AcceptSignalPayload) => void;
   [EVENTS.joinRoom]: (roomNumber: number | string) => void;
   [EVENTS.message]: (content: unknown) => void;
+  [EVENTS.iceServers]: (ack: (response: IceServersResponse) => void) => void;
 }
 
 export interface ServerToClientEvents {

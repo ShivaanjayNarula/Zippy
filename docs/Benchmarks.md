@@ -10,6 +10,7 @@ How fast Zippy moves a file between two browsers, and how much memory that takes
 | [After 1.3](#after-13) | Receiver streams to disk: accept step, save sinks, `ack` and the sender's ack window (`e225b3c` with the 1.3 changes in the working tree) | ✅ Recorded 2026-12-12 |
 | [After 1.4](#after-14) | SHA-256 check on both sides: hash worker, `file-end` digest, `file-verified` (protocol v4; base `338eaba`) | ✅ Recorded 2026-12-15 |
 | [After Phase 1](#after-phase-1) | `main` at `172a4cd`, after [1.3–1.4](./ROADMAP.md#-phase-1-fix-the-transfer-engine) | ✅ Recorded 2026-12-17 |
+| [After 1.5](#after-15) | ICE from the server (STUN, TURN from env) and trickle; new **Connect** column (`0f1058d` base) | ✅ Recorded 2026-12-18 |
 
 ---
 
@@ -22,9 +23,10 @@ For each file size, every run uses two **fresh** headless Chrome instances (a se
 | **Time** | From clicking upload on the sender, after the receiver accepts, until the receiver has saved the whole file (the sink is closed). Before 1.3 this was when the worker's Blob was ready |
 | **MB/s** | File size ÷ time. "MB" here is MiB (1 MB = 1 048 576 bytes) |
 | **Sender / receiver peak +MiB** | Peak resident memory (RSS) of that browser's whole process tree during the transfer, minus its idle RSS just before the transfer. Sampled every 250 ms with `ps` |
+| **Connect** | From the start of pairing (`pair()`, after both pages are open) until the connection is up. Added in 1.5 |
 | **Completed** | The saved file's SHA-256 equals the original's. From 1.3 the bench saves through a stub that hashes the bytes in Node (hash mode, see [After 1.3](#after-13)). A run is marked *stalled* if receive progress doesn't change for 60 s, *crashed* if a page crashes, or *timeout* if it runs past `BENCH_RUN_TIMEOUT_SECONDS` |
 
-Time and MB/s are medians across runs; memory is the worst run. Files are random bytes, so nothing compresses.
+Connect, time and MB/s are medians across runs; memory is the worst run. Files are random bytes, so nothing compresses.
 
 ## How to run
 
@@ -247,3 +249,35 @@ BENCH_SIZES=1024,4096 BENCH_RUNS=1 BENCH_LABEL=after-phase-1 npm run bench
   - 1 GB and 4 GB were run once each, and 4 GB has no baseline. 10 MB, 100 MB and 500 MB have three runs; the table gives medians for time and speed and the worst run for memory.
   - Chrome 158 (baseline) and 159 (after) differ. The browser version is not isolated from the code change.
   - Firefox was not measured in this run.
+
+---
+
+## After 1.5
+
+ICE servers from the server (STUN, plus TURN from env), trickle ICE on both sides, and the new **Connect** column ([1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice)). Base `0f1058d` (the `main` before 1.5). Same machine as the [baseline](#baseline-v01); Chrome 159. Run on 2026-12-18.
+
+Environment: Apple M2, 8 GB RAM, macOS (Darwin 24.6.0, arm64), Node v24.5.0, Chrome 159.0.8154.58 (headless), both browsers on the same machine. No TURN env is set in the bench, so only STUN is configured. Raw data: [before-1.5](../Client/bench/results/before-1.5.json) and [.md](../Client/bench/results/before-1.5.md), [after-1.5](../Client/bench/results/after-1.5.json) and [.md](../Client/bench/results/after-1.5.md), and the interleaved A/B [after-1.5-ab](../Client/bench/results/after-1.5-ab.json) and [.md](../Client/bench/results/after-1.5-ab.md).
+
+The first pass ran the two variants one after the other, 10 runs each per size. The A/B pass then ran them interleaved (before, after, before, after…), 5 rounds at 100 MB, to take out drift between the two runs. The A/B numbers are the ones to quote for transfer speed.
+
+**Connect time** (10 runs per size, median; before and after in separate passes):
+
+| File | Before (s) | After (s) |
+|---|---|---|
+| 1 MB | 7.07 | 1.90 |
+| 100 MB | 7.27 | 1.98 |
+
+**Interleaved A/B** (100 MB, 5 rounds, 5/5 completed in each variant):
+
+| Variant | Connect (s, median) | Time (s, median) | MB/s (median) | Sender peak +MiB (median) | Receiver peak +MiB (median) |
+|---|---|---|---|---|---|
+| before (`0f1058d`) | 7.30 | 10.2 | 9.8 | 86 | 94 |
+| after (1.5) | 2.11 | 10.33 | 9.68 | 112 | 93 |
+
+### What the after-1.5 numbers show
+
+- **Connect time drops from about 7 s to about 2 s**, at 1 MB and at 100 MB, in both passes and in every A/B round (each after run was 1.96–2.59 s; each before run 7.28–7.65 s). Most of the old wait was ICE gathering, which trickle ICE no longer waits for.
+- **Transfer speed is unchanged within noise.** The A/B medians are 9.8 and 9.68 MB/s, inside the run-to-run spread of about 9.5–9.9 MB/s. The first pass showed 9.9 → 9.1 MB/s, which did not repeat in the A/B run, so it is attributed to noise (the first "before" run was quieter).
+- **Memory is noisy and not a clear regression.** The first pass showed a higher peak after (about 124 → 180 MiB). In the A/B, the sender peak was 86 → 112 MiB and the receiver peak 94 → 93 MiB, and single runs ranged from 28 to 131 MiB on both sides. The data does not show a memory change from the 1.5 code.
+- **1 MB** transfers are dominated by setup. They take 0.4 s in both variants, and the file is delivered in the same time.
+- **Caveats:** one machine, STUN only, so no relay path was measured. Cross-network connect time and TURN speed are not measured here (C7, manual).

@@ -38,6 +38,16 @@ export class SharePage {
     await this.page.getByRole("button", { name: /Click here to connect to/ }).click({ timeout: 30_000 });
   }
 
+  /** Callee side: two clicks on the same prompt in one task, before React can re-render. */
+  async acceptIncomingTwice() {
+    const prompt = this.page.getByRole("button", { name: /Click here to connect to/ });
+    await prompt.waitFor({ timeout: 30_000 });
+    await prompt.evaluate((el) => {
+      (el as HTMLElement).click();
+      (el as HTMLElement).click();
+    });
+  }
+
   async waitUntilConnected(peerToken: string) {
     await expect(this.page.getByText(`Connected to ${peerToken}`)).toBeVisible({ timeout: 30_000 });
   }
