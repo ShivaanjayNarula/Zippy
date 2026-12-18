@@ -1,0 +1,173 @@
+{
+  "environment": {
+    "date": "2026-12-18T19:03:13.223Z",
+    "label": "after-1.5-ab",
+    "commit": "0f1058d",
+    "os": "Darwin 24.6.0 (arm64)",
+    "cpu": "Apple M2",
+    "memoryGiB": 8,
+    "node": "v24.5.0",
+    "browser": "chrome 159.0.8154.58",
+    "note": "interleaved A/B, 5 rounds x 1 run x 100 MB; before = 0f1058d + this branch bench harness (worktree), after = perf/1.5-ice-trickle uncommitted; commit field is base commit"
+  },
+  "summary": {
+    "before": {
+      "completed": "5/5",
+      "connectSecondsMedian": 7.3,
+      "secondsMedian": 10.2,
+      "mbPerSecondMedian": 9.8,
+      "senderPeakMiBMedian": 86,
+      "receiverPeakMiBMedian": 94
+    },
+    "after": {
+      "completed": "5/5",
+      "connectSecondsMedian": 2.11,
+      "secondsMedian": 10.33,
+      "mbPerSecondMedian": 9.68,
+      "senderPeakMiBMedian": 112,
+      "receiverPeakMiBMedian": 93
+    }
+  },
+  "results": [
+    {
+      "variant": "before",
+      "round": 1,
+      "sizeMB": 100,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 106,
+      "receiverGrowthMiB": 109,
+      "lastProgress": 99.50955104827881,
+      "pageErrors": [],
+      "connectSeconds": 7.34,
+      "seconds": 10.17,
+      "mbPerSecond": 9.83
+    },
+    {
+      "variant": "after",
+      "round": 1,
+      "sizeMB": 100,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 127,
+      "receiverGrowthMiB": 115,
+      "lastProgress": 97.47842502593994,
+      "pageErrors": [],
+      "connectSeconds": 2.59,
+      "seconds": 10.08,
+      "mbPerSecond": 9.92
+    },
+    {
+      "variant": "before",
+      "round": 2,
+      "sizeMB": 100,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 86,
+      "receiverGrowthMiB": 90,
+      "lastProgress": 98.49398803710938,
+      "pageErrors": [],
+      "connectSeconds": 7.3,
+      "seconds": 10.5,
+      "mbPerSecond": 9.52
+    },
+    {
+      "variant": "after",
+      "round": 2,
+      "sizeMB": 100,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 131,
+      "receiverGrowthMiB": 116,
+      "lastProgress": 98.49398803710938,
+      "pageErrors": [],
+      "connectSeconds": 2.59,
+      "seconds": 10.27,
+      "mbPerSecond": 9.74
+    },
+    {
+      "variant": "before",
+      "round": 3,
+      "sizeMB": 100,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 81,
+      "receiverGrowthMiB": 111,
+      "lastProgress": 97.47842502593994,
+      "pageErrors": [],
+      "connectSeconds": 7.28,
+      "seconds": 10.2,
+      "mbPerSecond": 9.8
+    },
+    {
+      "variant": "after",
+      "round": 3,
+      "sizeMB": 100,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 69,
+      "receiverGrowthMiB": 71,
+      "lastProgress": 98.49398803710938,
+      "pageErrors": [],
+      "connectSeconds": 1.97,
+      "seconds": 10.33,
+      "mbPerSecond": 9.68
+    },
+    {
+      "variant": "before",
+      "round": 4,
+      "sizeMB": 100,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 59,
+      "receiverGrowthMiB": 28,
+      "lastProgress": 98.49398803710938,
+      "pageErrors": [],
+      "connectSeconds": 7.29,
+      "seconds": 10.07,
+      "mbPerSecond": 9.93
+    },
+    {
+      "variant": "after",
+      "round": 4,
+      "sizeMB": 100,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 112,
+      "receiverGrowthMiB": 93,
+      "lastProgress": 98.49398803710938,
+      "pageErrors": [],
+      "connectSeconds": 1.96,
+      "seconds": 10.38,
+      "mbPerSecond": 9.63
+    },
+    {
+      "variant": "before",
+      "round": 5,
+      "sizeMB": 100,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 116,
+      "receiverGrowthMiB": 94,
+      "lastProgress": 98.49398803710938,
+      "pageErrors": [],
+      "connectSeconds": 7.65,
+      "seconds": 10.36,
+      "mbPerSecond": 9.65
+    },
+    {
+      "variant": "after",
+      "round": 5,
+      "sizeMB": 100,
+      "run": 1,
+      "status": "ok",
+      "senderGrowthMiB": 59,
+      "receiverGrowthMiB": 66,
+      "lastProgress": 96.46286201477051,
+      "pageErrors": [],
+      "connectSeconds": 2.11,
+      "seconds": 10.47,
+      "mbPerSecond": 9.55
+    }
+  ]
+}

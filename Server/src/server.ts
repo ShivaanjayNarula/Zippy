@@ -3,17 +3,14 @@ import http from "node:http";
 import { Server } from "socket.io";
 import cors from "cors";
 import { EVENTS } from "../../shared/protocol.js";
-import type { ClientToServerEvents, ServerToClientEvents } from "../../shared/protocol.js";
+import { STUN_SERVERS } from "./config.js";
+import type { ClientToServerEvents, IceServer, ServerToClientEvents } from "../../shared/protocol.js";
 
-export function parseCorsOrigins(value: string | undefined): string[] {
-  const origins = (value ?? "")
-    .split(",")
-    .map((o) => o.trim().replace(/\/+$/, "").toLowerCase())
-    .filter(Boolean);
-  return origins.length > 0 ? origins : ["http://localhost:3000"];
-}
+const ICE_TTL_SECONDS = 3600;
+const ICE_LIMIT = 10;
+const ICE_WINDOW_MS = 60_000;
 
-export function createServer({ corsOrigins }: { corsOrigins: string[] }) {
+export function createServer({ corsOrigins, iceServers = STUN_SERVERS }: { corsOrigins: string[]; iceServers?: IceServer[] }) {
   const app = express();
 
   app.use((req, res, next) => {
@@ -53,6 +50,19 @@ export function createServer({ corsOrigins }: { corsOrigins: string[] }) {
   const uniqueIdMap = new Map<string, string>(); // Maps unique IDs to socket IDs
 
   io.on("connection", (socket) => {
+    let iceWindowStart = 0;
+    let iceCount = 0;
+    socket.on(EVENTS.iceServers, (ack) => {
+      if (typeof ack !== "function") return;
+      const now = Date.now();
+      if (now - iceWindowStart >= ICE_WINDOW_MS) {
+        iceWindowStart = now;
+        iceCount = 0;
+      }
+      iceCount++;
+      ack({ iceServers: iceCount > ICE_LIMIT ? STUN_SERVERS : iceServers, ttl: ICE_TTL_SECONDS });
+    });
+
     socket.on(EVENTS.joinRoom, (roomNumber) => {
       socket.join(asRoom(Number(roomNumber)));
       userRoomMap.set(socket.id, Number(roomNumber));

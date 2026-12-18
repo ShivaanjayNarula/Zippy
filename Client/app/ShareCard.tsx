@@ -37,7 +37,7 @@ import { useSearchParams } from "next/navigation";
 import { LoadingDots } from "@/components/ui/dots";
 import { EyeCatchingButton_v1 } from "@/components/ui/shimmerButton";
 import type Peer from "simple-peer";
-import type { SignalingPayload, CallAcceptedPayload } from "@shared/protocol";
+import type { SignalingPayload, CallAcceptedPayload, IceServer } from "@shared/protocol";
 
 const ShareCard = () => {
   const userDetails = useSocket();
@@ -47,6 +47,9 @@ const ShareCard = () => {
   const [currentConnection, setcurrentConnection] = useState(false);
   const peerRef = useRef<PeerConnection | undefined>(undefined);
   const sendingRef = useRef(false);
+  // Callee: signals from the offering caller; null until an offer arrives, then queued until Accept.
+  const pendingSignals = useRef<{ from: string; queue: Peer.SignalData[] } | null>(null);
+  const accepted = useRef(false);
   const [userId, setuserId] = useState<any>();
   const [signalingData, setsignalingData] = useState<any>();
   const [acceptCaller, setacceptCaller] = useState(false);
@@ -121,9 +124,17 @@ const ShareCard = () => {
       });
     };
     const onSignaling = (data: SignalingPayload) => {
-      setacceptCaller(true);
-      setsignalingData(data);
-      setpartnerId(data.from);
+      const signal = data.signalData as Peer.SignalData;
+      if (signal.type === "offer") {
+        pendingSignals.current = { from: data.from, queue: [] };
+        accepted.current = false;
+        setacceptCaller(true);
+        setsignalingData(data);
+        setpartnerId(data.from);
+      } else if (pendingSignals.current?.from === data.from) {
+        if (accepted.current) peerRef.current?.peer.signal(signal);
+        else pendingSignals.current.queue.push(signal);
+      }
     };
     const onCallAccepted = (data: CallAcceptedPayload) => {
       const peer = peerRef.current?.peer;
@@ -325,8 +336,13 @@ const ShareCard = () => {
     });
   };
 
-  const startPeer = (initiator: boolean): PeerConnection => {
-    const connection = createPeer({ initiator });
+  const startPeer = async (initiator: boolean): Promise<PeerConnection> => {
+    const iceServers = await userDetails.socket
+      .timeout(5000)
+      .emitWithAck("ice-servers")
+      .then((response) => response.iceServers as IceServer[] | undefined)
+      .catch(() => undefined);
+    const connection = createPeer({ initiator, iceServers });
     const previous = peerRef.current;
     peerRef.current = connection;
     if (previous) {
@@ -380,11 +396,15 @@ const ShareCard = () => {
   };
 
   const callUser = () => {
-    startPeer(true);
+    void startPeer(true);
   };
 
-  const acceptUser = () => {
-    startPeer(false).peer.signal(signalingData.signalData);
+  const acceptUser = async () => {
+    const connection = await startPeer(false);
+    const pending = pendingSignals.current;
+    connection.peer.signal(signalingData.signalData);
+    pending?.queue.forEach((signal) => connection.peer.signal(signal));
+    accepted.current = true;
   };
 
   const handleConnectionMaking = () => {

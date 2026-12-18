@@ -1,12 +1,16 @@
 import { EventEmitter } from "node:events";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const fake = vi.hoisted(() => ({ writeResult: true, destroyed: false, written: [] as unknown[] }));
+const fake = vi.hoisted(() => ({ writeResult: true, destroyed: false, written: [] as unknown[], options: undefined as unknown }));
 
 vi.mock("simple-peer", async () => {
   const { EventEmitter } = await import("node:events");
   class FakePeer extends EventEmitter {
     destroyed = fake.destroyed;
+    constructor(options?: unknown) {
+      super();
+      fake.options = options;
+    }
     write(chunk: unknown) {
       fake.written.push(chunk);
       if (this.destroyed) this.emit("error", new Error("write after end"));
@@ -84,5 +88,20 @@ describe("sendData drain wait", () => {
       await p;
     }
     for (const e of events) expect(peer.listenerCount(e)).toBe(0);
+  });
+});
+
+describe("createPeer options", () => {
+  it("passes no config without iceServers and always enables trickle", () => {
+    createPeer({ initiator: false });
+    expect(fake.options).toEqual({ initiator: false, trickle: true });
+  });
+
+  it("passes the given iceServers as config on either side", () => {
+    const iceServers = [{ urls: "stun:s.test" }, { urls: ["turn:t.test"], username: "u", credential: "c" }];
+    for (const initiator of [true, false]) {
+      createPeer({ initiator, iceServers });
+      expect(fake.options).toEqual({ initiator, trickle: true, config: { iceServers } });
+    }
   });
 });

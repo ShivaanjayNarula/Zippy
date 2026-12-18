@@ -1,8 +1,9 @@
 import type { AddressInfo } from "node:net";
 import { io as connect, type Socket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { ClientToServerEvents, ServerToClientEvents } from "../../shared/protocol.js";
-import { createServer, parseCorsOrigins } from "../src/server.js";
+import type { ClientToServerEvents, IceServersResponse, ServerToClientEvents } from "../../shared/protocol.js";
+import { parseCorsOrigins, parseIceServers, STUN_SERVERS } from "../src/config.js";
+import { createServer } from "../src/server.js";
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -209,5 +210,80 @@ describe("parseCorsOrigins", () => {
     const result = await attempt(["websocket"], origin);
     expect(result).toBe("connected");
     expect((await fetch(url, { headers: { Origin: origin } })).status).toBe(200);
+  });
+});
+
+describe("parseIceServers", () => {
+  const TURN = { TURN_URLS: "turn:a.test:80, turns:a.test:443?transport=tcp ,", TURN_USERNAME: "u", TURN_CREDENTIAL: "c" };
+
+  it("no TURN env gives STUN only", () => {
+    expect(parseIceServers({})).toEqual(STUN_SERVERS);
+  });
+
+  it("all three set gives STUN plus one TURN entry with the comma list", () => {
+    expect(parseIceServers(TURN)).toEqual([
+      ...STUN_SERVERS,
+      { urls: ["turn:a.test:80", "turns:a.test:443?transport=tcp"], username: "u", credential: "c" },
+    ]);
+  });
+
+  it.each(["TURN_URLS", "TURN_USERNAME", "TURN_CREDENTIAL"])("missing or empty %s gives STUN only", (key) => {
+    expect(parseIceServers({ ...TURN, [key]: undefined })).toEqual(STUN_SERVERS);
+    expect(parseIceServers({ ...TURN, [key]: "" })).toEqual(STUN_SERVERS);
+  });
+});
+
+describe("ice-servers", () => {
+  const ask = (c: Client) => new Promise<IceServersResponse>((r) => (c as Socket).emit("ice-servers", r));
+
+  it("acks STUN only with a ttl when no TURN is configured", async () => {
+    const res = await ask(await client());
+    expect(res).toEqual({ iceServers: STUN_SERVERS, ttl: 3600 });
+  });
+
+  it("acks the configured servers", async () => {
+    await app.io.close();
+    const configured = [...STUN_SERVERS, { urls: ["turn:a.test:80"], username: "u", credential: "c" }];
+    app = createServer({ corsOrigins: [ORIGIN], iceServers: configured });
+    await new Promise<void>((r) => app.httpServer.listen(0, r));
+    url = `http://localhost:${(app.httpServer.address() as AddressInfo).port}`;
+    expect((await ask(await client())).iceServers).toEqual(configured);
+  });
+
+  it("the 11th call within 60 s gets STUN only; another socket is not limited", async () => {
+    await app.io.close();
+    const configured = [...STUN_SERVERS, { urls: "turn:a.test:80", username: "u", credential: "c" }];
+    app = createServer({ corsOrigins: [ORIGIN], iceServers: configured });
+    await new Promise<void>((r) => app.httpServer.listen(0, r));
+    url = `http://localhost:${(app.httpServer.address() as AddressInfo).port}`;
+    const a = await client();
+    for (let i = 0; i < 10; i++) expect((await ask(a)).iceServers).toEqual(configured);
+    expect((await ask(a)).iceServers).toEqual(STUN_SERVERS);
+    expect((await ask(await client())).iceServers).toEqual(configured);
+  });
+
+  it("a call without an ack function does not crash the server", async () => {
+    const a = await client();
+    (a as Socket).emit("ice-servers");
+    expect((await ask(a)).iceServers).toEqual(STUN_SERVERS);
+  });
+});
+
+describe("trickle relay", () => {
+  it("relays many send-signal and accept-signal messages in order", async () => {
+    const a = await client("A");
+    const b = await client("B");
+    const fromA: unknown[] = [];
+    const fromB: unknown[] = [];
+    (b as Socket).on("signaling", (d) => fromA.push(d.signalData));
+    (a as Socket).on("callAccepted", (d) => fromB.push(d.signalData));
+    for (let i = 0; i < 30; i++) {
+      a.emit("send-signal", { from: "A", signalData: { n: i }, to: "B" });
+      b.emit("accept-signal", { signalData: { n: i }, to: "A" });
+    }
+    await wait(300);
+    const expected = Array.from({ length: 30 }, (_, n) => ({ n }));
+    expect(fromA).toEqual(expected);
+    expect(fromB).toEqual(expected);
   });
 });

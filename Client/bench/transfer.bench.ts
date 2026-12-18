@@ -44,6 +44,7 @@ type RunResult = {
   sizeMB: number;
   run: number;
   status: Status;
+  connectSeconds?: number;
   seconds?: number;
   mbPerSecond?: number;
   senderGrowthMiB: number;
@@ -84,7 +85,9 @@ async function runOnce(file: TestFile, sizeMB: number, run: number, baseURL: str
     const senderPage = new SharePage(sender.page);
     const receiverPage = new SharePage(receiver.page);
     await Promise.all([senderPage.open(), receiverPage.open()]);
+    const connectStart = performance.now();
     await pair(senderPage, receiverPage);
+    result.connectSeconds = Number(((performance.now() - connectStart) / 1000).toFixed(2));
     await senderPage.chooseFile(file.path);
     await Promise.all([sender.memory.start(), receiver.memory.start()]);
 
@@ -145,9 +148,11 @@ function markdownTable(results: RunResult[]) {
     const seconds = median(ok.map((r) => r.seconds!));
     const statuses = Array.from(new Set(runs.filter((r) => r.status !== "ok").map((r) => r.status)));
     const size = sizeMB >= 1024 ? `${sizeMB / 1024} GB` : `${sizeMB} MB`;
+    const connect = median(runs.flatMap((r) => (r.connectSeconds === undefined ? [] : [r.connectSeconds])));
     return [
       size,
       `${ok.length}/${runs.length}`,
+      connect?.toFixed(2) ?? "—",
       seconds?.toFixed(1) ?? "—",
       seconds ? (sizeMB / seconds).toFixed(1) : "—",
       String(Math.max(...runs.map((r) => r.senderGrowthMiB))),
@@ -155,7 +160,7 @@ function markdownTable(results: RunResult[]) {
       statuses.join(", ") || "",
     ];
   });
-  const header = ["File", "Completed", "Time (s, median)", "MB/s", "Sender peak +MiB", "Receiver peak +MiB", "Failures"];
+  const header = ["File", "Completed", "Connect (s, median)", "Time (s, median)", "MB/s", "Sender peak +MiB", "Receiver peak +MiB", "Failures"];
   return [header, header.map(() => "---"), ...rows].map((r) => `| ${r.join(" | ")} |`).join("\n");
 }
 

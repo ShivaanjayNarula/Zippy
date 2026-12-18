@@ -246,6 +246,19 @@ test("connect clicked twice still pairs", async ({ unpairedPeers: { a, b } }) =>
   await expect(a.page.getByText(/disconnected/)).toHaveCount(0);
 });
 
+test("trickle ICE: one incoming prompt, and a late Accept still connects (1.5)", async ({ unpairedPeers: { a, b } }) => {
+  const [aToken, bToken] = await Promise.all([a.token(), b.token()]);
+  await a.connectTo(bToken);
+  const prompt = b.page.getByRole("button", { name: /Click here to connect to/ });
+  await expect(prompt).toHaveCount(1);
+  await b.page.waitForTimeout(3000); // caller candidates arrive while the prompt is still open
+  await expect(prompt).toHaveCount(1);
+  await b.acceptIncoming();
+  await Promise.all([a.waitUntilConnected(bToken), b.waitUntilConnected(aToken)]);
+  await a.sendMessage("late accept");
+  await b.waitForMessage("late accept");
+});
+
 test("reconnect after terminate delivers chat once (B2, B8)", async ({ peers: { a, b } }) => {
   await a.sendMessage("first session");
   await b.waitForMessage("first session");
