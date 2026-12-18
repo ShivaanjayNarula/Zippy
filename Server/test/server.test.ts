@@ -27,11 +27,26 @@ async function client(uniqueId?: string): Promise<Client> {
 const once = <T>(c: Client, ev: "signaling" | "callAccepted") =>
   new Promise<T>((r) => (c as Socket).once(ev, r));
 
-beforeEach(async () => {
-  app = createServer({ corsOrigins: [ORIGIN] });
+async function start(corsOrigins: string[]) {
+  app = createServer({ corsOrigins });
   await new Promise<void>((r) => app.httpServer.listen(0, r));
   url = `http://localhost:${(app.httpServer.address() as AddressInfo).port}`;
-});
+}
+
+const attempt = (transports: string[], origin?: string) =>
+  new Promise<"connected" | "refused">((resolve) => {
+    const c: Client = connect(url, {
+      forceNew: true,
+      reconnection: false,
+      transports,
+      extraHeaders: origin ? { Origin: origin } : {},
+    });
+    clients.push(c);
+    c.on("connect", () => resolve("connected"));
+    c.on("connect_error", () => resolve("refused"));
+  });
+
+beforeEach(() => start([ORIGIN]));
 
 afterEach(async () => {
   clients.forEach((c) => c.close());
@@ -111,19 +126,6 @@ describe("signaling server", () => {
 describe("CORS allowlist", () => {
   const BAD = "http://evil.test";
 
-  const attempt = (transports: string[], origin?: string) =>
-    new Promise<"connected" | "refused">((resolve) => {
-      const c: Client = connect(url, {
-        forceNew: true,
-        reconnection: false,
-        transports,
-        extraHeaders: origin ? { Origin: origin } : {},
-      });
-      clients.push(c);
-      c.on("connect", () => resolve("connected"));
-      c.on("connect_error", () => resolve("refused"));
-    });
-
   for (const transports of [["websocket"], ["polling"]]) {
     it(`listed origin connects over ${transports[0]}`, async () => {
       expect(await attempt(transports, ORIGIN)).toBe("connected");
@@ -202,16 +204,9 @@ describe("parseCorsOrigins", () => {
 
   it("B16: a slash-and-capitals entry still allows the browser's Origin", async () => {
     await app.io.close();
-    app = createServer({ corsOrigins: parseCorsOrigins("https://Zippy-Iota.vercel.app/") });
-    await new Promise<void>((r) => app.httpServer.listen(0, r));
-    url = `http://localhost:${(app.httpServer.address() as AddressInfo).port}`;
+    await start(parseCorsOrigins("https://Zippy-Iota.vercel.app/"));
     const origin = "https://zippy-iota.vercel.app";
-    const c: Client = connect(url, { forceNew: true, reconnection: false, transports: ["websocket"], extraHeaders: { Origin: origin } });
-    clients.push(c);
-    const result = await new Promise((r) => {
-      c.on("connect", () => r("connected"));
-      c.on("connect_error", () => r("refused"));
-    });
+    const result = await attempt(["websocket"], origin);
     expect(result).toBe("connected");
     expect((await fetch(url, { headers: { Origin: origin } })).status).toBe(200);
   });
