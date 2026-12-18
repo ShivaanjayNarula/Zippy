@@ -5,15 +5,23 @@ import cors from "cors";
 import { EVENTS } from "../../shared/protocol.js";
 import type { ClientToServerEvents, ServerToClientEvents } from "../../shared/protocol.js";
 
-export function createServer() {
+export function createServer({ corsOrigins }: { corsOrigins: string[] }) {
   const app = express();
 
   app.use(
     cors({
-      origin: ["*"],
+      origin: corsOrigins,
       credentials: true,
     })
   );
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin !== undefined && !corsOrigins.includes(origin)) {
+      res.status(403).send("origin not allowed");
+      return;
+    }
+    next();
+  });
 
   const httpServer = http.createServer(app);
 
@@ -22,8 +30,10 @@ export function createServer() {
   });
 
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
-    cors: {
-      origin: "*",
+    cors: { origin: corsOrigins },
+    allowRequest: (req, callback) => {
+      const origin = req.headers.origin;
+      callback(null, origin !== undefined && corsOrigins.includes(origin));
     },
   });
 

@@ -35,7 +35,7 @@ export default defineConfig({
       command: "npm run build && npm run start",
       cwd: "../Server",
       url: `http://localhost:${SERVER_PORT}/`,
-      env: { PORT: String(SERVER_PORT) },
+      env: { PORT: String(SERVER_PORT), CORS_ORIGINS: `http://localhost:${CLIENT_PORT}` },
       reuseExistingServer: !process.env.CI,
     },
     {
