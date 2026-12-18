@@ -8,12 +8,6 @@ import type { ClientToServerEvents, ServerToClientEvents } from "../../shared/pr
 export function createServer({ corsOrigins }: { corsOrigins: string[] }) {
   const app = express();
 
-  app.use(
-    cors({
-      origin: corsOrigins,
-      credentials: true,
-    })
-  );
   app.use((req, res, next) => {
     const origin = req.headers.origin;
     if (origin !== undefined && !corsOrigins.includes(origin)) {
@@ -22,6 +16,12 @@ export function createServer({ corsOrigins }: { corsOrigins: string[] }) {
     }
     next();
   });
+  app.use(
+    cors({
+      origin: corsOrigins,
+      credentials: true,
+    })
+  );
 
   const httpServer = http.createServer(app);
 

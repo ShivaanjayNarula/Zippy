@@ -160,4 +160,16 @@ describe("CORS allowlist", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("access-control-allow-origin")).toBe(ORIGIN);
   });
+
+  it("preflight: unlisted origin gets 403 without CORS header, listed origin gets 2xx with it", async () => {
+    const preflight = (origin: string) =>
+      fetch(url, { method: "OPTIONS", headers: { Origin: origin, "Access-Control-Request-Method": "GET" } });
+    const bad = await preflight(BAD);
+    expect(bad.status).toBe(403);
+    expect(bad.headers.get("access-control-allow-origin")).toBeNull();
+    const ok = await preflight(ORIGIN);
+    expect(ok.status).toBeGreaterThanOrEqual(200);
+    expect(ok.status).toBeLessThan(300);
+    expect(ok.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+  });
 });
