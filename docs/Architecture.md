@@ -182,7 +182,7 @@ The wire format is done ([1.1](./ROADMAP.md#11-send-raw-bytes-not-json)): frame 
 
 | Part | Host | Evidence in repo |
 |---|---|---|
-| Client | Vercel | Share links hard-code `https://zippy-two.vercel.app` ([ShareLink.tsx](../Client/app/ShareLink.tsx#L19)); `zippy-iota.vercel.app` appears only in a commented-out server line. The deployed domain isn't recorded in the repo (see [ROADMAP 3.3](./ROADMAP.md#33-qr-code-and-share-link-fixes)) |
+| Client | Vercel | Live at `https://zippy-iota.vercel.app`. Share links use it ([ShareLink.tsx](../Client/app/ShareLink.tsx#L19), [B15](./ROADMAP.md#bugs-found-in-code-review)); [ROADMAP 3.3](./ROADMAP.md#33-qr-code-and-share-link-fixes) builds them from `window.location.origin` |
 | Server | Render.com free plan, Docker | Toast text in [AppToaster.tsx](../Client/app/AppToaster.tsx); [Dockerfile](../Server/Dockerfile) exposes 8000 |
 | STUN/TURN | Caller: two public TURN entries hard-coded in the client (one dead), no STUN, because its `config` replaces simple-peer's default. Callee: no config, so simple-peer's default STUN (Google, Twilio), no TURN | [peer.ts](../Client/lib/transfer/peer.ts#L3-L14) |
 
