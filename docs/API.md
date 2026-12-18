@@ -37,12 +37,12 @@ Socket.io's own transport endpoint (polling plus WebSocket upgrade). Clients don
 
 ### CORS
 
-The allowed origins come from `CORS_ORIGINS`, a comma-separated list of exact origins (`scheme://host[:port]`, lowercase, no trailing slash). Unset or empty, it defaults to `http://localhost:3000`. It is read in [index.ts](../Server/src/index.ts#L6-L10) and applied in [server.ts](../Server/src/server.ts#L11-L37):
+The allowed origins come from `CORS_ORIGINS`, a comma-separated list of origins (`scheme://host[:port]`). Each entry is trimmed, loses trailing `/`s and is lowercased by `parseCorsOrigins()` ([server.ts#L8-L14](../Server/src/server.ts#L8-L14), called from [index.ts#L6](../Server/src/index.ts#L6)), so `https://Zippy-Iota.vercel.app/` allows `https://zippy-iota.vercel.app`. Empty entries are dropped. Unset or empty, it defaults to `http://localhost:3000`. The browser's `Origin` is matched exactly against that list. It is applied in [server.ts](../Server/src/server.ts#L19-L45):
 
 | Layer | Setting | Effect |
 |---|---|---|
-| Express (`cors`, `credentials: true`) | Origin check middleware, then `cors({ origin: corsOrigins })` ([server.ts#L11-L24](../Server/src/server.ts#L11-L24)) | A request whose `Origin` isn't listed gets `403`, preflights included, with no CORS header. Requests with no `Origin` (curl, health checks) get `200`. Listed origins get `Access-Control-Allow-Origin` |
-| Socket.io | `cors: { origin: corsOrigins }` and `allowRequest` ([server.ts#L33-L37](../Server/src/server.ts#L33-L37)) | Handshakes over polling and WebSocket are refused unless `Origin` is listed. A missing `Origin` is refused too. Browsers always send `Origin` |
+| Express (`cors`, `credentials: true`) | Origin check middleware, then `cors({ origin: corsOrigins })` ([server.ts#L19-L32](../Server/src/server.ts#L19-L32)) | A request whose `Origin` isn't listed gets `403`, preflights included, with no CORS header. Requests with no `Origin` (curl, health checks) get `200`. Listed origins get `Access-Control-Allow-Origin` |
+| Socket.io | `cors: { origin: corsOrigins }` and `allowRequest` ([server.ts#L40-L45](../Server/src/server.ts#L40-L45)) | Handshakes over polling and WebSocket are refused unless `Origin` is listed. A missing `Origin` is refused too. Browsers always send `Origin` |
 
 Browsers don't apply CORS to WebSockets, and engine.io's `cors` option never rejects a connection, so the `allowRequest` check is what keeps other sites off the signaling socket. [ROADMAP 2.3](./ROADMAP.md#23-cors-allowlist-from-env) added this. Render's `CORS_ORIGINS` setting is in [Server/README.md](../Server/README.md#deploy-on-render).
 

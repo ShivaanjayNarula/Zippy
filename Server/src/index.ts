@@ -1,13 +1,9 @@
 import dotenv from "dotenv";
-import { createServer } from "./server.js";
+import { createServer, parseCorsOrigins } from "./server.js";
 
 dotenv.config();
 
-const corsOrigins = (process.env.CORS_ORIGINS ?? "")
-  .split(",")
-  .map((o) => o.trim())
-  .filter(Boolean);
-if (corsOrigins.length === 0) corsOrigins.push("http://localhost:3000");
+const corsOrigins = parseCorsOrigins(process.env.CORS_ORIGINS);
 
 const { httpServer } = createServer({ corsOrigins });
 

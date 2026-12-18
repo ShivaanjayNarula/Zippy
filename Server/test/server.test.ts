@@ -2,7 +2,7 @@ import type { AddressInfo } from "node:net";
 import { io as connect, type Socket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ClientToServerEvents, ServerToClientEvents } from "../../shared/protocol.js";
-import { createServer } from "../src/server.js";
+import { createServer, parseCorsOrigins } from "../src/server.js";
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -27,11 +27,26 @@ async function client(uniqueId?: string): Promise<Client> {
 const once = <T>(c: Client, ev: "signaling" | "callAccepted") =>
   new Promise<T>((r) => (c as Socket).once(ev, r));
 
-beforeEach(async () => {
-  app = createServer({ corsOrigins: [ORIGIN] });
+async function start(corsOrigins: string[]) {
+  app = createServer({ corsOrigins });
   await new Promise<void>((r) => app.httpServer.listen(0, r));
   url = `http://localhost:${(app.httpServer.address() as AddressInfo).port}`;
-});
+}
+
+const attempt = (transports: string[], origin?: string) =>
+  new Promise<"connected" | "refused">((resolve) => {
+    const c: Client = connect(url, {
+      forceNew: true,
+      reconnection: false,
+      transports,
+      extraHeaders: origin ? { Origin: origin } : {},
+    });
+    clients.push(c);
+    c.on("connect", () => resolve("connected"));
+    c.on("connect_error", () => resolve("refused"));
+  });
+
+beforeEach(() => start([ORIGIN]));
 
 afterEach(async () => {
   clients.forEach((c) => c.close());
@@ -111,19 +126,6 @@ describe("signaling server", () => {
 describe("CORS allowlist", () => {
   const BAD = "http://evil.test";
 
-  const attempt = (transports: string[], origin?: string) =>
-    new Promise<"connected" | "refused">((resolve) => {
-      const c: Client = connect(url, {
-        forceNew: true,
-        reconnection: false,
-        transports,
-        extraHeaders: origin ? { Origin: origin } : {},
-      });
-      clients.push(c);
-      c.on("connect", () => resolve("connected"));
-      c.on("connect_error", () => resolve("refused"));
-    });
-
   for (const transports of [["websocket"], ["polling"]]) {
     it(`listed origin connects over ${transports[0]}`, async () => {
       expect(await attempt(transports, ORIGIN)).toBe("connected");
@@ -171,5 +173,41 @@ describe("CORS allowlist", () => {
     expect(ok.status).toBeGreaterThanOrEqual(200);
     expect(ok.status).toBeLessThan(300);
     expect(ok.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+  });
+});
+
+describe("parseCorsOrigins", () => {
+  const DEFAULT = ["http://localhost:3000"];
+
+  it("unset or empty gives the localhost default", () => {
+    expect(parseCorsOrigins(undefined)).toEqual(DEFAULT);
+    expect(parseCorsOrigins("")).toEqual(DEFAULT);
+  });
+
+  it("only separators and spaces gives the default", () => {
+    expect(parseCorsOrigins(" , ,")).toEqual(DEFAULT);
+  });
+
+  it("trims spaces, strips trailing slashes, lowercases", () => {
+    expect(parseCorsOrigins("  https://a.test  ")).toEqual(["https://a.test"]);
+    expect(parseCorsOrigins("https://a.test/")).toEqual(["https://a.test"]);
+    expect(parseCorsOrigins("https://a.test//")).toEqual(["https://a.test"]);
+    expect(parseCorsOrigins("HTTPS://Zippy-Iota.Vercel.app")).toEqual(["https://zippy-iota.vercel.app"]);
+  });
+
+  it("keeps several entries in order and drops empty ones", () => {
+    expect(parseCorsOrigins("https://A.test/, ,http://b.test:3000/ ,")).toEqual([
+      "https://a.test",
+      "http://b.test:3000",
+    ]);
+  });
+
+  it("B16: a slash-and-capitals entry still allows the browser's Origin", async () => {
+    await app.io.close();
+    await start(parseCorsOrigins("https://Zippy-Iota.vercel.app/"));
+    const origin = "https://zippy-iota.vercel.app";
+    const result = await attempt(["websocket"], origin);
+    expect(result).toBe("connected");
+    expect((await fetch(url, { headers: { Origin: origin } })).status).toBe(200);
   });
 });
