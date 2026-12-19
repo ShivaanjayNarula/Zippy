@@ -432,9 +432,9 @@
     "semantic_hash": ""
   },
   "Client/e2e/smoke.spec.ts": {
-    "mtime": 1797700776.7801185,
-    "seen": 1797702119.935989,
-    "ast_hash": "13dfdd193e707ccb85ff0226714e95fa",
+    "mtime": 1797702421.262143,
+    "seen": 1797702431.701698,
+    "ast_hash": "f125b85b91da3a54f6b24979dbdfea0e",
     "semantic_hash": ""
   },
   "Client/lib/transfer/peer.ts": {
@@ -654,15 +654,15 @@
     "semantic_hash": ""
   },
   "Server/src/server.ts": {
-    "mtime": 1797702117.4560788,
-    "seen": 1797702119.936024,
-    "ast_hash": "3e4b9882d4d8e2d2f5760835a2f2f251",
+    "mtime": 1797702421.2624853,
+    "seen": 1797702431.7017322,
+    "ast_hash": "4e24c96ea690f4e121c0cd86da0f2d5c",
     "semantic_hash": ""
   },
   "Server/test/server.test.ts": {
-    "mtime": 1797700594.3106067,
-    "seen": 1797702119.936026,
-    "ast_hash": "615735cf82a514370d9c54e35595ee60",
+    "mtime": 1797702434.379796,
+    "seen": 1797702436.160436,
+    "ast_hash": "d7fd53828394899feb8f408270f9fec1",
     "semantic_hash": ""
   },
   "Server/tsconfig.build.json": {
