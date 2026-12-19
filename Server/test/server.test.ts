@@ -3,6 +3,7 @@ import { io as connect, type Socket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ClientToServerEvents, IceServersResponse, ServerToClientEvents } from "../../shared/protocol.js";
 import { parseCorsOrigins, parseIceServers, STUN_SERVERS } from "../src/config.js";
+import { createTokenBucket } from "../src/rateLimit.js";
 import { createServer } from "../src/server.js";
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -538,5 +539,173 @@ describe("validation and errors (2.4)", () => {
     await client("A");
     const fresh = await client("A");
     expect(app.registry.uniqueIdMap.get("A")).toBe(fresh.id);
+  });
+});
+
+describe("createTokenBucket", () => {
+  it("allows capacity then refuses, and refills with the injected clock", () => {
+    let t = 0;
+    const allow = createTokenBucket(3, 2, () => t);
+    expect([allow(), allow(), allow(), allow()]).toEqual([true, true, true, false]);
+    t = 400;
+    expect(allow()).toBe(false);
+    t = 500;
+    expect(allow()).toBe(true);
+    expect(allow()).toBe(false);
+    t = 1_000_000;
+    expect([allow(), allow(), allow(), allow()]).toEqual([true, true, true, false]);
+  });
+});
+
+describe("rate limiting (2.5)", () => {
+  type Err = { code: string; message: string; event?: string };
+  const errors = (c: Client) => {
+    const got: Err[] = [];
+    (c as Socket).on("error", (e: Err) => got.push(e));
+    return got;
+  };
+  const restart = async (opts: { trustProxy?: boolean }) => {
+    await app.io.close();
+    app = createServer({ corsOrigins: [ORIGIN], ...opts });
+    await new Promise<void>((r) => app.httpServer.listen(0, r));
+    url = `http://localhost:${(app.httpServer.address() as AddressInfo).port}`;
+  };
+  const payload = (event: string, n: number) =>
+    event === "signal" ? { to: "B", data: { n } }
+    : event === "send-signal" ? { from: "A", signalData: { n }, to: "B" }
+    : event === "accept-signal" ? { signalData: { n }, to: "B" }
+    : { uniqueId: "A" };
+
+  it("a burst of 1000 signal events relays about the bucket, one error, then disconnects", async () => {
+    const a = await client("A");
+    const b = await client("B");
+    const got = errors(a);
+    let relayed = 0;
+    (b as Socket).on("signal", () => relayed++);
+    const gone = new Promise<void>((r) => a.on("disconnect", () => r()));
+    for (let i = 0; i < 1000; i++) (a as Socket).emit("signal", payload("signal", i));
+    await gone;
+    await wait(100);
+    expect(relayed).toBeGreaterThanOrEqual(100);
+    expect(relayed).toBeLessThan(120);
+    expect(got).toHaveLength(1);
+    expect(got[0]).toMatchObject({ code: "RATE_LIMITED", event: "signal" });
+    expect(a.connected).toBe(false);
+  });
+
+  it.each(["signal", "send-signal", "accept-signal", "details"])("%s is limited with an error naming the event", async (event) => {
+    const a = await client("A");
+    await client("B");
+    const got = errors(a);
+    const gone = new Promise<void>((r) => a.on("disconnect", () => r()));
+    for (let i = 0; i < 300; i++) (a as Socket).emit(event as "signal", payload(event, i) as never);
+    await gone;
+    expect(got.filter((e) => e.code === "RATE_LIMITED")).toEqual([{ code: "RATE_LIMITED", message: "Too many requests", event }]);
+  });
+
+  it("refill lets a socket send again; fewer than 50 drops do not disconnect", async () => {
+    const a = await client("A");
+    const b = await client("B");
+    const got = errors(a);
+    let relayed = 0;
+    (b as Socket).on("signal", () => relayed++);
+    for (let i = 0; i < 120; i++) (a as Socket).emit("signal", payload("signal", i));
+    await wait(100);
+    const first = relayed;
+    expect(first).toBeGreaterThanOrEqual(100);
+    expect(got).toHaveLength(1);
+    await wait(600);
+    for (let i = 0; i < 5; i++) (a as Socket).emit("signal", payload("signal", i));
+    await wait(150);
+    expect(relayed).toBe(first + 5);
+    expect(a.connected).toBe(true);
+  });
+
+  it("a normal pairing (offer, 30 candidates, answer) is never limited", async () => {
+    const a = await client("A");
+    const b = await client("B");
+    const ea = errors(a);
+    const eb = errors(b);
+    let atB = 0;
+    let atA = 0;
+    (b as Socket).on("signal", () => atB++);
+    (a as Socket).on("signal", () => atA++);
+    for (let i = 0; i < 32; i++) {
+      (a as Socket).emit("signal", { to: "B", data: { n: i } });
+      (b as Socket).emit("signal", { to: "A", data: { n: i } });
+    }
+    await wait(300);
+    expect(atB).toBe(32);
+    expect(atA).toBe(32);
+    expect(ea).toEqual([]);
+    expect(eb).toEqual([]);
+  });
+
+  it("ice-servers keeps its own limit and is not counted by the signaling bucket", async () => {
+    const a = await client();
+    const ask = () => new Promise<IceServersResponse>((r) => (a as Socket).emit("ice-servers", r));
+    for (let i = 0; i < 12; i++) await ask();
+    expect(a.connected).toBe(true);
+  });
+
+  describe("per-IP socket cap", () => {
+    const raw = (headers: Record<string, string> = {}) => {
+      const c: Client = connect(url, { forceNew: true, reconnection: false, transports: ["websocket"], extraHeaders: { Origin: ORIGIN, ...headers } });
+      clients.push(c);
+      return c;
+    };
+    const fill = async (n: number, headers: Record<string, string> = {}) => {
+      const cs: Client[] = [];
+      for (let i = 0; i < n; i++) {
+        const c = raw(headers);
+        await new Promise<void>((r) => c.on("connect", r));
+        cs.push(c);
+      }
+      return cs;
+    };
+    const refused = (c: Client) => {
+      const got: Err[] = [];
+      (c as Socket).on("error", (e: Err) => got.push(e));
+      return new Promise<Err[]>((r) => c.on("disconnect", () => r(got)));
+    };
+
+    it("the 51st socket gets RATE_LIMITED connection and is disconnected; a freed slot works", async () => {
+      const cs = await fill(50);
+      const extra = raw();
+      expect(await refused(extra)).toEqual([{ code: "RATE_LIMITED", message: "Too many connections", event: "connection" }]);
+      cs[0].close();
+      await wait(100);
+      const again = raw();
+      await new Promise<void>((r) => again.on("connect", r));
+      await wait(150);
+      expect(again.connected).toBe(true);
+      expect(app.io.engine.clientsCount).toBeLessThanOrEqual(51);
+    });
+
+    it("after all sockets close the count restarts from zero", async () => {
+      const cs = await fill(50);
+      cs.forEach((c) => c.close());
+      await wait(200);
+      const again = await fill(50);
+      await wait(100);
+      expect(again.every((c) => c.connected)).toBe(true);
+    });
+
+    it("with trustProxy the first X-Forwarded-For entry is the key", async () => {
+      await restart({ trustProxy: true });
+      await fill(50, { "X-Forwarded-For": "1.1.1.1, 9.9.9.9" });
+      const other = raw({ "X-Forwarded-For": "2.2.2.2" });
+      await new Promise<void>((r) => other.on("connect", r));
+      await wait(150);
+      expect(other.connected).toBe(true);
+      const same = raw({ "X-Forwarded-For": "1.1.1.1, 5.5.5.5" });
+      expect((await refused(same))[0]?.code).toBe("RATE_LIMITED");
+    });
+
+    it("without trustProxy X-Forwarded-For is ignored", async () => {
+      await fill(50, { "X-Forwarded-For": "1.1.1.1" });
+      const spoofed = raw({ "X-Forwarded-For": "3.3.3.3" });
+      expect((await refused(spoofed))[0]?.code).toBe("RATE_LIMITED");
+    });
   });
 });

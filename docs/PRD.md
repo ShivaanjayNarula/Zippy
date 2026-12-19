@@ -5,7 +5,7 @@
 | Product | Zippy: peer-to-peer file sharing in the browser |
 | Status | v0.1 live (client on Vercel, signaling server on Render). Improvement plan in progress, see [ROADMAP.md](./ROADMAP.md) |
 | Repo | https://github.com/ShivaanjayNarula/Zippy |
-| Last updated | 2026-12-15 |
+| Last updated | 2026-12-20 |
 
 ---
 
@@ -113,7 +113,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | FR-22 | Receiver writes to disk as data arrives; memory stays roughly constant for multi-GB files | FR-11 save step | ✅ 1.3 (bounded in Chrome; Firefox multi-GB open in [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21)) |
 | FR-23 | Both sides compute SHA-256; receiver shows "verified ✓" or an error | — | ✅ 1.4 |
 | FR-24 | Peers use STUN, plus TURN as a fallback with credentials from the server; both sides use the same config | — | ✅ 1.5 (static TURN credentials from env; short-lived with 4.4) |
-| FR-25 | Signaling errors (unknown peer, bad input, rate limit) reach the user within 1 s; a request the callee ignores times out after ~30 s | — | ✅ 2.4 (rate limit: 2.5) |
+| FR-25 | Signaling errors (unknown peer, bad input, rate limit) reach the user within 1 s; a request the callee ignores times out after ~30 s | — | ✅ 2.4; rate limit ✅ 2.5 |
 | FR-26 | Several files or a folder can be queued; each has its own progress and verification | FR-8 | 3.1 |
 | FR-27 | Pause, resume and cancel from either side; resume from the last confirmed byte after a dropped connection while both tabs stay open | — | 3.2 |
 | FR-28 | Share link and QR code use the current site's origin and the room code | FR-2 link | 3.3 |
@@ -146,7 +146,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | Privacy | No file or chat content on the server | ✅ Met | ✅ Kept; also no SDP or tokens in logs (2.6) |
 | Security | Explicit consent before connecting; DTLS-encrypted data channel | ✅ Met (WebRTC default) | ✅ Kept, plus per-file accept (1.3) |
 | Security | Server must not allow token impersonation | ✅ Bound to `socket.id`; a takeover needs the page's secret (2.4) | ✅ Done (2.4) |
-| Security | Abuse limits on signaling | ❌ No rate limits; ✅ CORS allowlist from `CORS_ORIGINS` (2.3) | ✅ Rate limits (2.5) |
+| Security | Abuse limits on signaling | ✅ Rate limits per socket and per IP (2.5); ✅ CORS allowlist from `CORS_ORIGINS` (2.3) | ✅ Done (2.5) |
 | Security | No known critical/high advisories in production dependencies | ✅ Client: only `ws` left (Node-only path, no fix in range). Server: 2 moderate via `nodemon` until 2.7. Dependabot on (5.4 A) |
 | Security | The user can check that nobody intercepted the connection; consent can't be clickjacked | ❌ | ✅ Safety code (3.8), `frame-ancestors 'none'` (2.8) |
 | Performance | UI stays responsive during large transfers | ⚠️ Partial: reassembly runs in a worker; frame decoding runs on the main thread (no per-chunk React state since 1.1) | ✅ No per-chunk JSON; hashing in a worker |

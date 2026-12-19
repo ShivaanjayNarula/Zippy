@@ -51,7 +51,9 @@ const ERROR_TOASTS: Record<ErrorCode, string> = {
   PEER_NOT_FOUND: "No one is online with that token",
   INVALID_PAYLOAD: "Something went wrong. Please try again.",
   TOKEN_TAKEN: "This token is in use in another tab. Reload the page.",
+  RATE_LIMITED: "Too many requests. Please wait a moment and try again.",
 };
+const CONNECTION_LIMITED = "Too many connections from your network. Please try again later.";
 const CALL_TIMEOUT_MS = 30_000;
 
 const ShareCard = () => {
@@ -172,10 +174,10 @@ const ShareCard = () => {
       }
     };
     const onError = (err: ErrorPayload) => {
-      const message = ERROR_TOASTS[err.code];
+      const message = err.code === "RATE_LIMITED" && err.event === "connection" ? CONNECTION_LIMITED : ERROR_TOASTS[err.code];
       if (!message) return;
       toast.error(message, { id: err.code });
-      if (err.code === "PEER_NOT_FOUND" && err.event === "signal" && calledId.current) {
+      if ((err.code === "PEER_NOT_FOUND" || err.code === "RATE_LIMITED") && err.event === "signal" && calledId.current) {
         giveUpCall();
       }
     };

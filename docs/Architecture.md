@@ -2,7 +2,7 @@
 
 Zippy is a browser-to-browser (P2P) file sharing app. A small Node.js signaling server introduces two browsers to each other; after that, files and chat messages travel directly between the browsers over a WebRTC data channel and never pass through the server.
 
-Sections 1–8 describe the code **as it is today (v0.1)**. [Section 9](#9-target-architecture-after-the-improvement-plan) describes where the improvement plan in [ROADMAP.md](./ROADMAP.md) takes it. Last updated: 2026-12-19.
+Sections 1–8 describe the code **as it is today (v0.1)**. [Section 9](#9-target-architecture-after-the-improvement-plan) describes where the improvement plan in [ROADMAP.md](./ROADMAP.md) takes it. Last updated: 2026-12-20.
 
 ## 1. System overview
 
@@ -35,8 +35,8 @@ flowchart LR
 | Concern | Where it happens |
 |---|---|
 | Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L40-L42)) |
-| Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L46-L140)) |
-| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L476-L571) sender, [#L203-L378](../Client/app/ShareCard.tsx#L203-L378) receiver) |
+| Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L48-L170)) |
+| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L478) sender, [#L217](../Client/app/ShareCard.tsx#L217) receiver) |
 | File saving | Streamed to disk through `lib/transfer/sink.ts`: save picker (File System Access), else a same-origin service-worker download, else an in-memory Blob up to 500 MB ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)) |
 | Chat | Same WebRTC data channel, sent through the same `peer.write` queue as file chunks ([Chat.tsx](../Client/app/Chat.tsx)) |
 | Persistence | None. See [Database.md](./Database.md) |
@@ -116,12 +116,13 @@ RootLayout (ThemeProvider, Navbar, AppToaster: react-hot-toast outlet + cold-sta
 
 **Stack:** Node.js 24 (`node:24-alpine` in Docker), TypeScript (strict, `tsc` to `dist/`), Express 4, Socket.io 4.8, `cors`, `dotenv`. `createServer()` in [server.ts](../Server/src/server.ts) builds the HTTP server, Socket.io and the handlers without listening; [index.ts](../Server/src/index.ts) reads `PORT` and listens. Event names and payload types come from [shared/protocol.ts](../shared/protocol.ts).
 
-The server has one HTTP route (`GET /`) and one Socket.io namespace (`/`). It does four things:
+The server has one HTTP route (`GET /`) and one Socket.io namespace (`/`). It does five things:
 
 1. **Registry:** maps each browser's token (`uniqueId`) to its current `socket.id` (`details` event), with the page's `secret` so a reconnect can reclaim it.
 2. **Relay:** forwards every WebRTC signal message, the offer or answer and then the ICE candidates, to the socket that owns the target token (`signal`). Bad input or an unknown token gets an `error` back to the sender; the old names are relayed for one release.
-3. **ICE config:** answers `ice-servers` with the STUN list plus TURN from env, rate limited per socket ([`config.ts`](../Server/src/config.ts#L13-L21): `parseIceServers`; the handler is in [server.ts](../Server/src/server.ts#L54-L63)).
+3. **ICE config:** answers `ice-servers` with the STUN list plus TURN from env, rate limited per socket ([`config.ts`](../Server/src/config.ts#L13-L21): `parseIceServers`; the handler is in [server.ts](../Server/src/server.ts#L68-L77)).
 4. **Cleanup:** removes registry entries on `disconnect`.
+5. **Limits (2.5):** each socket has a token bucket for `details`, `signal`, `send-signal` and `accept-signal` (100 events, refilled at 20/s); a client address may hold 50 live sockets. Over a limit the event is dropped or the socket refused with `error` `RATE_LIMITED`; a socket that keeps sending past the limit is disconnected ([API.md §2](./API.md#rate-limits-25)).
 
 It never sees file contents or chat messages. It does see SDP offers and answers, but it does not log them (2.6 A).
 
@@ -205,6 +206,7 @@ Render's free plan sleeps idle services, so the first socket connection after id
 | `PORT` | Server | `8000` | HTTP/Socket.io listen port |
 | `TURN_URLS` | Server | none (STUN only) | Comma-separated `turn:`/`turns:` URLs handed out by `ice-servers`. Needs `TURN_USERNAME` and `TURN_CREDENTIAL` too |
 | `TURN_USERNAME`, `TURN_CREDENTIAL` | Server | none | Static TURN credentials (1.5). Visible to any allowed-origin page; short-lived credentials come with 4.4 |
+| `TRUST_PROXY` | Server | unset (socket address) | Set `1` on Render (2.5): the per-IP cap then uses the first `X-Forwarded-For` entry. That entry can be faked, so the cap is best effort |
 | `NODE_ENV` | Server | none | Only passed to `dotenv`'s `silent` option |
 
 CORS comes from `CORS_ORIGINS` (default `http://localhost:3000`). [index.ts](../Server/src/index.ts#L7) passes it to `parseCorsOrigins()` in [config.ts](../Server/src/config.ts#L5-L11), which trims entries, strips trailing `/` and lowercases them (B16). The list is applied in [server.ts](../Server/src/server.ts#L16-L43). Express refuses an unlisted `Origin` with 403. Socket.io refuses handshakes over polling and WebSocket unless `Origin` is listed. See [API.md §1](./API.md#cors).
@@ -330,7 +332,6 @@ Zippy/
 | `TURN_URLS` | Server | Comma-separated `turn:`/`turns:` URLs (done in 1.5) | 1.5 |
 | `TURN_SECRET` | Server | coturn `static-auth-secret`, used to mint short-lived credentials | 4.4 (not built in 1.5) |
 | `TURN_USERNAME`, `TURN_CREDENTIAL` | Server | Static credentials (done in 1.5) | 1.5 |
-| `RATE_LIMIT_*` | Server | Limits per IP / per socket | 2.5 |
 
 No TURN secret lives in the client. `NEXT_PUBLIC_*` values are compiled into the public bundle.
 

@@ -23,27 +23,28 @@ Payload types are in [API.md](./API.md).
 
 | Event | Direction | Emitted in | Handled in | Used by client? |
 |---|---|---|---|---|
-| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:182](../Client/app/ShareCard.tsx#L182) | ✅ |
-| `details` | C → S | [ShareCard.tsx:150](../Client/app/ShareCard.tsx#L150) | [server.ts:84](../Server/src/server.ts#L84) | ✅ |
-| `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:383](../Client/app/ShareCard.tsx#L383) | [server.ts:54](../Server/src/server.ts#L54) | ✅ |
-| `signal` | C → S | [ShareCard.tsx:399](../Client/app/ShareCard.tsx#L399) | [server.ts:114](../Server/src/server.ts#L114) | ✅ |
-| `signal` | S → C | [server.ts:116](../Server/src/server.ts#L116) | [ShareCard.tsx:155](../Client/app/ShareCard.tsx#L155) | ✅ |
-| `error` | S → C | [server.ts:66](../Server/src/server.ts#L66) | [ShareCard.tsx:174](../Client/app/ShareCard.tsx#L174) | ✅ |
-| `send-signal` | C → S (old name) | not sent by the current client | [server.ts:120](../Server/src/server.ts#L120) | Relay only, one release |
-| `signaling` | S → C (old name) | [server.ts:122](../Server/src/server.ts#L122) | not listened to | Relay only, one release |
-| `accept-signal` | C → S (old name) | not sent by the current client | [server.ts:125](../Server/src/server.ts#L125) | Relay only, one release |
-| `callAccepted` | S → C (old name) | [server.ts:127](../Server/src/server.ts#L127) | not listened to | Relay only, one release |
-| `disconnect` | built-in, server | socket.io | [server.ts:130](../Server/src/server.ts#L130) | ✅ |
+| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:184](../Client/app/ShareCard.tsx#L184) | ✅ |
+| `details` | C → S | [ShareCard.tsx:152](../Client/app/ShareCard.tsx#L152) | [server.ts:111](../Server/src/server.ts#L111) | ✅ |
+| `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:383](../Client/app/ShareCard.tsx#L383) | [server.ts:68](../Server/src/server.ts#L68) | ✅ |
+| `signal` | C → S | [ShareCard.tsx:401](../Client/app/ShareCard.tsx#L401) | [server.ts:141](../Server/src/server.ts#L141) | ✅ |
+| `signal` | S → C | [server.ts:143](../Server/src/server.ts#L143) | [ShareCard.tsx:185](../Client/app/ShareCard.tsx#L185) | ✅ |
+| `error` | S → C | [server.ts:60](../Server/src/server.ts#L60), [server.ts:80](../Server/src/server.ts#L80) | [ShareCard.tsx:176](../Client/app/ShareCard.tsx#L176) | ✅ |
+| `send-signal` | C → S (old name) | not sent by the current client | [server.ts:147](../Server/src/server.ts#L147) | Relay only, one release |
+| `signaling` | S → C (old name) | [server.ts:149](../Server/src/server.ts#L149) | not listened to | Relay only, one release |
+| `accept-signal` | C → S (old name) | not sent by the current client | [server.ts:152](../Server/src/server.ts#L152) | Relay only, one release |
+| `callAccepted` | S → C (old name) | [server.ts:154](../Server/src/server.ts#L154) | not listened to | Relay only, one release |
+| `disconnect` | built-in, server | socket.io | [server.ts:157](../Server/src/server.ts#L157) | ✅ |
 
 ### Server-side effects
 
 | Event received | Reads | Writes | Emits |
 |---|---|---|---|
-| `details` | `uniqueIdMap`, `secretMap` (takeover check) | `userIdMap[socket.id] = uniqueId`, `uniqueIdMap[uniqueId] = socket.id`, `secretMap[uniqueId] = secret` (if sent); the socket's previous token and secret are deleted first | `error` `TOKEN_TAKEN` or `INVALID_PAYLOAD` to the sender when refused |
+| `details` | `uniqueIdMap`, `secretMap` (takeover check) | `userIdMap[socket.id] = uniqueId`, `uniqueIdMap[uniqueId] = socket.id`, `secretMap[uniqueId] = secret` (if sent); the socket's previous token and secret are deleted first | `error` `TOKEN_TAKEN` or `INVALID_PAYLOAD` to the sender when refused; `RATE_LIMITED` over the per-socket bucket (2.5) |
+| `connection` (2.5) | `socketsPerIp[ip]` | `socketsPerIp[ip]` +1 after the cap check; the per-socket token bucket and drop counter are created | `error` `RATE_LIMITED` with `event: "connection"` and disconnect when the address already has 50 live sockets (the `ip` is the first `X-Forwarded-For` entry when `TRUST_PROXY=1`, else the socket address) |
 | `ice-servers` | the ICE config from `config.ts` (STUN, plus TURN from env) | per-socket call counter (fixed 60 s window, limit 10) | ack `{ iceServers, ttl }` to the sender; STUN only over the limit |
-| `signal` | `userIdMap[socket.id]` (sender), `uniqueIdMap[to]` | none | `signal {from, data}` → target socket (every message, in order); `error` to the sender on bad input or unknown `to` |
-| `send-signal`, `accept-signal` (old names) | same as `signal` | none | `signaling` / `callAccepted` → target socket, same checks and errors; one release |
-| `disconnect` | `userIdMap[socket.id]` | deletes `userIdMap[socket.id]`; deletes `uniqueIdMap[token]` and `secretMap[token]` only if the token still maps to `socket.id` | none |
+| `signal` | `userIdMap[socket.id]` (sender), `uniqueIdMap[to]` | the per-socket token bucket (100 events, refilled 20/s) and drop counter | `signal {from, data}` → target socket (every message, in order); `error` to the sender on bad input or unknown `to`; over the bucket the event is dropped, one `error` `RATE_LIMITED` per streak, disconnect after 50 drops in a row (2.5) |
+| `send-signal`, `accept-signal` (old names) | same as `signal` | the same bucket | `signaling` / `callAccepted` → target socket, same checks and errors; one release |
+| `disconnect` | `userIdMap[socket.id]` | deletes `userIdMap[socket.id]`; deletes `uniqueIdMap[token]` and `secretMap[token]` only if the token still maps to `socket.id`; decrements `socketsPerIp[ip]` (entry deleted at 0) | none |
 
 ### Client listener lifecycle
 
@@ -96,7 +97,7 @@ Both peers are created by `createPeer()` in `lib/transfer/peer.ts` with `trickle
 
 | Event | Caller (`callUser()`, `startPeer(true)`) | Callee (`acceptUser()`, `startPeer(false)`) |
 |---|---|---|
-| `signal` | Emit `signal` `{to, data}` with the offer, then with each candidate ([ShareCard.tsx#L399](../Client/app/ShareCard.tsx#L399)) | Emit `signal` `{to, data}` with the answer, then with each candidate ([ShareCard.tsx#L399](../Client/app/ShareCard.tsx#L399)); on each one hide the accept button and show Terminate ([ShareCard.tsx#L400-L403](../Client/app/ShareCard.tsx#L400-L403)) |
+| `signal` | Emit `signal` `{to, data}` with the offer, then with each candidate ([ShareCard.tsx#L401](../Client/app/ShareCard.tsx#L401)) | Emit `signal` `{to, data}` with the answer, then with each candidate ([ShareCard.tsx#L401](../Client/app/ShareCard.tsx#L401)); on each one hide the accept button and show Terminate ([ShareCard.tsx#L402-L405](../Client/app/ShareCard.tsx#L402-L405)) |
 | `data` | `createPeer` decodes each binary frame once (`decodeFrame`) and fans it out to subscribers: `ShareCard` handles `hello` and file frames, `Chat` takes `chat` | Same |
 | `close` | Reset partner, connection, upload state; toast "<id> disconnected"; `setpeerState(undefined)` | Same. A `close` from a replaced peer is ignored |
 | `error` | `console.log(err)` | Same |
@@ -229,6 +230,8 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 | No one is online with that token | error | Caller: server `error` `PEER_NOT_FOUND` (2.4); spinner stops |
 | Something went wrong. Please try again. | error | Server `error` `INVALID_PAYLOAD` (2.4) |
 | This token is in use in another tab. Reload the page. | error | Server `error` `TOKEN_TAKEN` (2.4) |
+| Too many requests. Please wait a moment and try again. | error | Server `error` `RATE_LIMITED` for a signaling event (2.5); a caller's spinner stops when it was `signal` |
+| Too many connections from your network. Please try again later. | error | Server `error` `RATE_LIMITED` with `event: "connection"` (2.5); the socket is disconnected, so no token is registered until reload |
 | <id> didn't answer | error | Caller: no Accept within 30 s (2.4); the call is given up |
 | Successful connection with <id> | success | Both sides: peer `connect` (data channel open) |
 | <id> disconnected | error | Peer `close` |

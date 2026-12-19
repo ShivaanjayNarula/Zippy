@@ -19,3 +19,8 @@ export function parseIceServers(env: Record<string, string | undefined>): IceSer
   if (urls.length === 0 || !username || !credential) return STUN_SERVERS;
   return [...STUN_SERVERS, { urls, username, credential }];
 }
+
+export const SIGNAL_BUCKET_SIZE = 100;
+export const SIGNAL_REFILL_PER_SECOND = 20;
+export const MAX_CONSECUTIVE_DROPS = 50;
+export const MAX_SOCKETS_PER_IP = 50;

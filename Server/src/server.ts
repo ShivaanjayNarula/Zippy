@@ -3,7 +3,8 @@ import http from "node:http";
 import { Server } from "socket.io";
 import cors from "cors";
 import { EVENTS } from "../../shared/protocol.js";
-import { STUN_SERVERS } from "./config.js";
+import { MAX_CONSECUTIVE_DROPS, MAX_SOCKETS_PER_IP, SIGNAL_BUCKET_SIZE, SIGNAL_REFILL_PER_SECOND, STUN_SERVERS } from "./config.js";
+import { createTokenBucket } from "./rateLimit.js";
 import { isId, isRecord, sameSecret } from "./validate.js";
 import type { ClientToServerEvents, ErrorCode, IceServer, ServerToClientEvents } from "../../shared/protocol.js";
 
@@ -11,7 +12,7 @@ const ICE_TTL_SECONDS = 3600;
 const ICE_LIMIT = 10;
 const ICE_WINDOW_MS = 60_000;
 
-export function createServer({ corsOrigins, iceServers = STUN_SERVERS }: { corsOrigins: string[]; iceServers?: IceServer[] }) {
+export function createServer({ corsOrigins, iceServers = STUN_SERVERS, trustProxy = false }: { corsOrigins: string[]; iceServers?: IceServer[]; trustProxy?: boolean }) {
   const app = express();
 
   app.use((req, res, next) => {
@@ -48,7 +49,20 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS }: { corsO
   const uniqueIdMap = new Map<string, string>(); // Maps unique IDs to socket IDs
   const secretMap = new Map<string, string>(); // Maps unique IDs to the per-page secret (never logged)
 
+  const socketsPerIp = new Map<string, number>(); // Live sockets per client address; entry deleted at 0 (address never logged)
+
   io.on("connection", (socket) => {
+    // The first X-Forwarded-For entry can be faked by a client: the IP cap is best effort, the per-socket bucket is the real guard.
+    const forwarded = trustProxy ? socket.handshake.headers["x-forwarded-for"] : undefined;
+    const ip = (typeof forwarded === "string" ? forwarded.split(",")[0].trim() : "") || socket.handshake.address;
+    const open = socketsPerIp.get(ip) ?? 0;
+    if (open >= MAX_SOCKETS_PER_IP) {
+      socket.emit(EVENTS.error, { code: "RATE_LIMITED", message: "Too many connections", event: "connection" });
+      socket.disconnect(true);
+      return;
+    }
+    socketsPerIp.set(ip, open + 1);
+
     let iceWindowStart = 0;
     let iceCount = 0;
     socket.on(EVENTS.iceServers, (ack) => {
@@ -66,6 +80,19 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS }: { corsO
       socket.emit(EVENTS.error, { code, message, event });
     };
 
+    const allow = createTokenBucket(SIGNAL_BUCKET_SIZE, SIGNAL_REFILL_PER_SECOND);
+    let drops = 0;
+    // Runs the handler only while the bucket has tokens; one error per limited streak, disconnect after too many drops in a row.
+    const limited = (event: string, handler: (payload: unknown) => void) => (payload: unknown) => {
+      if (allow()) {
+        drops = 0;
+        handler(payload);
+        return;
+      }
+      if (drops++ === 0) fail(event, "RATE_LIMITED", "Too many requests");
+      if (drops >= MAX_CONSECUTIVE_DROPS) socket.disconnect(true);
+    };
+
     // Resolves sender token and live target socket; replies with an error and returns undefined otherwise.
     const route = (event: string, payload: unknown, dataKey: string) => {
       const from = userIdMap.get(socket.id);
@@ -81,7 +108,7 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS }: { corsO
       return { from, to: payload.to, target, data: payload[dataKey] };
     };
 
-    socket.on(EVENTS.details, (payload: unknown) => {
+    socket.on(EVENTS.details, limited(EVENTS.details, (payload) => {
       if (!isRecord(payload) || !isId(payload.uniqueId) || (payload.secret !== undefined && !isId(payload.secret))) {
         fail(EVENTS.details, "INVALID_PAYLOAD", "Invalid payload");
         return;
@@ -109,25 +136,28 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS }: { corsO
       uniqueIdMap.set(uniqueId, socket.id);
       if (secret === undefined) secretMap.delete(uniqueId);
       else secretMap.set(uniqueId, secret);
-    });
+    }));
 
-    socket.on(EVENTS.signal, (payload: unknown) => {
+    socket.on(EVENTS.signal, limited(EVENTS.signal, (payload) => {
       const r = route(EVENTS.signal, payload, "data");
       if (r) io.to(r.target).emit(EVENTS.signal, { from: r.from, data: r.data });
-    });
+    }));
 
     // Old event names, kept for one release: old tabs pair with old tabs.
-    socket.on(EVENTS.sendSignal, (payload: unknown) => {
+    socket.on(EVENTS.sendSignal, limited(EVENTS.sendSignal, (payload) => {
       const r = route(EVENTS.sendSignal, payload, "signalData");
       if (r) io.to(r.target).emit(EVENTS.signaling, { from: r.from, signalData: r.data, to: r.to });
-    });
+    }));
 
-    socket.on(EVENTS.acceptSignal, (payload: unknown) => {
+    socket.on(EVENTS.acceptSignal, limited(EVENTS.acceptSignal, (payload) => {
       const r = route(EVENTS.acceptSignal, payload, "signalData");
       if (r) io.to(r.target).emit(EVENTS.callAccepted, { signalData: r.data, to: r.to });
-    });
+    }));
 
     socket.on("disconnect", () => {
+      const remaining = (socketsPerIp.get(ip) ?? 1) - 1;
+      if (remaining <= 0) socketsPerIp.delete(ip);
+      else socketsPerIp.set(ip, remaining);
       const userSocketId = socket.id;
       const associatedUniqueId = userIdMap.get(userSocketId);
 

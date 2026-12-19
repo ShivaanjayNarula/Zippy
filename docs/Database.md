@@ -9,13 +9,13 @@ This document covers:
 4. A proposed schema, if persistence is ever added
 5. In-memory state planned by the improvement plan ([ROADMAP.md](./ROADMAP.md)). The plan adds **no database**; [ADR-008](./Technical_Decisions.md#adr-008-in-memory-server-state-no-database) still holds
 
-Last updated: 2026-12-19.
+Last updated: 2026-12-20.
 
 ---
 
 ## 1. Server in-memory state
 
-Defined in [Server/src/server.ts](../Server/src/server.ts#L46-L49). All three are JavaScript `Map`s in the Node process.
+Defined in [Server/src/server.ts](../Server/src/server.ts#L48-L52). All four are JavaScript `Map`s in the Node process.
 
 ### `uniqueIdMap`: token → socket (the main registry)
 
@@ -45,6 +45,20 @@ Defined in [Server/src/server.ts](../Server/src/server.ts#L46-L49). All three ar
 - **Written:** on `details` that sends a `secret`; a `details` without one clears the entry
 - **Read:** on `details`, to decide a takeover with a constant-time compare (`sameSecret` in [validate.ts](../Server/src/validate.ts#L9))
 - **Deleted:** with the token, on `disconnect` or when the socket registers a new token. Never logged. Stored as is, not hashed: an in-memory map that is never logged gains nothing from hashing
+
+### `socketsPerIp`: client address → live sockets (2.5)
+
+| Key | Value |
+|---|---|
+| `ip: string`: the first `X-Forwarded-For` entry when `TRUST_PROXY=1`, else the socket address | `count: number` of live sockets |
+
+- **Written:** on `connection`, +1 after the cap check (`MAX_SOCKETS_PER_IP`, 50). A refused socket returns before the increment and its `disconnect` handler is never attached
+- **Read:** on `connection`, to refuse the 51st socket with `RATE_LIMITED`
+- **Deleted:** on `disconnect`, −1; the entry is removed when it reaches 0. Never logged. The key is best effort: the header can be faked (see [API.md §2](./API.md#rate-limits-25))
+
+### Per-socket signaling bucket (not a map, 2.5)
+
+Each connection's closure holds a token bucket (`createTokenBucket` in [rateLimit.ts](../Server/src/rateLimit.ts)) and a drop counter, shared by `details`, `signal`, `send-signal` and `accept-signal`. It has no key and sits in no map, so `disconnect` frees it with the closure.
 
 ### Lifecycle of a registry entry
 
@@ -162,9 +176,8 @@ The browser would keep `device.id` in `localStorage` and receive its token from 
 |---|---|---|---|---|
 | `codeToSocket` | `ZIP-XXXX` → `{ socketId, expiresAt }` | `register` | `disconnect`, or TTL sweep (e.g. every 60 s) | [3.4](./ROADMAP.md#34-short-room-codes) |
 | `socketToCode` | `socket.id` → code | `register` | `disconnect` | 3.4 |
-| Rate-limit buckets | IP or `socket.id` → `{ tokens, updatedAt }` | each connection / event | `disconnect` (socket), idle sweep (IP) | [2.5](./ROADMAP.md#25-rate-limiting) |
 
-The 2.4 maps (`uniqueIdMap`, `userIdMap`, `secretMap`) are current (§1). The secret is stored as is, not hashed, and compared in constant time (2.4 decision Q7).
+The 2.4 maps (`uniqueIdMap`, `userIdMap`, `secretMap`) and the 2.5 state (`socketsPerIp`, the per-socket bucket) are current (§1). The secret is stored as is, not hashed, and compared in constant time (2.4 decision Q7).
 
 Rule for every map: whatever `connection`/`register` adds, `disconnect` removes, and a test in [4.1](./ROADMAP.md#41-unit-and-integration-tests-vitest) checks that all maps are empty after every client disconnects.
 

@@ -96,7 +96,7 @@ socket.timeout(5000).emitWithAck("ice-servers"): Promise<{
 - Rate limit: 10 calls per minute per socket (fixed window). From the 11th call the ack carries STUN only. No `error` event is sent.
 - TURN credentials are static in 1.5 and can be read by any allowed-origin page. Rotate them at the provider if they are abused. Short-lived credentials come with [4.4](./ROADMAP.md#44-docker-compose).
 - Client timeout 5 s. With no ack (old server, slow cold start), the client builds the peer with no ICE config, so simple-peer's default STUN applies.
-- Implemented in [server.ts](../Server/src/server.ts#L54-L63); client call in [ShareCard.tsx](../Client/app/ShareCard.tsx#L381-L385).
+- Implemented in [server.ts](../Server/src/server.ts#L68-L77); client call in [ShareCard.tsx](../Client/app/ShareCard.tsx#L383-L387).
 
 #### `signal`
 
@@ -109,15 +109,21 @@ socket.emit("signal", {
 });
 ```
 
-- Server effect: sends `signal {from, data}` to the socket that owns `to` ([server.ts#L114-L118](../Server/src/server.ts#L114-L118)). `from` is always the sender's registered token, never a payload field. Every message is relayed, in order.
+- Server effect: sends `signal {from, data}` to the socket that owns `to` ([server.ts#L141-L144](../Server/src/server.ts#L141-L144)). `from` is always the sender's registered token, never a payload field. Every message is relayed, in order.
 - Errors, sent only to the sender as `error` with `event: "signal"`: `INVALID_PAYLOAD` when the sender has no token yet (no `details` sent), `to` is not a valid id, or `data` is not an object; `PEER_NOT_FOUND` when `to` is not registered on a connected socket. Each message is checked, so a trickle of candidates to an unknown token gives several errors; the client shows one toast per code.
+
+#### Rate limits (2.5)
+
+- Per socket, for `details`, `signal`, `send-signal` and `accept-signal`: a token bucket of 100 events, refilled at 20 per second (`SIGNAL_BUCKET_SIZE` and `SIGNAL_REFILL_PER_SECOND` in [config.ts#L23-L24](../Server/src/config.ts#L23-L24), bucket in [rateLimit.ts](../Server/src/rateLimit.ts)). An event over the limit is dropped: not relayed, no ack. The sender gets one `error` with `code: "RATE_LIMITED"` and `event` set to the event name per streak of drops; the next accepted event ends the streak. After 50 dropped events in a row (`MAX_CONSECUTIVE_DROPS`, [config.ts#L25](../Server/src/config.ts#L25)) the server disconnects the socket. The bucket lives in the socket's connection closure, so it is freed on disconnect.
+- Per IP: at most 50 live sockets per client address (`MAX_SOCKETS_PER_IP`, [config.ts#L26](../Server/src/config.ts#L26)). The 51st connection gets `error` with `code: "RATE_LIMITED"` and `event: "connection"`, then is disconnected at once. The address is the first `X-Forwarded-For` entry when `TRUST_PROXY=1` (set on Render), else the socket address ([server.ts#L56-L57](../Server/src/server.ts#L56-L57)). The header can be faked, so this cap is best effort; the per-socket limit is the real guard.
+- `ice-servers` has its own limit (above) and never sends `error`.
 
 #### Old names (deprecated)
 
 `send-signal` and `accept-signal` are the v0.1 names. The server still accepts them for one release, with the same checks and errors (the `event` field carries the old name), and relays them only to the old receiver events. It never translates between the two sets, so a new tab and an old tab can't pair until the old one reloads.
 
-- `send-signal`: `{ to, signalData }`. Relayed as `signaling` ([server.ts#L120-L123](../Server/src/server.ts#L120-L123)).
-- `accept-signal`: `{ to, signalData }`. Relayed as `callAccepted` ([server.ts#L125-L128](../Server/src/server.ts#L125-L128)).
+- `send-signal`: `{ to, signalData }`. Relayed as `signaling` ([server.ts#L147-L150](../Server/src/server.ts#L147-L150)).
+- `accept-signal`: `{ to, signalData }`. Relayed as `callAccepted` ([server.ts#L152-L155](../Server/src/server.ts#L152-L155)).
 
 ### Server → Client
 
@@ -140,13 +146,13 @@ Client behaviour ([ShareCard.tsx#L155-L172](../Client/app/ShareCard.tsx#L155-L17
 
 ```ts
 socket.on("error", (data: {
-  code: ErrorCode;  // INVALID_PAYLOAD, PEER_NOT_FOUND, TOKEN_TAKEN (see §6 and §7.2)
+  code: ErrorCode;  // INVALID_PAYLOAD, PEER_NOT_FOUND, TOKEN_TAKEN, RATE_LIMITED (see §6 and §7.2)
   message: string;  // for logs; the UI shows its own text per code
   event?: string;   // the client event that failed
 }) => { ... });
 ```
 
-Sent only to the socket that caused it. Client behaviour ([ShareCard.tsx#L174-L181](../Client/app/ShareCard.tsx#L174-L181)): one toast per code (toast id = code), so repeats don't stack. A `PEER_NOT_FOUND` for `signal` ends the caller's call at once.
+Sent only to the socket that caused it. Client behaviour ([ShareCard.tsx#L176-L183](../Client/app/ShareCard.tsx#L176-L183)): one toast per code (toast id = code), so repeats don't stack. A `PEER_NOT_FOUND` or `RATE_LIMITED` for `signal` ends the caller's call at once. `RATE_LIMITED` with `event: "connection"` has its own message.
 
 #### `signaling` and `callAccepted` (deprecated)
 
@@ -235,6 +241,8 @@ const {
 | Token entered isn't 10 chars | Toast "Invalid token entered." with no network call |
 | Token is 10 chars but not registered | `error` `PEER_NOT_FOUND` at once: toast "No one is online with that token"; spinner stops (2.4) |
 | Token held by another live tab, and no matching page secret | `error` `TOKEN_TAKEN`: toast "This token is in use in another tab. Reload the page." (2.4) |
+| Too many signaling events from one socket (over 100 in a burst, refilled at 20/s) | Excess events dropped; `error` `RATE_LIMITED` once per streak: toast "Too many requests. Please wait a moment and try again."; a caller's spinner stops (2.5). 50 dropped in a row: server disconnects the socket |
+| 51st live socket from one address | `error` `RATE_LIMITED` (`event: "connection"`), then disconnect: toast "Too many connections from your network. Please try again later."; no token is registered until reload (2.5) |
 | Malformed signaling or `details` payload | `error` `INVALID_PAYLOAD`: toast "Something went wrong. Please try again." (2.4) |
 | Callee never accepts | After 30 s the caller's spinner stops and the toast "<token> didn't answer" shows. The callee's prompt stays; a late Accept just fails to connect (2.4) |
 | Peer disconnects or Terminate clicked | `close` event: toast "<token> disconnected", state reset, partial incoming file discarded. The sender stops sending data frames (no success toast) |
@@ -246,7 +254,7 @@ const {
 | A v0.1 peer (no `hello`) | Nothing shown; its frames are ignored |
 | Server asleep (Render cold start) | Socket connects late; token shows loading dots until `connect` |
 
-Planned codes `RATE_LIMITED` (2.5) and `CODE_EXPIRED` (3.4) are in [§7.2](#72-socketio-v2).
+Planned code `CODE_EXPIRED` (3.4) is in [§7.2](#72-socketio-v2).
 
 ---
 
@@ -292,7 +300,7 @@ The client (Vercel) and server (Render) deploy separately, so **the server must 
 | `PEER_NOT_FOUND` (2.4 ✅) | `to` is not a registered, connected token or code |
 | `TOKEN_TAKEN` (2.4 ✅) | `details` with a token owned by another live socket |
 | `CODE_EXPIRED` | Room code no longer valid |
-| `RATE_LIMITED` | Over the per-socket or per-IP limit |
+| `RATE_LIMITED` (2.5 ✅) | Over the per-socket or per-IP limit ([§2](#2-socketio-api) Rate limits) |
 
 The room events (`joinRoom`, `message`, `ack`, `roomMsg`) were removed in [2.2](./ROADMAP.md#22-fix-the-userroommap-leak).
 
