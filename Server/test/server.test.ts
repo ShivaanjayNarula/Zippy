@@ -287,3 +287,62 @@ describe("trickle relay", () => {
     expect(fromB).toEqual(expected);
   });
 });
+
+describe("registry cleanup (2.2)", () => {
+  const sizes = () => [app.registry.userIdMap.size, app.registry.uniqueIdMap.size];
+
+  it("disconnect empties both maps for one token", async () => {
+    const a = await client("A");
+    expect(sizes()).toEqual([1, 1]);
+    a.close();
+    await wait(150);
+    expect(sizes()).toEqual([0, 0]);
+  });
+
+  it("a socket that sent details twice leaves no entry, and only its latest token routes", async () => {
+    const a = await client("A");
+    const b = await client("B");
+    a.emit("details", { socketId: a.id!, uniqueId: "A2" });
+    await wait(50);
+    expect(app.registry.uniqueIdMap.has("A")).toBe(false);
+    expect(app.registry.uniqueIdMap.get("A2")).toBe(a.id);
+
+    let oldRouted = false;
+    (a as Socket).on("signaling", () => (oldRouted = true));
+    b.emit("send-signal", { from: "B", signalData: {}, to: "A" });
+    await wait(100);
+    expect(oldRouted).toBe(false);
+    const got = once<unknown>(a, "signaling");
+    b.emit("send-signal", { from: "B", signalData: {}, to: "A2" });
+    await got;
+
+    a.close();
+    b.close();
+    await wait(150);
+    expect(sizes()).toEqual([0, 0]);
+  });
+
+  it("B11: old socket closing after the new one registered leaves only the fresh socket, then nothing", async () => {
+    const old = await client("A");
+    const fresh = await client("A");
+    old.close();
+    await wait(150);
+    expect([...app.registry.userIdMap]).toEqual([[fresh.id, "A"]]);
+    expect([...app.registry.uniqueIdMap]).toEqual([["A", fresh.id]]);
+    fresh.close();
+    await wait(150);
+    expect(sizes()).toEqual([0, 0]);
+  });
+
+  it("joinRoom and message get no reply and change nothing", async () => {
+    const a = await client("A");
+    const events: string[] = [];
+    (a as Socket).onAny((ev) => events.push(ev));
+    (a as Socket).emit("joinRoom", 1);
+    (a as Socket).emit("message", "hi");
+    await wait(150);
+    expect(events).toEqual([]);
+    expect([...app.registry.userIdMap]).toEqual([[a.id, "A"]]);
+    expect([...app.registry.uniqueIdMap]).toEqual([["A", a.id]]);
+  });
+});

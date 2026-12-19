@@ -42,10 +42,7 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS }: { corsO
     },
   });
 
-  // Maps to track users and rooms
-  const userRoomMap = new Map<string, number>(); // Maps socket IDs to room numbers
-  // Rooms are joined as numbers (socket.io accepts them at runtime, its types say string); kept as-is until 2.2 deletes rooms.
-  const asRoom = (n: number) => n as unknown as string;
+  // Maps to track users
   const userIdMap = new Map<string, string>(); // Maps socket IDs to unique IDs
   const uniqueIdMap = new Map<string, string>(); // Maps unique IDs to socket IDs
 
@@ -63,22 +60,14 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS }: { corsO
       ack({ iceServers: iceCount > ICE_LIMIT ? STUN_SERVERS : iceServers, ttl: ICE_TTL_SECONDS });
     });
 
-    socket.on(EVENTS.joinRoom, (roomNumber) => {
-      socket.join(asRoom(Number(roomNumber)));
-      userRoomMap.set(socket.id, Number(roomNumber));
-      socket.emit(EVENTS.ack, `You have joined room ${roomNumber}`);
-    });
-
-    socket.on(EVENTS.message, (messageContent) => {
-      const roomNum = userRoomMap.get(socket.id);
-      if (roomNum === undefined) return;
-      io.to(asRoom(roomNum)).emit(EVENTS.roomMsg, messageContent);
-    });
-
     socket.on(EVENTS.details, (userData) => {
       const userSocketId = userData.socketId;
       const uniqueId = userData.uniqueId;
 
+      const previousId = userIdMap.get(userSocketId);
+      if (previousId !== undefined && uniqueIdMap.get(previousId) === userSocketId) {
+        uniqueIdMap.delete(previousId);
+      }
       userIdMap.set(userSocketId, uniqueId);
       uniqueIdMap.set(uniqueId, userSocketId);
     });
@@ -113,5 +102,7 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS }: { corsO
     });
   });
 
-  return { httpServer, io };
+  const registry: { userIdMap: ReadonlyMap<string, string>; uniqueIdMap: ReadonlyMap<string, string> } = { userIdMap, uniqueIdMap };
+
+  return { httpServer, io, registry };
 }
