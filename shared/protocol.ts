@@ -7,10 +7,6 @@ export const EVENTS = {
   acceptSignal: "accept-signal",
   signaling: "signaling",
   callAccepted: "callAccepted",
-  joinRoom: "joinRoom",
-  message: "message",
-  ack: "ack",
-  roomMsg: "roomMsg",
   iceServers: "ice-servers",
 } as const;
 
@@ -52,14 +48,10 @@ export interface ClientToServerEvents {
   [EVENTS.details]: (data: DetailsPayload) => void;
   [EVENTS.sendSignal]: (data: SendSignalPayload) => void;
   [EVENTS.acceptSignal]: (data: AcceptSignalPayload) => void;
-  [EVENTS.joinRoom]: (roomNumber: number | string) => void;
-  [EVENTS.message]: (content: unknown) => void;
   [EVENTS.iceServers]: (ack: (response: IceServersResponse) => void) => void;
 }
 
 export interface ServerToClientEvents {
   [EVENTS.signaling]: (data: SignalingPayload) => void;
   [EVENTS.callAccepted]: (data: CallAcceptedPayload) => void;
-  [EVENTS.ack]: (text: string) => void;
-  [EVENTS.roomMsg]: (content: unknown) => void;
 }
