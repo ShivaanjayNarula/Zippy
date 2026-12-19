@@ -5,7 +5,7 @@ Architecture Decision Records (ADRs) for Zippy.
 - **ADR-001 to ADR-012** describe the code as it is today (v0.1). The project didn't record decisions as it went, so these were **reconstructed from the code**.
 - **ADR-013 onwards** are **proposed** decisions for the improvement plan in [ROADMAP.md](./ROADMAP.md). When the PR that implements one is merged, change its status to *Accepted* and mark the ADR it replaces as *Superseded*.
 
-Last updated: 2026-12-19.
+Last updated: 2026-12-20.
 
 | ADR | Decision | Status |
 |---|---|---|
@@ -26,7 +26,7 @@ Last updated: 2026-12-19.
 | [015](#adr-015-stream-received-files-to-disk) | Stream received files to disk | Accepted (1.3) |
 | [016](#adr-016-incremental-sha-256-integrity-check) | Incremental SHA-256 integrity check | **Proposed** (1.4) |
 | [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) | ICE configuration from the server, and trickle ICE | Accepted (1.5) |
-| [018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs) | Server hardening: TypeScript, validation, rate limits, structured logs | **Proposed** (2.1–2.7) |
+| [018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs) | Server hardening: TypeScript, validation, rate limits, structured logs | Partly accepted (2.1–2.5); logging and operations **Proposed** (2.6–2.8) |
 | [019](#adr-019-server-issued-short-room-codes) | Server-issued short room codes | **Proposed** (3.4) |
 | [020](#adr-020-testing-and-ci-stack) | Testing and CI stack | Partly accepted (4.3 part 1, 4.1 A); rest **Proposed** (4.1 B, 4.3 B) |
 | [021](#adr-021-runtime-and-framework-versions) | Runtime and framework versions | Accepted (5.4 B) |
@@ -354,7 +354,7 @@ Last updated: 2026-12-19.
 
 ### ADR-018: Server hardening: TypeScript, validation, rate limits, structured logs
 
-**Status.** Partly accepted: the TypeScript, shared-types, CORS, validation and identity parts are Accepted (2.1, [ROADMAP 2.1](./ROADMAP.md#21-migrate-the-server-to-typescript); 2.3, [ROADMAP 2.3](./ROADMAP.md#23-cors-allowlist-from-env); 2.4, [ROADMAP 2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)); the dead-code part is done (2.2, [ROADMAP 2.2](./ROADMAP.md#22-fix-the-userroommap-leak)); the rate-limit, logging and operations parts are Proposed ([ROADMAP 2.5–2.8](./ROADMAP.md#-phase-2-harden-the-server)).
+**Status.** Partly accepted: the TypeScript, shared-types, CORS, validation and identity parts are Accepted (2.1, [ROADMAP 2.1](./ROADMAP.md#21-migrate-the-server-to-typescript); 2.3, [ROADMAP 2.3](./ROADMAP.md#23-cors-allowlist-from-env); 2.4, [ROADMAP 2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)); the dead-code part is done (2.2, [ROADMAP 2.2](./ROADMAP.md#22-fix-the-userroommap-leak)); the rate-limit part is Accepted (2.5, [ROADMAP 2.5](./ROADMAP.md#25-rate-limiting)); the logging and operations parts are Proposed ([ROADMAP 2.6–2.8](./ROADMAP.md#-phase-2-harden-the-server)).
 
 **Decision.**
 - **TypeScript**, strict mode, compiled with `tsc` (no bundler) to `dist/`; run with `node dist/Server/src/index.js`.
@@ -362,7 +362,7 @@ Last updated: 2026-12-19.
 - **Validation:** every incoming payload checked at the boundary (`zod`, or hand-written guards). Bad input → `error` event with a stable `code`; never a silent drop. Accepted (2.4): hand-written guards in [`Server/src/validate.ts`](../Server/src/validate.ts), no `zod`.
 - **Identity:** a socket's token is bound to `socket.id` on the server; the payload's `socketId` is ignored. Accepted (2.4): a per-page `secret` lets the same page reconnect and reclaim its token; another page gets `TOKEN_TAKEN`.
 - **CORS (Accepted, 2.3):** `CORS_ORIGINS` env, comma-separated exact origins, default `http://localhost:3000`, shared by Express and Socket.io. Socket.io also gets an `allowRequest` origin check, because browsers don't apply CORS to WebSockets and engine.io's `cors` option never rejects a connection.
-- **Rate limiting:** in-memory token buckets per IP (connections) and per socket (signaling events).
+- **Rate limiting (Accepted, 2.5):** an in-memory token bucket per socket for `details` and the signaling events (100 events, refilled at 20/s); 50 dropped in a row disconnects the socket. A cap of 50 live sockets per client address is a counter, not a bucket. The address is the first `X-Forwarded-For` entry when `TRUST_PROXY=1` (Render), else the socket address. That header can be faked, so the cap is best effort; the per-socket bucket is the real guard. Limits are constants in `Server/src/config.ts`, not env.
 - **Logging:** `pino` JSON logs. Never log SDP, ICE candidates or tokens at `info`.
 - **Operations:** `GET /health`; graceful shutdown on `SIGTERM`/`SIGINT`.
 - **Dead code (done in 2.2):** the unused room feature (`joinRoom`, `message`, `userRoomMap`) is removed instead of patching its leak.

@@ -40,6 +40,7 @@ Copy [`.env.example`](.env.example) to `.env` for local runs (`dotenv` reads it)
 |---|---|---|
 | `PORT` | `8000` | Listen port |
 | `CORS_ORIGINS` | `http://localhost:3000` | Comma-separated browser origins allowed to connect. Each entry is `scheme://host[:port]`; trailing slashes and case are normalised, so `https://Zippy-Iota.vercel.app/` works. Applies to HTTP and Socket.io; other origins get 403 (HTTP) or a refused handshake (Socket.io). Requests with no `Origin` (curl, health checks) still get HTTP 200 |
+| `TRUST_PROXY` | unset | Set to `1` behind a proxy such as Render. The per-IP connection cap then uses the first `X-Forwarded-For` entry instead of the proxy's address. The entry can be faked, so the cap is best effort. Leave unset when the server is reached directly
 | `TURN_URLS` | none | Comma-separated `turn:`/`turns:` URLs for peers behind strict NATs, handed out by the `ice-servers` event. Empty means STUN only (`stun:stun.l.google.com:19302`) |
 | `TURN_USERNAME`, `TURN_CREDENTIAL` | none | Static TURN credentials. Both are needed with `TURN_URLS`. Browsers receive them, so treat them as public: rotate at the provider if abused. Short-lived credentials come with 4.4 |
 
@@ -51,7 +52,7 @@ The server deploys from the repo root because it imports `shared/protocol.ts`. C
 - **Dockerfile Path:** `./Server/Dockerfile`
 - **Docker Build Context Directory:** `.`
 - **Build Filters, Included Paths:** `Server/**`, `shared/**`
-- **Environment:** `CORS_ORIGINS=https://zippy-iota.vercel.app` (add other origins comma-separated; a trailing slash or capitals are normalised away), and `TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL` from your TURN provider (e.g. Metered). Without them, peers get STUN only and transfers across strict NATs fail
+- **Environment:** `CORS_ORIGINS=https://zippy-iota.vercel.app` (add other origins comma-separated; a trailing slash or capitals are normalised away), `TRUST_PROXY=1` (without it every user shares Render's address and one 50-socket cap), and `TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL` from your TURN provider (e.g. Metered). Without them, peers get STUN only and transfers across strict NATs fail
 
 Set `CORS_ORIGINS` before deploying a build that includes 2.3: the default only covers local dev, so without it the live client is refused.
 
