@@ -234,9 +234,9 @@
     "semantic_hash": "5a6fd53fdcf2be529e9cc0b718fde352"
   },
   "Client/next.config.mjs": {
-    "mtime": 1797617902.268087,
-    "seen": 1797617918.825449,
-    "ast_hash": "ddc43f1b57b0c48dd74add6dc6fc7ebb",
+    "mtime": 1797714094.6901264,
+    "seen": 1797714111.137855,
+    "ast_hash": "0c6f2539194598def25cc4df90cc525a",
     "semantic_hash": ""
   },
   "Client/package.json": {
@@ -306,9 +306,9 @@
     "semantic_hash": "568fe33228692e85543530ce376f695f"
   },
   "CLAUDE.md": {
-    "mtime": 1797711216.7931955,
-    "seen": 1797711640.605561,
-    "ast_hash": "1a9c85d9eeccc28e6734383ea1e751d3",
+    "mtime": 1797713853.7102926,
+    "seen": 1797714111.137897,
+    "ast_hash": "f57235d78b18c36f25594cd2d95b013c",
     "semantic_hash": ""
   },
   "Client/README.md": {
@@ -330,21 +330,21 @@
     "semantic_hash": ""
   },
   "Server/README.md": {
-    "mtime": 1797711216.7938712,
-    "seen": 1797711640.605581,
-    "ast_hash": "e3eec838b73b20a8ec4ddb70a672b501",
+    "mtime": 1797713853.710614,
+    "seen": 1797714111.137918,
+    "ast_hash": "b9f39975b9cc3981d2d3c961e8e59505",
     "semantic_hash": ""
   },
   "docs/API.md": {
-    "mtime": 1797711216.7974539,
-    "seen": 1797711640.605582,
-    "ast_hash": "70b4087ac4c20577a6cb3cb45674a68a",
+    "mtime": 1797713853.7127554,
+    "seen": 1797714111.137919,
+    "ast_hash": "34ccd7ea1041a6a035dd227f1ed28467",
     "semantic_hash": ""
   },
   "docs/Architecture.md": {
-    "mtime": 1797711216.7977898,
-    "seen": 1797711640.6055832,
-    "ast_hash": "183a90b647c7a059dbb94b68bbef00b5",
+    "mtime": 1797713853.7130692,
+    "seen": 1797714111.13792,
+    "ast_hash": "6cfd6b8827f8a6964b8cfd69fb68656d",
     "semantic_hash": ""
   },
   "docs/Benchmarks.md": {
@@ -354,33 +354,33 @@
     "semantic_hash": ""
   },
   "docs/Database.md": {
-    "mtime": 1797711216.7980683,
-    "seen": 1797711640.6055849,
-    "ast_hash": "27bc13d122b32154b8fc070bd4b3d0ee",
+    "mtime": 1797713853.7135644,
+    "seen": 1797714111.137922,
+    "ast_hash": "6ab9bb5b28d623053a1bc120479bc576",
     "semantic_hash": ""
   },
   "docs/Events.md": {
-    "mtime": 1797711216.7983527,
-    "seen": 1797711640.6055858,
-    "ast_hash": "a57abdd47ad8ec359b0ec4cad73efefc",
+    "mtime": 1797713853.713765,
+    "seen": 1797714111.1379242,
+    "ast_hash": "32a5a990eacf6c05ba7a36421984d346",
     "semantic_hash": ""
   },
   "docs/PRD.md": {
-    "mtime": 1797711216.7987816,
-    "seen": 1797711640.605587,
-    "ast_hash": "2db3f1f7315cb49fa11dce149285ab7b",
+    "mtime": 1797713853.7140503,
+    "seen": 1797714111.1379251,
+    "ast_hash": "2209674a5f9f232d4ab9c1d6cfdf56f0",
     "semantic_hash": ""
   },
   "docs/ROADMAP.md": {
-    "mtime": 1797711216.7994444,
-    "seen": 1797711640.605588,
-    "ast_hash": "d0587330e536f42d7a34fa0f0abb27fd",
+    "mtime": 1797713853.7145495,
+    "seen": 1797714111.1379259,
+    "ast_hash": "b512f3bca68332b03d0684e030fcb376",
     "semantic_hash": ""
   },
   "docs/Technical_Decisions.md": {
-    "mtime": 1797711216.799784,
-    "seen": 1797711640.605589,
-    "ast_hash": "00916794e32dfd5e10f7f26095014b48",
+    "mtime": 1797713853.7164857,
+    "seen": 1797714111.1379268,
+    "ast_hash": "2ac0070ff1b595a919e5113a2ed0f172",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-12-07-1.0-one-peer-module.md": {
@@ -648,14 +648,14 @@
     "semantic_hash": ""
   },
   "Server/src/index.ts": {
-    "mtime": 1797711637.9963539,
-    "seen": 1797711640.6055439,
+    "mtime": 1797713853.7109106,
+    "seen": 1797714111.1378791,
     "ast_hash": "ffc303ef955679c212cbd5147cb4f7e3",
     "semantic_hash": ""
   },
   "Server/src/server.ts": {
-    "mtime": 1797711637.9961896,
-    "seen": 1797711640.605547,
+    "mtime": 1797713853.711512,
+    "seen": 1797714111.137882,
     "ast_hash": "07e1882e31bdf9c25872d93a35a034d8",
     "semantic_hash": ""
   },
@@ -759,6 +759,12 @@
     "mtime": 1797711216.796875,
     "seen": 1797711640.605549,
     "ast_hash": "0f8b52d36863e831b4ec8b3d8930c2c7",
+    "semantic_hash": ""
+  },
+  "Server/test/ops.test.ts": {
+    "mtime": 1797713853.71225,
+    "seen": 1797714111.137886,
+    "ast_hash": "737496caee0ddcef93f9a1af61b42eb2",
     "semantic_hash": ""
   },
   "Client/package-lock.json": {
