@@ -46,8 +46,8 @@ Read the relevant doc before changing behaviour, and **update it in the same PR*
 
 - **One roadmap item → one GitHub issue → one branch → one PR.** Don't bundle items. Issues #1–#33 (and newer ones for later items) map to roadmap items, and each item in ROADMAP.md links its issue. [#34](https://github.com/ShivaanjayNarula/Zippy/issues/34) tracks them in the recommended order; tick it when a PR merges.
 - Follow the **recommended order** in ROADMAP.md.
-  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4/B5/B6/B7/B9/B10/B11/B13/B15, one peer module (1.0, fixes B2 and B8), security patches (5.4 A), SDP logging removal (2.6 A), the Next.js 16 / React 19 / Node 24 major upgrade (5.4 B), accessible names with stable selectors (4.6), E2E smoke (4.2 A), Vitest unit tests (4.1 A), binary frames and throttled progress (1.1), sender backpressure (1.2), receiver streaming to disk (1.3), Firefox E2E for the service-worker download path (4.2 B), CI guards (4.3 B), the SHA-256 integrity check (1.4), the "after" benchmarks (4.5 B), server TypeScript and the shared protocol (2.1, starts 4.1 B), the CORS allowlist from `CORS_ORIGINS` (2.3), its trailing-slash fix (B16), and ICE servers from the server with trickle ICE (1.5, fixes B14; manual check C7 passed), and the `userRoomMap` leak fixed by removing the unused room feature (2.2), input validation with error events, socket.id identity and the signal rename (2.4), and per-socket and per-IP rate limits with `RATE_LIMITED` (2.5), and pino JSON logs with levels (2.6 B).
-  - Next: 2.7, then 2.8. 1.6 is not needed (the 1.2 gate kept simple-peer).
+  - Done: renames, hygiene and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3 part 1), baseline benchmarks (4.5 A), bugs B1/B3/B4/B5/B6/B7/B9/B10/B11/B13/B15, one peer module (1.0, fixes B2 and B8), security patches (5.4 A), SDP logging removal (2.6 A), the Next.js 16 / React 19 / Node 24 major upgrade (5.4 B), accessible names with stable selectors (4.6), E2E smoke (4.2 A), Vitest unit tests (4.1 A), binary frames and throttled progress (1.1), sender backpressure (1.2), receiver streaming to disk (1.3), Firefox E2E for the service-worker download path (4.2 B), CI guards (4.3 B), the SHA-256 integrity check (1.4), the "after" benchmarks (4.5 B), server TypeScript and the shared protocol (2.1, starts 4.1 B), the CORS allowlist from `CORS_ORIGINS` (2.3), its trailing-slash fix (B16), and ICE servers from the server with trickle ICE (1.5, fixes B14; manual check C7 passed), and the `userRoomMap` leak fixed by removing the unused room feature (2.2), input validation with error events, socket.id identity and the signal rename (2.4), and per-socket and per-IP rate limits with `RATE_LIMITED` (2.5), and pino JSON logs with levels (2.6 B), and `/health` with graceful shutdown on SIGTERM/SIGINT (2.7).
+  - Next: 2.8 (security headers). 1.6 is not needed (the 1.2 gate kept simple-peer).
   - If an item's dependency in this order isn't done, flag it.
 - Branch: `<type>/<id>-<slug>`, e.g. `perf/1.1-binary-chunks`. Never commit straight to `main`.
 - Issue title: `[<id>] <title>`. PR body: `Closes #<n>`, what changed, how it was tested, which docs were updated.
@@ -102,7 +102,7 @@ Client/   Next.js 16 App Router, React 19, TS strict, Tailwind, shadcn/ui (new-y
   bench/               Transfer benchmark (Playwright); results in bench/results/
   e2e/                 Playwright E2E smoke tests (4.2 A and B), run with npm run e2e
   playwright.config.ts Starts server + production client; projects: bench, e2e (Chrome), e2e-firefox (@firefox tests in Firefox) (ports: PW_CLIENT_PORT, PW_SERVER_PORT)
-Server/   Express + Socket.io 4 signaling server in TypeScript: src/server.ts (createServer, handlers, ice-servers limit), src/validate.ts (payload guards, secret compare, 2.4), src/config.ts (parseCorsOrigins, parseIceServers, STUN, rate limit constants), src/rateLimit.ts (token bucket, 2.5), src/index.ts (PORT, CORS_ORIGINS, TURN env, listen), src/logger.ts (pino, LOG_LEVEL, 2.6 B), test/ (Vitest), Dockerfile (build context = repo root)
+Server/   Express + Socket.io 4 signaling server in TypeScript: src/server.ts (createServer, handlers, ice-servers limit), src/validate.ts (payload guards, secret compare, 2.4), src/config.ts (parseCorsOrigins, parseIceServers, STUN, rate limit constants), src/rateLimit.ts (token bucket, 2.5), src/index.ts (PORT, CORS_ORIGINS, TURN env, listen, SIGTERM/SIGINT shutdown), src/logger.ts (pino, LOG_LEVEL, 2.6 B), test/ (Vitest), Dockerfile (build context = repo root)
 shared/   protocol.ts: Socket.io event names and payload types, imported by Client (types only) and Server (2.1)
 docs/     Project documentation (see above)
 ```
@@ -130,7 +130,7 @@ docker run --rm -v "$PWD":/repo -w /repo lycheeverse/lychee:latest --offline --i
 cd Server && npm install
 npm run dev            # nodemon: rebuilds and restarts on change (src, shared)
 npm run build && npm start   # tsc to Server/dist, then node dist/Server/src/index.js (also in Docker, see ROADMAP 2.7)
-npm run typecheck && npm test   # tsc --noEmit; Vitest integration tests in Server/test
+npm run typecheck && npm run build && npm test   # tsc --noEmit; build first, the tests start dist/; Vitest integration tests in Server/test
 curl localhost:8000/   # "hello from server"
 ```
 

@@ -38,6 +38,10 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS, trustProx
     res.send("hello from server");
   });
 
+  app.get("/health", (_req, res) => {
+    res.json({ status: "ok", uptime: Math.floor(process.uptime()), connections: io.engine.clientsCount });
+  });
+
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
     cors: { origin: corsOrigins },
     allowRequest: (req, callback) => {

@@ -26,7 +26,7 @@ Last updated: 2026-12-20.
 | [015](#adr-015-stream-received-files-to-disk) | Stream received files to disk | Accepted (1.3) |
 | [016](#adr-016-incremental-sha-256-integrity-check) | Incremental SHA-256 integrity check | **Proposed** (1.4) |
 | [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) | ICE configuration from the server, and trickle ICE | Accepted (1.5) |
-| [018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs) | Server hardening: TypeScript, validation, rate limits, structured logs | Partly accepted (2.1–2.6); operations **Proposed** (2.7–2.8) |
+| [018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs) | Server hardening: TypeScript, validation, rate limits, structured logs | Accepted (2.1–2.7) |
 | [019](#adr-019-server-issued-short-room-codes) | Server-issued short room codes | **Proposed** (3.4) |
 | [020](#adr-020-testing-and-ci-stack) | Testing and CI stack | Partly accepted (4.3 part 1, 4.1 A); rest **Proposed** (4.1 B, 4.3 B) |
 | [021](#adr-021-runtime-and-framework-versions) | Runtime and framework versions | Accepted (5.4 B) |
@@ -194,7 +194,7 @@ Last updated: 2026-12-20.
 - ➕ Each part runs on a platform that suits it, and both are free.
 - ➖ Render's free plan sleeps when idle, causing a multi-second cold start. A toast warns users on every page load.
 - ➖ Two deploys must stay in sync: CORS origins in the server, and the server URL in the client env.
-- ➖ The container ran `nodemon` (a dev tool) as its start command until 2.1, which made it run `node dist/Server/src/index.js`. Health check and graceful shutdown: [ROADMAP 2.7](./ROADMAP.md#27-health-check-graceful-shutdown-production-start).
+- ➖ The container ran `nodemon` (a dev tool) as its start command until 2.1, which made it run `node dist/Server/src/index.js`. Health check and graceful shutdown are done in [ROADMAP 2.7](./ROADMAP.md#27-health-check-graceful-shutdown-production-start).
 - The image is pinned to `node:24-alpine`, not a moving tag ([ADR-021](#adr-021-runtime-and-framework-versions)).
 
 ---
@@ -354,7 +354,7 @@ Last updated: 2026-12-20.
 
 ### ADR-018: Server hardening: TypeScript, validation, rate limits, structured logs
 
-**Status.** Partly accepted: the TypeScript, shared-types, CORS, validation and identity parts are Accepted (2.1, [ROADMAP 2.1](./ROADMAP.md#21-migrate-the-server-to-typescript); 2.3, [ROADMAP 2.3](./ROADMAP.md#23-cors-allowlist-from-env); 2.4, [ROADMAP 2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)); the dead-code part is done (2.2, [ROADMAP 2.2](./ROADMAP.md#22-fix-the-userroommap-leak)); the rate-limit part is Accepted (2.5, [ROADMAP 2.5](./ROADMAP.md#25-rate-limiting)); the logging part is Accepted (2.6 B, [ROADMAP 2.6](./ROADMAP.md#26-structured-logging)); the operations part is Proposed ([ROADMAP 2.7–2.8](./ROADMAP.md#-phase-2-harden-the-server)).
+**Status.** Accepted: the TypeScript, shared-types, CORS, validation and identity parts are Accepted (2.1, [ROADMAP 2.1](./ROADMAP.md#21-migrate-the-server-to-typescript); 2.3, [ROADMAP 2.3](./ROADMAP.md#23-cors-allowlist-from-env); 2.4, [ROADMAP 2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)); the dead-code part is done (2.2, [ROADMAP 2.2](./ROADMAP.md#22-fix-the-userroommap-leak)); the rate-limit part is Accepted (2.5, [ROADMAP 2.5](./ROADMAP.md#25-rate-limiting)); the logging part is Accepted (2.6 B, [ROADMAP 2.6](./ROADMAP.md#26-structured-logging)); the operations part is Accepted (2.7, [ROADMAP 2.7](./ROADMAP.md#27-health-check-graceful-shutdown-production-start)). Security headers ([2.8](./ROADMAP.md#28-security-headers)) are not part of this ADR.
 
 **Decision.**
 - **TypeScript**, strict mode, compiled with `tsc` (no bundler) to `dist/`; run with `node dist/Server/src/index.js`.

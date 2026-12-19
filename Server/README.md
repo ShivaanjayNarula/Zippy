@@ -57,6 +57,7 @@ The server deploys from the repo root because it imports `shared/protocol.ts`. C
 - **Dockerfile Path:** `./Server/Dockerfile`
 - **Docker Build Context Directory:** `.`
 - **Build Filters, Included Paths:** `Server/**`, `shared/**`
+- **Health Check Path:** `/health` (Settings → Health & Alerts). Render starts the new instance and waits for it to answer before it switches traffic
 - **Environment:** `CORS_ORIGINS=https://zippy-iota.vercel.app` (add other origins comma-separated; a trailing slash or capitals are normalised away), `TRUST_PROXY=1` (without it every user shares Render's address and one 50-socket cap), and `TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL` from your TURN provider (e.g. Metered). Without them, peers get STUN only and transfers across strict NATs fail
 
 Set `CORS_ORIGINS` before deploying a build that includes 2.3: the default only covers local dev, so without it the live client is refused.
@@ -64,3 +65,8 @@ Set `CORS_ORIGINS` before deploying a build that includes 2.3: the default only 
 ## Usage
 
 The server runs on `http://localhost:8000` by default. You can connect to it using your frontend application.
+
+- `GET /health` returns `200 {"status":"ok","uptime":<seconds>,"connections":<n>}`. Requests with no `Origin` (curl, Render) get 200; an unlisted `Origin` gets 403.
+- On `SIGTERM` or `SIGINT` the server closes its connections and exits 0 within 5 s (exit 1 if it can't). Browsers reconnect to the next server by themselves.
+
+Run `npm run build` before `npm test`: the server tests start `dist/`.
