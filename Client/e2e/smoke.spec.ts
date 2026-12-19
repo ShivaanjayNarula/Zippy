@@ -6,6 +6,7 @@ import { expect, test as base, type Browser } from "@playwright/test";
 import { randomFile, sha256OfStream, type TestFile } from "../tests/support/files";
 import { pair, SharePage } from "../tests/support/sharePage";
 import { corruptNextDataFrame, installFrameCorruptor } from "../tests/support/corruptFrame";
+import { cspViolation, installCspGuard } from "../tests/support/csp";
 import { clearSavedFiles, filesOnDisk, savedFiles, setPickerMode, sha256OfSavedFile, stubSavePicker, type PickerMode } from "../tests/support/savePicker";
 
 // B is the receiver in every test. A's picker is never used.
@@ -47,9 +48,11 @@ const test = base.extend<{ peers: Peers; unpairedPeers: Peers; swPeers: Peers; f
 async function newPeer(browser: Browser, baseURL: string, role: string, pageErrors: string[], picker: PickerMode, corrupt = false) {
   const context = await browser.newContext({ baseURL, acceptDownloads: true });
   await stubSavePicker(context, picker);
+  await installCspGuard(context);
   if (corrupt) await installFrameCorruptor(context);
   const page = await context.newPage();
   page.on("pageerror", (e) => pageErrors.push(`${role}: ${e.message}`));
+  page.on("console", (m) => cspViolation(m.text()) && pageErrors.push(`${role}: ${m.text()}`));
   return { share: new SharePage(page), close: () => context.close() };
 }
 

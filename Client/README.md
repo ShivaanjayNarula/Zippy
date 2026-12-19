@@ -43,6 +43,7 @@ Make sure you have the following installed:
    NEXT_PUBLIC_SOCKET_SERVER_URL=your_socket_server_url
    ```
    > You can use http://localhost:8000 as the socket server url for a local environment.
+   > The value must be a full `http://` or `https://` URL. The client's Content-Security-Policy uses it at build time, and the build fails without a scheme.
 
 4. Run the development server:
 
