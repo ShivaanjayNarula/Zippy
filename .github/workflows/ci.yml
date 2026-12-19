@@ -55,6 +55,9 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Bundle report
+        run: npm run bundle:report
+
   e2e:
     name: E2E (Playwright, Chrome + Firefox)
     runs-on: ubuntu-latest

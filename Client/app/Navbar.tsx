@@ -1,3 +1,4 @@
+"use client";
 import React from "react";
 import ThemeButton from "./ThemeButton";
 import Image from "next/image";
@@ -5,7 +6,19 @@ import rfilled from "@/assets/rfilled.png";
 import rwhite from "@/assets/rwhite.png";
 
 import Link from "next/link";
-import { LettersPullUp } from "@/components/ui/pullUp";
+import dynamic from "next/dynamic";
+
+const LettersPullUp = dynamic(
+  () => import("@/components/ui/pullUp").then((m) => m.LettersPullUp),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex justify-center text-2xl text-center sm:text-2xl font-bold tracking-tighter md:text-2xl md:leading-[4rem]">
+        Zippy
+      </div>
+    ),
+  },
+);
 
 const Navbar = () => {
   return (
