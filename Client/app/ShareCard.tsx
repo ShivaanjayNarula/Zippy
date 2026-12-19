@@ -37,7 +37,7 @@ import { useSearchParams } from "next/navigation";
 import { LoadingDots } from "@/components/ui/dots";
 import { EyeCatchingButton_v1 } from "@/components/ui/shimmerButton";
 import type Peer from "simple-peer";
-import type { SignalingPayload, CallAcceptedPayload, IceServer } from "@shared/protocol";
+import type { ErrorCode, ErrorPayload, IncomingSignalPayload, IceServer } from "@shared/protocol";
 
 type PendingOffer = {
   from: string;
@@ -46,6 +46,13 @@ type PendingOffer = {
   claimed: boolean;
   connection?: PeerConnection;
 };
+
+const ERROR_TOASTS: Record<ErrorCode, string> = {
+  PEER_NOT_FOUND: "No one is online with that token",
+  INVALID_PAYLOAD: "Something went wrong. Please try again.",
+  TOKEN_TAKEN: "This token is in use in another tab. Reload the page.",
+};
+const CALL_TIMEOUT_MS = 30_000;
 
 const ShareCard = () => {
   const userDetails = useSocket();
@@ -58,6 +65,9 @@ const ShareCard = () => {
   // Callee: the offering caller's offer; candidates queue until Accept, then go to its connection.
   const pendingSignals = useRef<PendingOffer | null>(null);
   const unmounted = useRef(false);
+  const callTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // Caller: the token being called; only its signals reach the caller peer.
+  const calledId = useRef("");
   const [userId, setuserId] = useState<any>();
   const [signalingData, setsignalingData] = useState<any>();
   const [acceptCaller, setacceptCaller] = useState(false);
@@ -115,6 +125,16 @@ const ShareCard = () => {
     void incoming.sink.abort();
   };
 
+  // Caller gives up (error or timeout): drop the half-open peer without the "disconnected" toast.
+  const giveUpCall = () => {
+    clearTimeout(callTimer.current);
+    calledId.current = "";
+    const connection = peerRef.current;
+    peerRef.current = undefined;
+    connection?.peer.destroy();
+    setisLoading(false);
+  };
+
   async function CopyToClipboard(value: string) {
     if (!(await copyText(value, "token"))) return;
     setisCopied(true);
@@ -128,12 +148,12 @@ const ShareCard = () => {
     const register = () => {
       setuserId(userDetails.userId);
       userDetails.socket.emit("details", {
-        socketId: userDetails.socket.id!,
         uniqueId: userDetails.userId,
+        secret: userDetails.secret,
       });
     };
-    const onSignaling = (data: SignalingPayload) => {
-      const signal = data.signalData as Peer.SignalData;
+    const onSignal = (data: IncomingSignalPayload) => {
+      const signal = data.data as Peer.SignalData;
       if (signal.type === "offer") {
         pendingSignals.current = { from: data.from, offer: signal, queue: [], claimed: false };
         setacceptCaller(true);
@@ -143,17 +163,25 @@ const ShareCard = () => {
         const { connection, queue } = pendingSignals.current;
         if (!connection) queue.push(signal);
         else if (!connection.peer.destroyed) connection.peer.signal(signal);
+      } else if (calledId.current === data.from) {
+        const peer = peerRef.current?.peer;
+        if (!peer || peer.destroyed) return;
+        peer.signal(signal);
+        clearTimeout(callTimer.current);
+        setterminateCall(true);
       }
     };
-    const onCallAccepted = (data: CallAcceptedPayload) => {
-      const peer = peerRef.current?.peer;
-      if (!peer || peer.destroyed) return;
-      peer.signal(data.signalData as Peer.SignalData);
-      setterminateCall(true);
+    const onError = (err: ErrorPayload) => {
+      const message = ERROR_TOASTS[err.code];
+      if (!message) return;
+      toast.error(message, { id: err.code });
+      if (err.code === "PEER_NOT_FOUND" && err.event === "signal" && calledId.current) {
+        giveUpCall();
+      }
     };
     userDetails.socket.on("connect", register);
-    userDetails.socket.on("signaling", onSignaling);
-    userDetails.socket.on("callAccepted", onCallAccepted);
+    userDetails.socket.on("signal", onSignal);
+    userDetails.socket.on("error", onError);
     if (userDetails.socket.connected) register();
 
     if (searchParams.get("code")) {
@@ -162,8 +190,9 @@ const ShareCard = () => {
 
     return () => {
       userDetails.socket.off("connect", register);
-      userDetails.socket.off("signaling", onSignaling);
-      userDetails.socket.off("callAccepted", onCallAccepted);
+      userDetails.socket.off("signal", onSignal);
+      userDetails.socket.off("error", onError);
+      clearTimeout(callTimer.current);
       unmounted.current = true;
       peerRef.current?.peer.destroy();
       abortIncoming();
@@ -172,6 +201,8 @@ const ShareCard = () => {
 
   // Both sides: the data channel is open, so the connection is real (B4).
   const onPeerConnected = (connection: PeerConnection) => {
+    clearTimeout(callTimer.current);
+    calledId.current = "";
     setisLoading(false);
     sendingRef.current = false;
     setfileSending(false);
@@ -353,6 +384,7 @@ const ShareCard = () => {
       .then((response) => response.iceServers as IceServer[] | undefined)
       .catch(() => undefined);
     if (unmounted.current || (pending && pendingSignals.current !== pending)) return undefined;
+    if (initiator && calledId.current !== partnerId) return undefined;
     const connection = createPeer({ initiator, iceServers });
     const previous = peerRef.current;
     peerRef.current = connection;
@@ -364,17 +396,8 @@ const ShareCard = () => {
     const { peer } = connection;
 
     peer.on("signal", (data) => {
-      if (initiator) {
-        userDetails.socket.emit("send-signal", {
-          from: userDetails.userId,
-          signalData: data,
-          to: partnerId,
-        });
-      } else {
-        userDetails.socket.emit("accept-signal", {
-          signalData: data,
-          to: partnerId,
-        });
+      userDetails.socket.emit("signal", { to: partnerId, data });
+      if (!initiator) {
         setacceptCaller(false);
         setterminateCall(true);
       }
@@ -408,6 +431,12 @@ const ShareCard = () => {
   };
 
   const callUser = () => {
+    calledId.current = partnerId;
+    clearTimeout(callTimer.current);
+    callTimer.current = setTimeout(() => {
+      toast.error(`${partnerId} didn't answer`);
+      giveUpCall();
+    }, CALL_TIMEOUT_MS);
     void startPeer(true);
   };
 

@@ -17,6 +17,7 @@ export const useSocket = () => {
   const socket: {
     socket: Socket<ServerToClientEvents, ClientToServerEvents>;
     userId: any;
+    secret: string;
     peerState: PeerConnection | undefined;
     setpeerState: (connection: PeerConnection | undefined) => void;
   } = useContext(SocketContext);
@@ -39,9 +40,12 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
   const userId = useMemo(() => {
     return nanoid(10);
   }, []);
+  const secret = useMemo(() => {
+    return nanoid(10);
+  }, []);
   return (
     <SocketContext.Provider
-      value={{ socket, userId, peerState, setpeerState }}
+      value={{ socket, userId, secret, peerState, setpeerState }}
     >
       {children}
     </SocketContext.Provider>
