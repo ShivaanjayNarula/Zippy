@@ -69,7 +69,7 @@ Last updated: 2026-12-19.
 
 **Context.** WebRTC peers need a channel to exchange the offer and answer before they can talk directly.
 
-**Decision.** Run an Express + Socket.io 4 server that relays `send-signal` → `signaling` and `accept-signal` → `callAccepted` ([Events.md](./Events.md#1-socketio-events)).
+**Decision.** Run an Express + Socket.io 4 server that relays `send-signal` → `signaling` and `accept-signal` → `callAccepted` (v0.1 names; since 2.4 one `signal` event, the old names kept for one release) ([Events.md](./Events.md#1-socketio-events)).
 
 **Alternatives considered (implicitly).** Plain `ws` (less code to ship, but no reconnection or rooms). Firebase or Supabase realtime (no server to run, but vendor lock-in). Manual copy-paste of SDP (no server at all, but poor UX).
 
@@ -84,12 +84,12 @@ Last updated: 2026-12-19.
 
 **Context.** Users need a short handle to find each other, with no accounts.
 
-**Decision.** Each browser generates `nanoid(10)` on page load ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L39-L41)) and registers it with `details`. The client checks only that a token is 10 characters long.
+**Decision.** Each browser generates `nanoid(10)` on page load ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L40-L42)) and registers it with `details`. The client checks only that a token is 10 characters long.
 
 **Consequences.**
 - ➕ No server round-trip to get an identity. Easy to put in a URL or QR code.
 - ➕ 64¹⁰ ≈ 1.15 × 10¹⁸ possible tokens, so random collisions are negligible.
-- ➖ **The server trusts the client.** It accepts any token and any `socketId` in the payload, so one client can take over another's token. Fixed by [ROADMAP 2.4](./ROADMAP.md#24-validate-inputs-and-report-errors).
+- ➖ **The server trusted the client.** It accepted any `socketId` in the payload, so one client could take over another's token. Fixed in [ROADMAP 2.4](./ROADMAP.md#24-validate-inputs-and-report-errors).
 - ➖ 10 random characters are hard to read aloud or type on a phone. Addressed by [ADR-019](#adr-019-server-issued-short-room-codes).
 
 ---
@@ -203,7 +203,7 @@ Last updated: 2026-12-19.
 
 **Context.** Anyone who learns a token could try to connect.
 
-**Decision.** An incoming `signaling` event only shows a "Click here to connect to <token>" button. The callee's peer is created only after the click.
+**Decision.** An incoming `signal` offer (v0.1: `signaling`) only shows a "Click here to connect to <token>" button. The callee's peer is created only after the click.
 
 **Consequences.**
 - ➕ Consent is required, and unknown requests can be ignored.
@@ -345,7 +345,7 @@ Last updated: 2026-12-19.
 
 **Consequences.**
 - ➕ Faster setup (connect on the first working candidate), working cross-network transfers, no TURN secret in the repo.
-- ➕ Event names are unchanged (`send-signal`, `accept-signal`, `signaling`, `callAccepted`); only `ice-servers` is new. The rename to `signal` is [ROADMAP 2.4](./ROADMAP.md#24-validate-inputs-and-report-errors) (see [API.md §2](./API.md#2-socketio-api)).
+- ➕ Event names were unchanged in 1.5 (`send-signal`, `accept-signal`, `signaling`, `callAccepted`); only `ice-servers` was new. The rename to `signal` came in [ROADMAP 2.4](./ROADMAP.md#24-validate-inputs-and-report-errors) (see [API.md §2](./API.md#2-socketio-api)).
 - ➖ The signaling protocol and client state get a little more complex (see [API.md §2](./API.md#2-socketio-api)).
 - ➖ Until 4.4, TURN credentials are static: one leaked credential works until it's rotated.
 - ➖ Running TURN costs bandwidth; track relay usage ([PRD §7](./PRD.md#7-success-metrics)).
@@ -354,13 +354,13 @@ Last updated: 2026-12-19.
 
 ### ADR-018: Server hardening: TypeScript, validation, rate limits, structured logs
 
-**Status.** Partly accepted: the TypeScript, shared-types and CORS parts are Accepted (2.1, [ROADMAP 2.1](./ROADMAP.md#21-migrate-the-server-to-typescript); 2.3, [ROADMAP 2.3](./ROADMAP.md#23-cors-allowlist-from-env)); the dead-code part is done (2.2, [ROADMAP 2.2](./ROADMAP.md#22-fix-the-userroommap-leak)); the rest is Proposed ([ROADMAP 2.4–2.8](./ROADMAP.md#-phase-2-harden-the-server)).
+**Status.** Partly accepted: the TypeScript, shared-types, CORS, validation and identity parts are Accepted (2.1, [ROADMAP 2.1](./ROADMAP.md#21-migrate-the-server-to-typescript); 2.3, [ROADMAP 2.3](./ROADMAP.md#23-cors-allowlist-from-env); 2.4, [ROADMAP 2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)); the dead-code part is done (2.2, [ROADMAP 2.2](./ROADMAP.md#22-fix-the-userroommap-leak)); the rate-limit, logging and operations parts are Proposed ([ROADMAP 2.5–2.8](./ROADMAP.md#-phase-2-harden-the-server)).
 
 **Decision.**
 - **TypeScript**, strict mode, compiled with `tsc` (no bundler) to `dist/`; run with `node dist/Server/src/index.js`.
 - **Shared protocol types:** socket event names, payload types and error codes live once in repo-root `shared/protocol.ts`, imported by both packages. The server's Docker build context becomes the repo root (Render: Dockerfile path `Server/Dockerfile`, context `.`); the client imports only types from `shared/protocol.ts` through a `@shared/*` path (no `experimental.externalDir`, no `turbopack.root`; the typed Socket checks the event names). Data-channel constants stay client-only in `Client/lib/transfer/protocol.ts`. No hand-kept duplicate types.
-- **Validation:** every incoming payload checked at the boundary (`zod`, or hand-written guards). Bad input → `error` event with a stable `code`; never a silent drop.
-- **Identity:** a socket's token is bound to `socket.id` on the server; the payload's `socketId` is ignored.
+- **Validation:** every incoming payload checked at the boundary (`zod`, or hand-written guards). Bad input → `error` event with a stable `code`; never a silent drop. Accepted (2.4): hand-written guards in [`Server/src/validate.ts`](../Server/src/validate.ts), no `zod`.
+- **Identity:** a socket's token is bound to `socket.id` on the server; the payload's `socketId` is ignored. Accepted (2.4): a per-page `secret` lets the same page reconnect and reclaim its token; another page gets `TOKEN_TAKEN`.
 - **CORS (Accepted, 2.3):** `CORS_ORIGINS` env, comma-separated exact origins, default `http://localhost:3000`, shared by Express and Socket.io. Socket.io also gets an `allowRequest` origin check, because browsers don't apply CORS to WebSockets and engine.io's `cors` option never rejects a connection.
 - **Rate limiting:** in-memory token buckets per IP (connections) and per socket (signaling events).
 - **Logging:** `pino` JSON logs. Never log SDP, ICE candidates or tokens at `info`.

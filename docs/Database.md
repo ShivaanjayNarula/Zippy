@@ -15,7 +15,7 @@ Last updated: 2026-12-19.
 
 ## 1. Server in-memory state
 
-Defined in [Server/src/server.ts](../Server/src/server.ts#L46-L47). Both are JavaScript `Map`s in the Node process.
+Defined in [Server/src/server.ts](../Server/src/server.ts#L46-L49). All three are JavaScript `Map`s in the Node process.
 
 ### `uniqueIdMap`: token → socket (the main registry)
 
@@ -24,7 +24,7 @@ Defined in [Server/src/server.ts](../Server/src/server.ts#L46-L47). Both are Jav
 | `uniqueId: string` (10-char nanoid token) | `socketId: string` | `"V1StGXR8_Z"` → `"x8WIv7-mJelg7on_ALbx"` |
 
 - **Written:** on `details`
-- **Read:** on `send-signal` and `accept-signal`, to route offers and answers
+- **Read:** on `signal` (and the old names), to route offers and answers
 - **Deleted:** on `disconnect` (via `userIdMap` lookup), only if the token still maps to the disconnecting socket; and on `details`, when the same socket registers a new token, its old token is deleted first if it still maps to that socket
 
 ### `userIdMap`: socket → token (reverse index)
@@ -36,12 +36,22 @@ Defined in [Server/src/server.ts](../Server/src/server.ts#L46-L47). Both are Jav
 - **Written:** on `details`
 - **Read / deleted:** on `disconnect`, to find which token to remove from `uniqueIdMap`
 
+### `secretMap`: token → secret
+
+| Key | Value |
+|---|---|
+| `uniqueId: string` | `secret: string`, the per-page random value sent with `details` |
+
+- **Written:** on `details` that sends a `secret`; a `details` without one clears the entry
+- **Read:** on `details`, to decide a takeover with a constant-time compare (`sameSecret` in [validate.ts](../Server/src/validate.ts#L9))
+- **Deleted:** with the token, on `disconnect` or when the socket registers a new token. Never logged. Stored as is, not hashed: an in-memory map that is never logged gains nothing from hashing
+
 ### Lifecycle of a registry entry
 
 ```
 page load ──► socket "connect" ──► emit "details" ──► INSERT both maps
                                                          │
-                         peers look up the token ◄───────┤ (send-signal / accept-signal)
+                         peers look up the token ◄───────┤ (signal)
                                                          │
 tab closed, /share left, or network drop ──► "disconnect" ──► DELETE both maps
 ```
@@ -52,9 +62,9 @@ Leaving `/share` (client-side navigation) disconnects the socket on purpose, so 
 
 | Rule | Enforced today? | Planned |
 |---|---|---|
-| Token is unique | No. A second registration with the same token overwrites the first | Refuse with `TOKEN_TAKEN`, except for the same page reconnecting, proven by a per-page `secret` ([2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)) |
-| Token belongs to the socket that registered it | No. The server trusts `socketId` from the payload | Use `socket.id` ([2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)) |
-| Both maps stay consistent | Yes ([2.2](./ROADMAP.md#22-fix-the-userroommap-leak)): `disconnect` deletes the token only if it still points to the disconnecting socket (B11), and `details` from a socket that already had another token deletes that old token first. A forged `socketId` can still leave a `userIdMap` entry until 2.4 | Use `socket.id` for both maps ([2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)) |
+| Token is unique | Yes (2.4): a second registration is refused with `TOKEN_TAKEN` unless the owner's `secret` matches (the same page reconnecting) | Done in 2.4 |
+| Token belongs to the socket that registered it | Yes (2.4): the server uses `socket.id`; the payload's `socketId` is ignored | Done in 2.4 |
+| Both maps stay consistent | Yes ([2.2](./ROADMAP.md#22-fix-the-userroommap-leak)): `disconnect` deletes the token only if it still points to the disconnecting socket (B11), and `details` from a socket that already had another token deletes that old token first. A forged `socketId` can no longer leave a `userIdMap` entry (2.4) | Done in 2.4 |
 | Size bound / TTL | No. Bounded only by live connections | Room codes get a TTL ([3.4](./ROADMAP.md#34-short-room-codes)); connections per IP are rate-limited ([2.5](./ROADMAP.md#25-rate-limiting)) |
 
 ---
@@ -150,11 +160,11 @@ The browser would keep `device.id` in `localStorage` and receive its token from 
 
 | Structure | Key → value | Written | Deleted | Item |
 |---|---|---|---|---|
-| `tokenToSocket` (today `uniqueIdMap`) | token → `{ socketId, secretHash }` | `details`, using `socket.id` | `disconnect`, only if the entry still points to this socket | [2.4](./ROADMAP.md#24-validate-inputs-and-report-errors) |
-| `socketToToken` (today `userIdMap`) | `socket.id` → token | same | `disconnect` | 2.4 |
 | `codeToSocket` | `ZIP-XXXX` → `{ socketId, expiresAt }` | `register` | `disconnect`, or TTL sweep (e.g. every 60 s) | [3.4](./ROADMAP.md#34-short-room-codes) |
 | `socketToCode` | `socket.id` → code | `register` | `disconnect` | 3.4 |
 | Rate-limit buckets | IP or `socket.id` → `{ tokens, updatedAt }` | each connection / event | `disconnect` (socket), idle sweep (IP) | [2.5](./ROADMAP.md#25-rate-limiting) |
+
+The 2.4 maps (`uniqueIdMap`, `userIdMap`, `secretMap`) are current (§1). The secret is stored as is, not hashed, and compared in constant time (2.4 decision Q7).
 
 Rule for every map: whatever `connection`/`register` adds, `disconnect` removes, and a test in [4.1](./ROADMAP.md#41-unit-and-integration-tests-vitest) checks that all maps are empty after every client disconnects.
 

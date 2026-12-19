@@ -60,7 +60,7 @@ Users want something that works in any modern browser, needs no account, and kee
 | US-10 | user | send several files or a folder at once | I don't repeat the flow per file | ⏳ Planned ([3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue)) |
 | US-11 | user | drag and drop files | sending is faster | ⏳ Planned ([3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue)) |
 | US-12 | user | pause, resume or cancel an in-progress transfer | I can stop a mistake or free up bandwidth | ⏳ Planned ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) |
-| US-13 | user | see a clear error when a token is wrong or the peer is offline | I'm not left with a spinner | ⏳ Planned ([2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)) |
+| US-13 | user | see a clear error when a token is wrong or the peer is offline | I'm not left with a spinner | ✅ Done ([2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)) |
 | US-14 | user | send to someone on another network | location doesn't matter | ⚠️ Partial: depends on TURN, fixed by [1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) |
 | US-15 | receiver | send and receive multi-GB files without the tab crashing | big videos and archives work | ⏳ In progress: [1.1](./ROADMAP.md#11-send-raw-bytes-not-json), [1.2](./ROADMAP.md#12-backpressure) and [1.3](./ROADMAP.md#13-stream-received-files-to-disk) done; a real-Firefox multi-GB check is open in [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21) |
 | US-16 | receiver | see that the file arrived intact ("verified ✓") | I can trust the copy | ✅ 1.4 ("Received · verified ✓" on the receiver, "Sent · verified ✓" on the sender; a damaged file is deleted and both sides are told) |
@@ -113,7 +113,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | FR-22 | Receiver writes to disk as data arrives; memory stays roughly constant for multi-GB files | FR-11 save step | ✅ 1.3 (bounded in Chrome; Firefox multi-GB open in [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21)) |
 | FR-23 | Both sides compute SHA-256; receiver shows "verified ✓" or an error | — | ✅ 1.4 |
 | FR-24 | Peers use STUN, plus TURN as a fallback with credentials from the server; both sides use the same config | — | ✅ 1.5 (static TURN credentials from env; short-lived with 4.4) |
-| FR-25 | Signaling errors (unknown peer, bad input, rate limit) reach the user within 1 s; a request the callee ignores times out after ~30 s | — | 2.4 |
+| FR-25 | Signaling errors (unknown peer, bad input, rate limit) reach the user within 1 s; a request the callee ignores times out after ~30 s | — | ✅ 2.4 (rate limit: 2.5) |
 | FR-26 | Several files or a folder can be queued; each has its own progress and verification | FR-8 | 3.1 |
 | FR-27 | Pause, resume and cancel from either side; resume from the last confirmed byte after a dropped connection while both tabs stay open | — | 3.2 |
 | FR-28 | Share link and QR code use the current site's origin and the room code | FR-2 link | 3.3 |
@@ -145,7 +145,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 |---|---|---|---|
 | Privacy | No file or chat content on the server | ✅ Met | ✅ Kept; also no SDP or tokens in logs (2.6) |
 | Security | Explicit consent before connecting; DTLS-encrypted data channel | ✅ Met (WebRTC default) | ✅ Kept, plus per-file accept (1.3) |
-| Security | Server must not allow token impersonation | ❌ Server trusts client-sent socket id | ✅ Bound to `socket.id` (2.4) |
+| Security | Server must not allow token impersonation | ✅ Bound to `socket.id`; a takeover needs the page's secret (2.4) | ✅ Done (2.4) |
 | Security | Abuse limits on signaling | ❌ No rate limits; ✅ CORS allowlist from `CORS_ORIGINS` (2.3) | ✅ Rate limits (2.5) |
 | Security | No known critical/high advisories in production dependencies | ✅ Client: only `ws` left (Node-only path, no fix in range). Server: 2 moderate via `nodemon` until 2.7. Dependabot on (5.4 A) |
 | Security | The user can check that nobody intercepted the connection; consent can't be clickjacked | ❌ | ✅ Safety code (3.8), `frame-ancestors 'none'` (2.8) |
@@ -203,6 +203,6 @@ Landing "/" ──"Start sharing files"──► /share
 |---|---|---|
 | v0.1.x | Done: repo hygiene, renames and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3), baseline benchmark (4.5 A), bug fixes B1, B3, B4, security patches (5.4 A), SDP logging removed (2.6 A), Next.js 16 / React 19 / Node 24 upgrade (5.4 B), B10 (#46), B5, B6, B7, B9, accessible names and stable selectors (4.6), E2E smoke test (4.2 A), one peer module (1.0, fixes B2, B8), Vitest unit tests (4.1 A), CI guards: knip, jscpd, doc links (4.3 B), binary frames and throttled progress (1.1), sender backpressure (1.2), receiver streaming to disk (1.3). Firefox E2E (4.2 B), SHA-256 verified (1.4) | Fewer crashes, stuck states and corrupt files; patched dependencies |
 | v0.2 | 1.1–1.4 (done; 1.6 not needed per the 1.2 benchmark gate), Firefox E2E (4.2 B), benchmark after (4.5 B) | Faster transfers, multi-GB files, "verified ✓" |
-| v0.3 | Server in TypeScript (2.1), origin allowlist incl. WebSockets (2.3), ICE + trickle (1.5), 2.2, 2.4–2.8, server tests (4.1 B), bundle and render performance (5.6), early server wake-up (5.7) | Cross-network connections, clear error messages, a safer server |
+| v0.3 | Server in TypeScript (2.1), origin allowlist incl. WebSockets (2.3), ICE + trickle (1.5), 2.2, 2.4 (done), 2.5–2.8, server tests (4.1 B), bundle and render performance (5.6), early server wake-up (5.7) | Cross-network connections, clear error messages, a safer server |
 | v0.4 | Phase 3 (3.1–3.9) | Multi-file and folder queue, pause/resume, room codes, speed and ETA, decline/busy, safety code, keep-alive, installable app |
 | v1.0 | docker compose (4.4), README rewrite (5.3) | Public-ready project with demo, diagram and benchmarks |

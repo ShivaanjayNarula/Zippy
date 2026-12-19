@@ -23,7 +23,7 @@ flowchart LR
     S["Signaling server<br/>Express + Socket.io<br/>(Server/src/server.ts)"]
     T["STUN / TURN servers<br/>(STUN default, TURN from server env)"]
 
-    UIA <-- "Socket.io (WebSocket)<br/>details, ice-servers, send-signal, accept-signal" --> S
+    UIA <-- "Socket.io (WebSocket)<br/>details, ice-servers, signal" --> S
     UIB <-- "Socket.io (WebSocket)" --> S
     PA <-. "WebRTC data channel<br/>binary frames: file data + chat" .-> PB
     PA -. "ICE" .- T
@@ -34,9 +34,9 @@ flowchart LR
 
 | Concern | Where it happens |
 |---|---|
-| Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L39-L41)) |
-| Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L46-L103)) |
-| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L382-L468) sender, [#L158-L298](../Client/app/ShareCard.tsx#L158-L298) receiver) |
+| Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L40-L42)) |
+| Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L46-L140)) |
+| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L476-L571) sender, [#L203-L378](../Client/app/ShareCard.tsx#L203-L378) receiver) |
 | File saving | Streamed to disk through `lib/transfer/sink.ts`: save picker (File System Access), else a same-origin service-worker download, else an in-memory Blob up to 500 MB ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)) |
 | Chat | Same WebRTC data channel, sent through the same `peer.write` queue as file chunks ([Chat.tsx](../Client/app/Chat.tsx)) |
 | Persistence | None. See [Database.md](./Database.md) |
@@ -72,8 +72,9 @@ Zippy/
 │   ├── e2e/                    Playwright E2E smoke tests (ROADMAP 4.2 A), run with `npm run e2e`
 │   └── playwright.config.ts    Starts the server and a production client; projects: bench, e2e (ports: PW_CLIENT_PORT, PW_SERVER_PORT)
 ├── Server/                     Socket.io signaling server, deployed via Docker (Render.com)
-│   ├── src/server.ts           createServer(): Express, Socket.io and the handlers (~120 lines)
+│   ├── src/server.ts           createServer(): Express, Socket.io and the handlers (~145 lines)
 │   ├── src/config.ts           CORS origins and ICE servers (STUN, TURN from env) (1.5)
+│   ├── src/validate.ts         Hand-written guards for incoming payloads; constant-time secret compare (2.4)
 │   ├── src/index.ts            Reads PORT and listens
 │   ├── test/                   Vitest + socket.io-client integration tests
 │   └── Dockerfile
@@ -117,9 +118,9 @@ RootLayout (ThemeProvider, Navbar, AppToaster: react-hot-toast outlet + cold-sta
 
 The server has one HTTP route (`GET /`) and one Socket.io namespace (`/`). It does four things:
 
-1. **Registry:** maps each browser's token (`uniqueId`) to its current `socket.id` (`details` event).
-2. **Relay:** forwards every WebRTC signal message, the offer or answer and then the ICE candidates, to the socket that owns the target token (`send-signal` → `signaling`, `accept-signal` → `callAccepted`).
-3. **ICE config:** answers `ice-servers` with the STUN list plus TURN from env, rate limited per socket ([`config.ts`](../Server/src/config.ts#L13-L21): `parseIceServers`; the handler is in [server.ts](../Server/src/server.ts#L52-L61)).
+1. **Registry:** maps each browser's token (`uniqueId`) to its current `socket.id` (`details` event), with the page's `secret` so a reconnect can reclaim it.
+2. **Relay:** forwards every WebRTC signal message, the offer or answer and then the ICE candidates, to the socket that owns the target token (`signal`). Bad input or an unknown token gets an `error` back to the sender; the old names are relayed for one release.
+3. **ICE config:** answers `ice-servers` with the STUN list plus TURN from env, rate limited per socket ([`config.ts`](../Server/src/config.ts#L13-L21): `parseIceServers`; the handler is in [server.ts](../Server/src/server.ts#L54-L63)).
 4. **Cleanup:** removes registry entries on `disconnect`.
 
 It never sees file contents or chat messages. It does see SDP offers and answers, but it does not log them (2.6 A).
@@ -133,24 +134,24 @@ sequenceDiagram
     participant S as Signaling server
     participant A as Browser A (callee)
 
-    A->>S: connect, then emit details {socketId, uniqueId: tokenA}
-    B->>S: connect, then emit details {socketId, uniqueId: tokenB}
+    A->>S: connect, then emit details {uniqueId: tokenA, secret}
+    B->>S: connect, then emit details {uniqueId: tokenB, secret}
     Note over A,B: A shares tokenA by copy, link (/share?code=tokenA) or QR
     B->>S: ice-servers (ack: {iceServers, ttl})
     B->>B: createPeer({initiator:true, iceServers}) (trickle:true)
-    B->>S: send-signal {from: tokenB, to: tokenA, signalData: offer}
-    S->>A: signaling {from: tokenB, to: tokenA, signalData: offer}
+    B->>S: signal {to: tokenA, data: offer}
+    S->>A: signal {from: tokenB, data: offer}
     A->>A: show "Click here to connect to tokenB"; queue later signals from tokenB
     A->>S: ice-servers (ack: {iceServers, ttl})
     A->>A: click Accept: createPeer({initiator:false, iceServers}).peer.signal(offer), then queued candidates
-    A->>S: accept-signal {to: tokenB, signalData: answer}
-    S->>B: callAccepted {to: tokenB, signalData: answer}
+    A->>S: signal {to: tokenB, data: answer}
+    S->>B: signal {from: tokenA, data: answer}
     B->>B: peer.signal(answer)
     loop ICE candidates, both ways
-        B->>S: send-signal {to: tokenA, signalData: candidate}
-        S->>A: signaling {from: tokenB, signalData: candidate}
-        A->>S: accept-signal {to: tokenB, signalData: candidate}
-        S->>B: callAccepted {to: tokenB, signalData: candidate}
+        B->>S: signal {to: tokenA, data: candidate}
+        S->>A: signal {from: tokenB, data: candidate}
+        A->>S: signal {to: tokenB, data: candidate}
+        S->>B: signal {from: tokenA, data: candidate}
     end
     B-->>A: WebRTC data channel open (ICE via STUN/TURN)
     B->>A: file-offer, then (after A's file-accept) data frames × N, then file-end
@@ -262,7 +263,7 @@ What changes compared with §1:
 | Receiver storage | All chunks in worker memory, one Blob | Done in 1.3: streamed to disk as it arrives (save picker or service worker); memory only up to 500 MB | 1.3 |
 | Integrity | None | Done in 1.4: incremental SHA-256 in a worker on both sides, checked at `file-end`; a mismatch deletes the file | 1.4 |
 | ICE | Done in 1.5: STUN + TURN from server env on both sides (`ice-servers`), trickle | Same | 1.5 |
-| Identity | Client-chosen 10-char token, trusted blindly | Server-bound to `socket.id`; later server-issued `ZIP-XXXX` codes | 2.4, 3.4 |
+| Identity | Client-chosen 10-char token, trusted blindly | Done in 2.4: bound to `socket.id`, takeovers need the page's secret. Later server-issued `ZIP-XXXX` codes | 2.4 ✅, 3.4 |
 | Server | ~90 lines of JS, startup log only | TypeScript, validated inputs, error events, rate limits, pino, `/health`, graceful shutdown | 2.1–2.7 |
 | Transfers | One file, no control | Queue of files/folders, pause/resume/cancel, resume after drop | 3.1, 3.2 |
 | Consent and trust | Accept only; a second request can replace a live connection; no way to detect a swapped connection; page can be framed | Decline and busy; a safety code (≥ 64 bits) from DTLS fingerprints that detects a swapped connection; `frame-ancestors 'none'` | 3.9, 3.8, 2.8 |
