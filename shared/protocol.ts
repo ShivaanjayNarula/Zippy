@@ -23,7 +23,7 @@ export interface IceServersResponse {
   ttl: number;
 }
 
-export type ErrorCode = "INVALID_PAYLOAD" | "PEER_NOT_FOUND" | "TOKEN_TAKEN";
+export type ErrorCode = "INVALID_PAYLOAD" | "PEER_NOT_FOUND" | "TOKEN_TAKEN" | "RATE_LIMITED";
 
 export interface ErrorPayload {
   code: ErrorCode;
