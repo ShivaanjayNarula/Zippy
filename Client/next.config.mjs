@@ -1,7 +1,16 @@
 const socketUrl = process.env.NEXT_PUBLIC_SOCKET_SERVER_URL;
 const socketOrigins = socketUrl
   ? (() => {
-      const { origin, host, protocol } = new URL(socketUrl);
+      let url;
+      try {
+        url = new URL(socketUrl);
+      } catch {}
+      if (!url || !["http:", "https:"].includes(url.protocol)) {
+        throw new Error(
+          `NEXT_PUBLIC_SOCKET_SERVER_URL must be an http: or https: URL, e.g. http://localhost:8000 (got "${socketUrl}")`,
+        );
+      }
+      const { origin, host, protocol } = url;
       return [origin, `${protocol === "https:" ? "wss" : "ws"}://${host}`];
     })()
   : [];
@@ -13,7 +22,7 @@ const csp = [
   "img-src 'self' data: blob:",
   "font-src 'self'",
   `connect-src ${["'self'", ...socketOrigins].join(" ")}`,
-  "worker-src 'self' blob:",
+  "worker-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
