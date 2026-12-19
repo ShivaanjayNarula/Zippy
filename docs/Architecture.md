@@ -35,7 +35,7 @@ flowchart LR
 | Concern | Where it happens |
 |---|---|
 | Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L40-L42)) |
-| Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L49-L177)) |
+| Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L53-L181)) |
 | File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L478) sender, [#L217](../Client/app/ShareCard.tsx#L217) receiver) |
 | File saving | Streamed to disk through `lib/transfer/sink.ts`: save picker (File System Access), else a same-origin service-worker download, else an in-memory Blob up to 500 MB ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)) |
 | Chat | Same WebRTC data channel, sent through the same `peer.write` queue as file chunks ([Chat.tsx](../Client/app/Chat.tsx)) |
@@ -117,15 +117,17 @@ RootLayout (ThemeProvider, Navbar, AppToaster: react-hot-toast outlet + cold-sta
 
 **Stack:** Node.js 24 (`node:24-alpine` in Docker), TypeScript (strict, `tsc` to `dist/`), Express 4, Socket.io 4.8, `cors`, `dotenv`. `createServer()` in [server.ts](../Server/src/server.ts) builds the HTTP server, Socket.io and the handlers without listening; [index.ts](../Server/src/index.ts) reads `PORT` and listens. Event names and payload types come from [shared/protocol.ts](../shared/protocol.ts).
 
-The server has one HTTP route (`GET /`) and one Socket.io namespace (`/`). It does five things:
+The server has two HTTP routes (`GET /`, `GET /health`) and one Socket.io namespace (`/`). It does five things:
 
 1. **Registry:** maps each browser's token (`uniqueId`) to its current `socket.id` (`details` event), with the page's `secret` so a reconnect can reclaim it.
 2. **Relay:** forwards every WebRTC signal message, the offer or answer and then the ICE candidates, to the socket that owns the target token (`signal`). Bad input or an unknown token gets an `error` back to the sender; the old names are relayed for one release.
-3. **ICE config:** answers `ice-servers` with the STUN list plus TURN from env, rate limited per socket ([`config.ts`](../Server/src/config.ts#L13-L21): `parseIceServers`; the handler is in [server.ts](../Server/src/server.ts#L72-L81)).
+3. **ICE config:** answers `ice-servers` with the STUN list plus TURN from env, rate limited per socket ([`config.ts`](../Server/src/config.ts#L13-L21): `parseIceServers`; the handler is in [server.ts](../Server/src/server.ts#L76-L85)).
 4. **Cleanup:** removes registry entries on `disconnect`.
 5. **Limits (2.5):** each socket has a token bucket for `details`, `signal`, `send-signal` and `accept-signal` (100 events, refilled at 20/s); a client address may hold 50 live sockets. Over a limit the event is dropped or the socket refused with `error` `RATE_LIMITED`; a socket that keeps sending past the limit is disconnected ([API.md §2](./API.md#rate-limits-25)).
 
 It never sees file contents or chat messages. It does see SDP offers and answers, but it does not log them (2.6 A). Logs (2.6 B) are JSON lines from pino, level from `LOG_LEVEL` (default `info`). They carry only event names, socket ids, error codes and disconnect reasons; never SDP, ICE candidates, tokens, secrets, IPs or payloads.
+
+**Operations (2.7):** `GET /health` returns `{status, uptime, connections}` for uptime checks and Render ([API.md §1](./API.md#1-http-endpoints)). On `SIGTERM` or `SIGINT` the server closes its Socket.io transports and HTTP server and exits 0 within 5 s; if it can't close in time it exits 1. The closed transports make each browser reconnect by itself to the next server, which gets its token again from `details`. File transfers run peer to peer and keep going while the server is down.
 
 ## 5. Connection lifecycle
 
@@ -197,7 +199,7 @@ The wire format is done ([1.1](./ROADMAP.md#11-send-raw-bytes-not-json)): frame 
 | Server | Render.com free plan, Docker | Toast text in [AppToaster.tsx](../Client/app/AppToaster.tsx); [Dockerfile](../Server/Dockerfile) exposes 8000 |
 | STUN/TURN | Server: `stun:stun.l.google.com:19302` plus TURN from env (`TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`), handed out by `ice-servers`. Client: no ICE config in the bundle; one `createPeer()` for both sides ([peer.ts](../Client/lib/transfer/peer.ts#L12-L13)) | [config.ts](../Server/src/config.ts#L1-L21) |
 
-Render's free plan sleeps idle services, so the first socket connection after idle can take several seconds. The app warns about this with a toast on load.
+Render's free plan sleeps idle services, so the first socket connection after idle can take several seconds. The app warns about this with a toast on load. Render checks `/health` (Health Check Path, set after the 2.7 merge) and sends `SIGTERM` to the old instance on each deploy; traffic moves only once the new instance answers.
 
 ### Configuration
 
@@ -211,7 +213,7 @@ Render's free plan sleeps idle services, so the first socket connection after id
 | `NODE_ENV` | Server | none | Only passed to `dotenv`'s `silent` option |
 | `LOG_LEVEL` | Server | `info` | pino level, lowercase: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. An unknown value stops the server at startup (2.6 B) |
 
-CORS comes from `CORS_ORIGINS` (default `http://localhost:3000`). [index.ts](../Server/src/index.ts#L6) passes it to `parseCorsOrigins()` in [config.ts](../Server/src/config.ts#L5-L11), which trims entries, strips trailing `/` and lowercases them (B16). The list is applied in [server.ts](../Server/src/server.ts#L20-L47). Express refuses an unlisted `Origin` with 403. Socket.io refuses handshakes over polling and WebSocket unless `Origin` is listed. See [API.md §1](./API.md#cors).
+CORS comes from `CORS_ORIGINS` (default `http://localhost:3000`). [index.ts](../Server/src/index.ts#L6) passes it to `parseCorsOrigins()` in [config.ts](../Server/src/config.ts#L5-L11), which trims entries, strips trailing `/` and lowercases them (B16). The list is applied in [server.ts](../Server/src/server.ts#L20-L51). Express refuses an unlisted `Origin` with 403. Socket.io refuses handshakes over polling and WebSocket unless `Origin` is listed. See [API.md §1](./API.md#cors).
 
 ## 8. Scaling and limits
 
@@ -268,7 +270,7 @@ What changes compared with §1:
 | Integrity | None | Done in 1.4: incremental SHA-256 in a worker on both sides, checked at `file-end`; a mismatch deletes the file | 1.4 |
 | ICE | Done in 1.5: STUN + TURN from server env on both sides (`ice-servers`), trickle | Same | 1.5 |
 | Identity | Client-chosen 10-char token, trusted blindly | Done in 2.4: bound to `socket.id`, takeovers need the page's secret. Later server-issued `ZIP-XXXX` codes | 2.4 ✅, 3.4 |
-| Server | ~90 lines of JS, startup log only | TypeScript, validated inputs, error events, rate limits, pino, `/health`, graceful shutdown | 2.1–2.7 |
+| Server | ~90 lines of JS, startup log only | Done in 2.1–2.7: TypeScript, validated inputs, error events, rate limits, pino, `/health`, graceful shutdown | 2.1–2.7 |
 | Transfers | One file, no control | Queue of files/folders, pause/resume/cancel, resume after drop | 3.1, 3.2 |
 | Consent and trust | Accept only; a second request can replace a live connection; no way to detect a swapped connection; page can be framed | Decline and busy; a safety code (≥ 64 bits) from DTLS fingerprints that detects a swapped connection; `frame-ancestors 'none'` | 3.9, 3.8, 2.8 |
 | Peer library | simple-peer behind one `createPeer` (from 1.0) | simple-peer (kept: the 1.2 gate did not call for a native module) | 1.0, 1.6 |

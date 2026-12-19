@@ -24,16 +24,16 @@ Payload types are in [API.md](./API.md).
 | Event | Direction | Emitted in | Handled in | Used by client? |
 |---|---|---|---|---|
 | `connect` | built-in, client | socket.io-client | [ShareCard.tsx:184](../Client/app/ShareCard.tsx#L184) | ✅ |
-| `details` | C → S | [ShareCard.tsx:152](../Client/app/ShareCard.tsx#L152) | [server.ts:117](../Server/src/server.ts#L117) | ✅ |
-| `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:383](../Client/app/ShareCard.tsx#L383) | [server.ts:72](../Server/src/server.ts#L72) | ✅ |
-| `signal` | C → S | [ShareCard.tsx:401](../Client/app/ShareCard.tsx#L401) | [server.ts:147](../Server/src/server.ts#L147) | ✅ |
-| `signal` | S → C | [server.ts:149](../Server/src/server.ts#L149) | [ShareCard.tsx:185](../Client/app/ShareCard.tsx#L185) | ✅ |
-| `error` | S → C | [server.ts:62](../Server/src/server.ts#L62), [server.ts:84](../Server/src/server.ts#L84) | [ShareCard.tsx:176](../Client/app/ShareCard.tsx#L176) | ✅ |
-| `send-signal` | C → S (old name) | not sent by the current client | [server.ts:153](../Server/src/server.ts#L153) | Relay only, one release |
-| `signaling` | S → C (old name) | [server.ts:155](../Server/src/server.ts#L155) | not listened to | Relay only, one release |
-| `accept-signal` | C → S (old name) | not sent by the current client | [server.ts:158](../Server/src/server.ts#L158) | Relay only, one release |
-| `callAccepted` | S → C (old name) | [server.ts:160](../Server/src/server.ts#L160) | not listened to | Relay only, one release |
-| `disconnect` | built-in, server | socket.io | [server.ts:163](../Server/src/server.ts#L163) | ✅ |
+| `details` | C → S | [ShareCard.tsx:152](../Client/app/ShareCard.tsx#L152) | [server.ts:121](../Server/src/server.ts#L121) | ✅ |
+| `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:383](../Client/app/ShareCard.tsx#L383) | [server.ts:76](../Server/src/server.ts#L76) | ✅ |
+| `signal` | C → S | [ShareCard.tsx:401](../Client/app/ShareCard.tsx#L401) | [server.ts:151](../Server/src/server.ts#L151) | ✅ |
+| `signal` | S → C | [server.ts:153](../Server/src/server.ts#L153) | [ShareCard.tsx:185](../Client/app/ShareCard.tsx#L185) | ✅ |
+| `error` | S → C | [server.ts:66](../Server/src/server.ts#L66), [server.ts:88](../Server/src/server.ts#L88) | [ShareCard.tsx:176](../Client/app/ShareCard.tsx#L176) | ✅ |
+| `send-signal` | C → S (old name) | not sent by the current client | [server.ts:157](../Server/src/server.ts#L157) | Relay only, one release |
+| `signaling` | S → C (old name) | [server.ts:159](../Server/src/server.ts#L159) | not listened to | Relay only, one release |
+| `accept-signal` | C → S (old name) | not sent by the current client | [server.ts:162](../Server/src/server.ts#L162) | Relay only, one release |
+| `callAccepted` | S → C (old name) | [server.ts:164](../Server/src/server.ts#L164) | not listened to | Relay only, one release |
+| `disconnect` | built-in, server | socket.io | [server.ts:167](../Server/src/server.ts#L167) | ✅ |
 
 ### Server-side effects
 

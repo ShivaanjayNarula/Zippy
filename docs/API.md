@@ -2,7 +2,7 @@
 
 Zippy has no REST API to speak of. Its interfaces are:
 
-1. [HTTP endpoints](#1-http-endpoints) on the signaling server (one health-style route)
+1. [HTTP endpoints](#1-http-endpoints) on the signaling server (`GET /` and `GET /health`)
 2. [Socket.io API](#2-socketio-api): the signaling protocol
 3. [Data channel protocol](#3-webrtc-data-channel-protocol): messages exchanged directly between peers
 4. [Client routes](#4-client-routes) and the [client context API](#5-client-context-api-usesocket)
@@ -33,16 +33,35 @@ curl http://localhost:8000/
 
 ### `GET|POST /socket.io/*`
 
+### `GET /health`
+
+Health check for uptime monitors and Render. The response has the live connection count, so the route is public.
+
+| | |
+|---|---|
+| Auth | None |
+| Response | `200 application/json`, body `{"status":"ok","uptime":<s>,"connections":<n>}` |
+| Errors | `403 origin not allowed` when an `Origin` header is sent and isn't in `CORS_ORIGINS`. No `Origin` (curl, Render) gets `200` |
+
+`uptime` is whole seconds since the process started. `connections` is the number of live Socket.io clients. No ids are shown.
+
+```bash
+curl http://localhost:8000/health
+# {"status":"ok","uptime":12,"connections":0}
+```
+
+### `GET|POST /socket.io/*`
+
 Socket.io's own transport endpoint (polling plus WebSocket upgrade). Clients don't call it directly; `socket.io-client` uses it.
 
 ### CORS
 
-The allowed origins come from `CORS_ORIGINS`, a comma-separated list of origins (`scheme://host[:port]`). Each entry is trimmed, loses trailing `/`s and is lowercased by `parseCorsOrigins()` ([config.ts#L5-L11](../Server/src/config.ts#L5-L11), called from [index.ts#L6](../Server/src/index.ts#L6)), so `https://Zippy-Iota.vercel.app/` allows `https://zippy-iota.vercel.app`. Empty entries are dropped. Unset or empty, it defaults to `http://localhost:3000`. The browser's `Origin` is matched exactly against that list. It is applied in [server.ts](../Server/src/server.ts#L20-L47):
+The allowed origins come from `CORS_ORIGINS`, a comma-separated list of origins (`scheme://host[:port]`). Each entry is trimmed, loses trailing `/`s and is lowercased by `parseCorsOrigins()` ([config.ts#L5-L11](../Server/src/config.ts#L5-L11), called from [index.ts#L6](../Server/src/index.ts#L6)), so `https://Zippy-Iota.vercel.app/` allows `https://zippy-iota.vercel.app`. Empty entries are dropped. Unset or empty, it defaults to `http://localhost:3000`. The browser's `Origin` is matched exactly against that list. It is applied in [server.ts](../Server/src/server.ts#L20-L51):
 
 | Layer | Setting | Effect |
 |---|---|---|
 | Express (`cors`, `credentials: true`) | Origin check middleware, then `cors({ origin: corsOrigins })` ([server.ts#L20-L33](../Server/src/server.ts#L20-L33)) | A request whose `Origin` isn't listed gets `403`, preflights included, with no CORS header. Requests with no `Origin` (curl, health checks) get `200`. Listed origins get `Access-Control-Allow-Origin` |
-| Socket.io | `cors: { origin: corsOrigins }` and `allowRequest` ([server.ts#L41-L46](../Server/src/server.ts#L41-L46)) | Handshakes over polling and WebSocket are refused unless `Origin` is listed. A missing `Origin` is refused too. Browsers always send `Origin` |
+| Socket.io | `cors: { origin: corsOrigins }` and `allowRequest` ([server.ts#L45-L50](../Server/src/server.ts#L45-L50)) | Handshakes over polling and WebSocket are refused unless `Origin` is listed. A missing `Origin` is refused too. Browsers always send `Origin` |
 
 Browsers don't apply CORS to WebSockets, and engine.io's `cors` option never rejects a connection, so the `allowRequest` check is what keeps other sites off the signaling socket. [ROADMAP 2.3](./ROADMAP.md#23-cors-allowlist-from-env) added this. Render's `CORS_ORIGINS` setting is in [Server/README.md](../Server/README.md#deploy-on-render).
 
@@ -96,7 +115,7 @@ socket.timeout(5000).emitWithAck("ice-servers"): Promise<{
 - Rate limit: 10 calls per minute per socket (fixed window). From the 11th call the ack carries STUN only. No `error` event is sent.
 - TURN credentials are static in 1.5 and can be read by any allowed-origin page. Rotate them at the provider if they are abused. Short-lived credentials come with [4.4](./ROADMAP.md#44-docker-compose).
 - Client timeout 5 s. With no ack (old server, slow cold start), the client builds the peer with no ICE config, so simple-peer's default STUN applies.
-- Implemented in [server.ts](../Server/src/server.ts#L72-L81); client call in [ShareCard.tsx](../Client/app/ShareCard.tsx#L383-L387).
+- Implemented in [server.ts](../Server/src/server.ts#L76-L85); client call in [ShareCard.tsx](../Client/app/ShareCard.tsx#L383-L387).
 
 #### `signal`
 
@@ -109,21 +128,21 @@ socket.emit("signal", {
 });
 ```
 
-- Server effect: sends `signal {from, data}` to the socket that owns `to` ([server.ts#L147-L150](../Server/src/server.ts#L147-L150)). `from` is always the sender's registered token, never a payload field. Every message is relayed, in order.
+- Server effect: sends `signal {from, data}` to the socket that owns `to` ([server.ts#L151-L154](../Server/src/server.ts#L151-L154)). `from` is always the sender's registered token, never a payload field. Every message is relayed, in order.
 - Errors, sent only to the sender as `error` with `event: "signal"`: `INVALID_PAYLOAD` when the sender has no token yet (no `details` sent), `to` is not a valid id, or `data` is not an object; `PEER_NOT_FOUND` when `to` is not registered on a connected socket. Each message is checked, so a trickle of candidates to an unknown token gives several errors; the client shows one toast per code.
 
 #### Rate limits (2.5)
 
 - Per socket, for `details`, `signal`, `send-signal` and `accept-signal`: a token bucket of 100 events, refilled at 20 per second (`SIGNAL_BUCKET_SIZE` and `SIGNAL_REFILL_PER_SECOND` in [config.ts#L23-L24](../Server/src/config.ts#L23-L24), bucket in [rateLimit.ts](../Server/src/rateLimit.ts)). An event over the limit is dropped: not relayed, no ack. The sender gets one `error` with `code: "RATE_LIMITED"` and `event` set to the event name per streak of drops; the next accepted event ends the streak. After 50 dropped events in a row (`MAX_CONSECUTIVE_DROPS`, [config.ts#L25](../Server/src/config.ts#L25)) the server disconnects the socket. The bucket lives in the socket's connection closure, so it is freed on disconnect.
-- Per IP: at most 50 live sockets per client address (`MAX_SOCKETS_PER_IP`, [config.ts#L26](../Server/src/config.ts#L26)). The 51st connection gets `error` with `code: "RATE_LIMITED"` and `event: "connection"`, then is disconnected at once. The address is the first `X-Forwarded-For` entry when `TRUST_PROXY=1` (set on Render), else the socket address ([server.ts#L58-L59](../Server/src/server.ts#L58-L59)). The header can be faked, so this cap is best effort; the per-socket limit is the real guard.
+- Per IP: at most 50 live sockets per client address (`MAX_SOCKETS_PER_IP`, [config.ts#L26](../Server/src/config.ts#L26)). The 51st connection gets `error` with `code: "RATE_LIMITED"` and `event: "connection"`, then is disconnected at once. The address is the first `X-Forwarded-For` entry when `TRUST_PROXY=1` (set on Render), else the socket address ([server.ts#L62-L63](../Server/src/server.ts#L62-L63)). The header can be faked, so this cap is best effort; the per-socket limit is the real guard.
 - `ice-servers` has its own limit (above) and never sends `error`.
 
 #### Old names (deprecated)
 
 `send-signal` and `accept-signal` are the v0.1 names. The server still accepts them for one release, with the same checks and errors (the `event` field carries the old name), and relays them only to the old receiver events. It never translates between the two sets, so a new tab and an old tab can't pair until the old one reloads.
 
-- `send-signal`: `{ to, signalData }`. Relayed as `signaling` ([server.ts#L153-L156](../Server/src/server.ts#L153-L156)).
-- `accept-signal`: `{ to, signalData }`. Relayed as `callAccepted` ([server.ts#L158-L161](../Server/src/server.ts#L158-L161)).
+- `send-signal`: `{ to, signalData }`. Relayed as `signaling` ([server.ts#L157-L160](../Server/src/server.ts#L157-L160)).
+- `accept-signal`: `{ to, signalData }`. Relayed as `callAccepted` ([server.ts#L162-L165](../Server/src/server.ts#L162-L165)).
 
 ### Server → Client
 
@@ -263,10 +282,6 @@ Planned code `CODE_EXPIRED` (3.4) is in [§7.2](#72-socketio-v2).
 > **Planned, not implemented.** Target design for Phases 1–3 of [ROADMAP.md](./ROADMAP.md). Rationale is in the proposed ADRs ([ADR-013](./Technical_Decisions.md#adr-013-binary-frames-with-a-typed-control-envelope) to [ADR-019](./Technical_Decisions.md#adr-019-server-issued-short-room-codes)). Details may change in the PR that implements them; update this section in that PR.
 
 ### 7.1 HTTP (v2)
-
-| Endpoint | Item | Response |
-|---|---|---|
-| `GET /health` | [2.7](./ROADMAP.md#27-health-check-graceful-shutdown-production-start) | `200 {"status":"ok","uptime":<s>,"connections":<n>}` |
 
 `GET /` may stay as a plain liveness route. CORS origins come from `CORS_ORIGINS`. ICE configuration is **not** an HTTP endpoint: it comes over the socket (`ice-servers`, [§2](#2-socketio-api)), so it needs no CORS and no second request to a cold server.
 
