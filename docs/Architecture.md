@@ -35,7 +35,7 @@ flowchart LR
 | Concern | Where it happens |
 |---|---|
 | Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L39-L41)) |
-| Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L46-L114)) |
+| Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L46-L103)) |
 | File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L382-L468) sender, [#L158-L298](../Client/app/ShareCard.tsx#L158-L298) receiver) |
 | File saving | Streamed to disk through `lib/transfer/sink.ts`: save picker (File System Access), else a same-origin service-worker download, else an in-memory Blob up to 500 MB ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)) |
 | Chat | Same WebRTC data channel, sent through the same `peer.write` queue as file chunks ([Chat.tsx](../Client/app/Chat.tsx)) |
@@ -119,12 +119,10 @@ The server has one HTTP route (`GET /`) and one Socket.io namespace (`/`). It do
 
 1. **Registry:** maps each browser's token (`uniqueId`) to its current `socket.id` (`details` event).
 2. **Relay:** forwards every WebRTC signal message, the offer or answer and then the ICE candidates, to the socket that owns the target token (`send-signal` → `signaling`, `accept-signal` → `callAccepted`).
-3. **ICE config:** answers `ice-servers` with the STUN list plus TURN from env, rate limited per socket ([`config.ts`](../Server/src/config.ts#L13-L21): `parseIceServers`; the handler is in [server.ts](../Server/src/server.ts#L55-L64)).
+3. **ICE config:** answers `ice-servers` with the STUN list plus TURN from env, rate limited per socket ([`config.ts`](../Server/src/config.ts#L13-L21): `parseIceServers`; the handler is in [server.ts](../Server/src/server.ts#L52-L61)).
 4. **Cleanup:** removes registry entries on `disconnect`.
 
 It never sees file contents or chat messages. It does see SDP offers and answers, but it does not log them (2.6 A).
-
-The `joinRoom` / `message` / `roomMsg` / `ack` handlers implement room broadcast, but the client never uses them. See [Events.md](./Events.md).
 
 ## 5. Connection lifecycle
 
@@ -208,7 +206,7 @@ Render's free plan sleeps idle services, so the first socket connection after id
 | `TURN_USERNAME`, `TURN_CREDENTIAL` | Server | none | Static TURN credentials (1.5). Visible to any allowed-origin page; short-lived credentials come with 4.4 |
 | `NODE_ENV` | Server | none | Only passed to `dotenv`'s `silent` option |
 
-CORS comes from `CORS_ORIGINS` (default `http://localhost:3000`). [index.ts](../Server/src/index.ts#L6) passes it to `parseCorsOrigins()` in [config.ts](../Server/src/config.ts#L5-L11), which trims entries, strips trailing `/` and lowercases them (B16). The list is applied in [server.ts](../Server/src/server.ts#L14-L43). Express refuses an unlisted `Origin` with 403. Socket.io refuses handshakes over polling and WebSocket unless `Origin` is listed. See [API.md §1](./API.md#cors).
+CORS comes from `CORS_ORIGINS` (default `http://localhost:3000`). [index.ts](../Server/src/index.ts#L7) passes it to `parseCorsOrigins()` in [config.ts](../Server/src/config.ts#L5-L11), which trims entries, strips trailing `/` and lowercases them (B16). The list is applied in [server.ts](../Server/src/server.ts#L16-L43). Express refuses an unlisted `Origin` with 403. Socket.io refuses handshakes over polling and WebSocket unless `Origin` is listed. See [API.md §1](./API.md#cors).
 
 ## 8. Scaling and limits
 

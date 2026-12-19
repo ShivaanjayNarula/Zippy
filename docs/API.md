@@ -37,12 +37,12 @@ Socket.io's own transport endpoint (polling plus WebSocket upgrade). Clients don
 
 ### CORS
 
-The allowed origins come from `CORS_ORIGINS`, a comma-separated list of origins (`scheme://host[:port]`). Each entry is trimmed, loses trailing `/`s and is lowercased by `parseCorsOrigins()` ([server.ts#L8-L14](../Server/src/server.ts#L8-L14), called from [index.ts#L6](../Server/src/index.ts#L6)), so `https://Zippy-Iota.vercel.app/` allows `https://zippy-iota.vercel.app`. Empty entries are dropped. Unset or empty, it defaults to `http://localhost:3000`. The browser's `Origin` is matched exactly against that list. It is applied in [server.ts](../Server/src/server.ts#L19-L45):
+The allowed origins come from `CORS_ORIGINS`, a comma-separated list of origins (`scheme://host[:port]`). Each entry is trimmed, loses trailing `/`s and is lowercased by `parseCorsOrigins()` ([config.ts#L5-L11](../Server/src/config.ts#L5-L11), called from [index.ts#L7](../Server/src/index.ts#L7)), so `https://Zippy-Iota.vercel.app/` allows `https://zippy-iota.vercel.app`. Empty entries are dropped. Unset or empty, it defaults to `http://localhost:3000`. The browser's `Origin` is matched exactly against that list. It is applied in [server.ts](../Server/src/server.ts#L16-L43):
 
 | Layer | Setting | Effect |
 |---|---|---|
-| Express (`cors`, `credentials: true`) | Origin check middleware, then `cors({ origin: corsOrigins })` ([server.ts#L19-L32](../Server/src/server.ts#L19-L32)) | A request whose `Origin` isn't listed gets `403`, preflights included, with no CORS header. Requests with no `Origin` (curl, health checks) get `200`. Listed origins get `Access-Control-Allow-Origin` |
-| Socket.io | `cors: { origin: corsOrigins }` and `allowRequest` ([server.ts#L40-L45](../Server/src/server.ts#L40-L45)) | Handshakes over polling and WebSocket are refused unless `Origin` is listed. A missing `Origin` is refused too. Browsers always send `Origin` |
+| Express (`cors`, `credentials: true`) | Origin check middleware, then `cors({ origin: corsOrigins })` ([server.ts#L16-L29](../Server/src/server.ts#L16-L29)) | A request whose `Origin` isn't listed gets `403`, preflights included, with no CORS header. Requests with no `Origin` (curl, health checks) get `200`. Listed origins get `Access-Control-Allow-Origin` |
+| Socket.io | `cors: { origin: corsOrigins }` and `allowRequest` ([server.ts#L38-L43](../Server/src/server.ts#L38-L43)) | Handshakes over polling and WebSocket are refused unless `Origin` is listed. A missing `Origin` is refused too. Browsers always send `Origin` |
 
 Browsers don't apply CORS to WebSockets, and engine.io's `cors` option never rejects a connection, so the `allowRequest` check is what keeps other sites off the signaling socket. [ROADMAP 2.3](./ROADMAP.md#23-cors-allowlist-from-env) added this. Render's `CORS_ORIGINS` setting is in [Server/README.md](../Server/README.md#deploy-on-render).
 
@@ -74,7 +74,7 @@ socket.emit("details", {
 });
 ```
 
-- Server effect: `userIdMap.set(socketId, uniqueId)` and `uniqueIdMap.set(uniqueId, socketId)`.
+- Server effect: `userIdMap.set(socketId, uniqueId)` and `uniqueIdMap.set(uniqueId, socketId)`. If the socket already had a token that still maps to it, that old token is deleted from `uniqueIdMap` first, so a repeat `details` with a new token stops the old one from reaching this socket.
 - No acknowledgement or reply.
 - ⚠️ The server trusts the `socketId` in the payload instead of using `socket.id`.
 
@@ -94,7 +94,7 @@ socket.timeout(5000).emitWithAck("ice-servers"): Promise<{
 - Rate limit: 10 calls per minute per socket (fixed window). From the 11th call the ack carries STUN only. There is no `error` event until [2.4](./ROADMAP.md#24-validate-inputs-and-report-errors).
 - TURN credentials are static in 1.5 and can be read by any allowed-origin page. Rotate them at the provider if they are abused. Short-lived credentials come with [4.4](./ROADMAP.md#44-docker-compose).
 - Client timeout 5 s. With no ack (old server, slow cold start), the client builds the peer with no ICE config, so simple-peer's default STUN applies.
-- Implemented in [server.ts](../Server/src/server.ts#L55-L64); client call in [ShareCard.tsx](../Client/app/ShareCard.tsx#L349-L356).
+- Implemented in [server.ts](../Server/src/server.ts#L52-L61); client call in [ShareCard.tsx](../Client/app/ShareCard.tsx#L349-L356).
 
 #### `send-signal`
 
@@ -108,7 +108,7 @@ socket.emit("send-signal", {
 });
 ```
 
-- Server effect: looks up `uniqueIdMap.get(to)` and emits [`signaling`](#signaling) to that socket ([server.ts#L86-L94](../Server/src/server.ts#L86-L94)).
+- Server effect: looks up `uniqueIdMap.get(to)` and emits [`signaling`](#signaling) to that socket ([server.ts#L75-L83](../Server/src/server.ts#L75-L83)).
 - If `to` is unknown, nothing is delivered and the caller gets no error. The caller's spinner keeps spinning.
 
 #### `accept-signal`
@@ -122,23 +122,7 @@ socket.emit("accept-signal", {
 });
 ```
 
-- Server effect: emits [`callAccepted`](#callaccepted) to the socket that owns `to` ([server.ts#L96-L103](../Server/src/server.ts#L96-L103)).
-
-#### `joinRoom` *(unused by the client)*
-
-```ts
-socket.emit("joinRoom", roomNumber: number | string);
-```
-
-Joins Socket.io room `Number(roomNumber)`, records it in `userRoomMap`, and replies with [`ack`](#ack-unused-by-the-client).
-
-#### `message` *(unused by the client)*
-
-```ts
-socket.emit("message", messageContent: any);
-```
-
-Broadcasts `messageContent` as [`roomMsg`](#roommsg-unused-by-the-client) to everyone in the sender's room, including the sender.
+- Server effect: emits [`callAccepted`](#callaccepted) to the socket that owns `to` ([server.ts#L85-L92](../Server/src/server.ts#L85-L92)).
 
 ### Server → Client
 
@@ -168,18 +152,6 @@ socket.on("callAccepted", (data: {
 ```
 
 Client behaviour ([ShareCard.tsx#L148-L153](../Client/app/ShareCard.tsx#L148-L153)): the listener is registered once, on mount. Each message is signalled to the current peer (`peer.signal(data.signalData)`), and the Terminate button shows on the first one. Messages are ignored when there is no live peer. The connection is marked established, and the `PeerConnection` published through `setpeerState`, only on the peer's `connect` event.
-
-#### `ack` *(unused by the client)*
-
-```ts
-socket.on("ack", (msg: string) => {}); // "You have joined room <n>"
-```
-
-#### `roomMsg` *(unused by the client)*
-
-```ts
-socket.on("roomMsg", (messageContent: any) => {});
-```
 
 ### Built-in events used
 
@@ -321,7 +293,7 @@ The client (Vercel) and server (Render) deploy separately, so **the server must 
 | `CODE_EXPIRED` | Room code no longer valid |
 | `RATE_LIMITED` | Over the per-socket or per-IP limit |
 
-The room events (`joinRoom`, `message`, `ack`, `roomMsg`) are removed ([2.2](./ROADMAP.md#22-fix-the-userroommap-leak)).
+The room events (`joinRoom`, `message`, `ack`, `roomMsg`) were removed in [2.2](./ROADMAP.md#22-fix-the-userroommap-leak).
 
 ### 7.3 Data channel (v2)
 

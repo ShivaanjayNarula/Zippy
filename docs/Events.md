@@ -24,29 +24,23 @@ Payload types are in [API.md](./API.md).
 | Event | Direction | Emitted in | Handled in | Used by client? |
 |---|---|---|---|---|
 | `connect` | built-in, client | socket.io-client | [ShareCard.tsx:154](../Client/app/ShareCard.tsx#L154) | ✅ |
-| `details` | C → S | [ShareCard.tsx:130](../Client/app/ShareCard.tsx#L130) | [server.ts:78](../Server/src/server.ts#L78) | ✅ |
-| `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:352](../Client/app/ShareCard.tsx#L352) | [server.ts:55](../Server/src/server.ts#L55) | ✅ |
-| `send-signal` | C → S | [ShareCard.tsx:368](../Client/app/ShareCard.tsx#L368) | [server.ts:86](../Server/src/server.ts#L86) | ✅ |
-| `signaling` | S → C | [server.ts:89](../Server/src/server.ts#L89) | [ShareCard.tsx:155](../Client/app/ShareCard.tsx#L155) | ✅ |
-| `accept-signal` | C → S | [ShareCard.tsx:374](../Client/app/ShareCard.tsx#L374) | [server.ts:96](../Server/src/server.ts#L96) | ✅ |
-| `callAccepted` | S → C | [server.ts:99](../Server/src/server.ts#L99) | [ShareCard.tsx:156](../Client/app/ShareCard.tsx#L156) | ✅ |
-| `disconnect` | built-in, server | socket.io | [server.ts:105](../Server/src/server.ts#L105) | ✅ |
-| `joinRoom` | C → S | none | [server.ts:66](../Server/src/server.ts#L66) | ❌ dead code |
-| `ack` | S → C | [server.ts:69](../Server/src/server.ts#L69) | none | ❌ dead code |
-| `message` | C → S | none | [server.ts:72](../Server/src/server.ts#L72) | ❌ dead code |
-| `roomMsg` | S → C (room) | [server.ts:75](../Server/src/server.ts#L75) | none | ❌ dead code |
+| `details` | C → S | [ShareCard.tsx:130](../Client/app/ShareCard.tsx#L130) | [server.ts:63](../Server/src/server.ts#L63) | ✅ |
+| `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:352](../Client/app/ShareCard.tsx#L352) | [server.ts:52](../Server/src/server.ts#L52) | ✅ |
+| `send-signal` | C → S | [ShareCard.tsx:368](../Client/app/ShareCard.tsx#L368) | [server.ts:75](../Server/src/server.ts#L75) | ✅ |
+| `signaling` | S → C | [server.ts:78](../Server/src/server.ts#L78) | [ShareCard.tsx:155](../Client/app/ShareCard.tsx#L155) | ✅ |
+| `accept-signal` | C → S | [ShareCard.tsx:374](../Client/app/ShareCard.tsx#L374) | [server.ts:85](../Server/src/server.ts#L85) | ✅ |
+| `callAccepted` | S → C | [server.ts:88](../Server/src/server.ts#L88) | [ShareCard.tsx:156](../Client/app/ShareCard.tsx#L156) | ✅ |
+| `disconnect` | built-in, server | socket.io | [server.ts:94](../Server/src/server.ts#L94) | ✅ |
 
 ### Server-side effects
 
 | Event received | Reads | Writes | Emits |
 |---|---|---|---|
-| `details` | none | `userIdMap[socketId] = uniqueId`, `uniqueIdMap[uniqueId] = socketId` | none |
+| `details` | none | `userIdMap[socketId] = uniqueId`, `uniqueIdMap[uniqueId] = socketId`; if the socket's previous token still maps to it, that token is deleted first | none |
 | `ice-servers` | the ICE config from `config.ts` (STUN, plus TURN from env) | per-socket call counter (fixed 60 s window, limit 10) | ack `{ iceServers, ttl }` to the sender; STUN only over the limit |
 | `send-signal` | `uniqueIdMap[to]` | none | `signaling` → target socket (every message, in order) |
 | `accept-signal` | `uniqueIdMap[to]` | none | `callAccepted` → target socket (every message, in order) |
 | `disconnect` | `userIdMap[socket.id]` | deletes `userIdMap[socket.id]`; deletes `uniqueIdMap[token]` only if it still maps to `socket.id` | none |
-| `joinRoom` | none | `userRoomMap[socket.id] = n`; `socket.join(n)` | `ack` → sender |
-| `message` | `userRoomMap[socket.id]` | none | `roomMsg` → room |
 
 ### Client listener lifecycle
 

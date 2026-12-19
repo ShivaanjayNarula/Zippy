@@ -9,13 +9,13 @@ This document covers:
 4. A proposed schema, if persistence is ever added
 5. In-memory state planned by the improvement plan ([ROADMAP.md](./ROADMAP.md)). The plan adds **no database**; [ADR-008](./Technical_Decisions.md#adr-008-in-memory-server-state-no-database) still holds
 
-Last updated: 2026-12-15.
+Last updated: 2026-12-19.
 
 ---
 
 ## 1. Server in-memory state
 
-Defined in [Server/src/server.ts](../Server/src/server.ts#L31-L35). All three are JavaScript `Map`s in the Node process.
+Defined in [Server/src/server.ts](../Server/src/server.ts#L46-L47). Both are JavaScript `Map`s in the Node process.
 
 ### `uniqueIdMap`: token → socket (the main registry)
 
@@ -25,7 +25,7 @@ Defined in [Server/src/server.ts](../Server/src/server.ts#L31-L35). All three ar
 
 - **Written:** on `details`
 - **Read:** on `send-signal` and `accept-signal`, to route offers and answers
-- **Deleted:** on `disconnect` (via `userIdMap` lookup), only if the token still maps to the disconnecting socket
+- **Deleted:** on `disconnect` (via `userIdMap` lookup), only if the token still maps to the disconnecting socket; and on `details`, when the same socket registers a new token, its old token is deleted first if it still maps to that socket
 
 ### `userIdMap`: socket → token (reverse index)
 
@@ -35,17 +35,6 @@ Defined in [Server/src/server.ts](../Server/src/server.ts#L31-L35). All three ar
 
 - **Written:** on `details`
 - **Read / deleted:** on `disconnect`, to find which token to remove from `uniqueIdMap`
-
-### `userRoomMap`: socket → room number (unused)
-
-| Key | Value |
-|---|---|
-| `socketId: string` | `number` |
-
-- **Written:** on `joinRoom`, which the client never sends
-- **Read:** on `message`
-- **Deleted:** never. Entries leak if the room feature is ever used
-- **Plan:** delete the whole room feature, map included ([ROADMAP 2.2](./ROADMAP.md#22-fix-the-userroommap-leak))
 
 ### Lifecycle of a registry entry
 
@@ -65,7 +54,7 @@ Leaving `/share` (client-side navigation) disconnects the socket on purpose, so 
 |---|---|---|
 | Token is unique | No. A second registration with the same token overwrites the first | Refuse with `TOKEN_TAKEN`, except for the same page reconnecting, proven by a per-page `secret` ([2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)) |
 | Token belongs to the socket that registered it | No. The server trusts `socketId` from the payload | Use `socket.id` ([2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)) |
-| Both maps stay consistent | Yes for reconnects: the server deletes the token only if it still points to the disconnecting socket (B11). Other drift is still possible | On disconnect, delete the token only if it still points to this socket |
+| Both maps stay consistent | Yes ([2.2](./ROADMAP.md#22-fix-the-userroommap-leak)): `disconnect` deletes the token only if it still points to the disconnecting socket (B11), and `details` from a socket that already had another token deletes that old token first. A forged `socketId` can still leave a `userIdMap` entry until 2.4 | Use `socket.id` for both maps ([2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)) |
 | Size bound / TTL | No. Bounded only by live connections | Room codes get a TTL ([3.4](./ROADMAP.md#34-short-room-codes)); connections per IP are rate-limited ([2.5](./ROADMAP.md#25-rate-limiting)) |
 
 ---
@@ -166,7 +155,6 @@ The browser would keep `device.id` in `localStorage` and receive its token from 
 | `codeToSocket` | `ZIP-XXXX` → `{ socketId, expiresAt }` | `register` | `disconnect`, or TTL sweep (e.g. every 60 s) | [3.4](./ROADMAP.md#34-short-room-codes) |
 | `socketToCode` | `socket.id` → code | `register` | `disconnect` | 3.4 |
 | Rate-limit buckets | IP or `socket.id` → `{ tokens, updatedAt }` | each connection / event | `disconnect` (socket), idle sweep (IP) | [2.5](./ROADMAP.md#25-rate-limiting) |
-| `userRoomMap` | — | — | Removed with the room feature | [2.2](./ROADMAP.md#22-fix-the-userroommap-leak) |
 
 Rule for every map: whatever `connection`/`register` adds, `disconnect` removes, and a test in [4.1](./ROADMAP.md#41-unit-and-integration-tests-vitest) checks that all maps are empty after every client disconnects.
 

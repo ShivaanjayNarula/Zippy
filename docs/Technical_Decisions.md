@@ -354,7 +354,7 @@ Last updated: 2026-12-19.
 
 ### ADR-018: Server hardening: TypeScript, validation, rate limits, structured logs
 
-**Status.** Partly accepted: the TypeScript, shared-types and CORS parts are Accepted (2.1, [ROADMAP 2.1](./ROADMAP.md#21-migrate-the-server-to-typescript); 2.3, [ROADMAP 2.3](./ROADMAP.md#23-cors-allowlist-from-env)); the rest is Proposed ([ROADMAP 2.2, 2.4–2.8](./ROADMAP.md#-phase-2-harden-the-server)).
+**Status.** Partly accepted: the TypeScript, shared-types and CORS parts are Accepted (2.1, [ROADMAP 2.1](./ROADMAP.md#21-migrate-the-server-to-typescript); 2.3, [ROADMAP 2.3](./ROADMAP.md#23-cors-allowlist-from-env)); the dead-code part is done (2.2, [ROADMAP 2.2](./ROADMAP.md#22-fix-the-userroommap-leak)); the rest is Proposed ([ROADMAP 2.4–2.8](./ROADMAP.md#-phase-2-harden-the-server)).
 
 **Decision.**
 - **TypeScript**, strict mode, compiled with `tsc` (no bundler) to `dist/`; run with `node dist/Server/src/index.js`.
@@ -365,7 +365,7 @@ Last updated: 2026-12-19.
 - **Rate limiting:** in-memory token buckets per IP (connections) and per socket (signaling events).
 - **Logging:** `pino` JSON logs. Never log SDP, ICE candidates or tokens at `info`.
 - **Operations:** `GET /health`; graceful shutdown on `SIGTERM`/`SIGINT`.
-- **Dead code:** remove the unused room feature (`joinRoom`, `message`, `userRoomMap`) instead of patching its leak.
+- **Dead code (done in 2.2):** the unused room feature (`joinRoom`, `message`, `userRoomMap`) is removed instead of patching its leak.
 
 **Consequences.**
 - ➕ Predictable failures the UI can show; abuse is bounded; safe logs; container-friendly.
