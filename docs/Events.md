@@ -23,36 +23,39 @@ Payload types are in [API.md](./API.md).
 
 | Event | Direction | Emitted in | Handled in | Used by client? |
 |---|---|---|---|---|
-| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:154](../Client/app/ShareCard.tsx#L154) | ✅ |
-| `details` | C → S | [ShareCard.tsx:130](../Client/app/ShareCard.tsx#L130) | [server.ts:63](../Server/src/server.ts#L63) | ✅ |
-| `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:352](../Client/app/ShareCard.tsx#L352) | [server.ts:52](../Server/src/server.ts#L52) | ✅ |
-| `send-signal` | C → S | [ShareCard.tsx:368](../Client/app/ShareCard.tsx#L368) | [server.ts:75](../Server/src/server.ts#L75) | ✅ |
-| `signaling` | S → C | [server.ts:78](../Server/src/server.ts#L78) | [ShareCard.tsx:155](../Client/app/ShareCard.tsx#L155) | ✅ |
-| `accept-signal` | C → S | [ShareCard.tsx:374](../Client/app/ShareCard.tsx#L374) | [server.ts:85](../Server/src/server.ts#L85) | ✅ |
-| `callAccepted` | S → C | [server.ts:88](../Server/src/server.ts#L88) | [ShareCard.tsx:156](../Client/app/ShareCard.tsx#L156) | ✅ |
-| `disconnect` | built-in, server | socket.io | [server.ts:94](../Server/src/server.ts#L94) | ✅ |
+| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:182](../Client/app/ShareCard.tsx#L182) | ✅ |
+| `details` | C → S | [ShareCard.tsx:150](../Client/app/ShareCard.tsx#L150) | [server.ts:84](../Server/src/server.ts#L84) | ✅ |
+| `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:383](../Client/app/ShareCard.tsx#L383) | [server.ts:54](../Server/src/server.ts#L54) | ✅ |
+| `signal` | C → S | [ShareCard.tsx:399](../Client/app/ShareCard.tsx#L399) | [server.ts:114](../Server/src/server.ts#L114) | ✅ |
+| `signal` | S → C | [server.ts:116](../Server/src/server.ts#L116) | [ShareCard.tsx:155](../Client/app/ShareCard.tsx#L155) | ✅ |
+| `error` | S → C | [server.ts:66](../Server/src/server.ts#L66) | [ShareCard.tsx:174](../Client/app/ShareCard.tsx#L174) | ✅ |
+| `send-signal` | C → S (old name) | not sent by the current client | [server.ts:120](../Server/src/server.ts#L120) | Relay only, one release |
+| `signaling` | S → C (old name) | [server.ts:122](../Server/src/server.ts#L122) | not listened to | Relay only, one release |
+| `accept-signal` | C → S (old name) | not sent by the current client | [server.ts:125](../Server/src/server.ts#L125) | Relay only, one release |
+| `callAccepted` | S → C (old name) | [server.ts:127](../Server/src/server.ts#L127) | not listened to | Relay only, one release |
+| `disconnect` | built-in, server | socket.io | [server.ts:130](../Server/src/server.ts#L130) | ✅ |
 
 ### Server-side effects
 
 | Event received | Reads | Writes | Emits |
 |---|---|---|---|
-| `details` | none | `userIdMap[socketId] = uniqueId`, `uniqueIdMap[uniqueId] = socketId`; if the socket's previous token still maps to it, that token is deleted first | none |
+| `details` | `uniqueIdMap`, `secretMap` (takeover check) | `userIdMap[socket.id] = uniqueId`, `uniqueIdMap[uniqueId] = socket.id`, `secretMap[uniqueId] = secret` (if sent); the socket's previous token and secret are deleted first | `error` `TOKEN_TAKEN` or `INVALID_PAYLOAD` to the sender when refused |
 | `ice-servers` | the ICE config from `config.ts` (STUN, plus TURN from env) | per-socket call counter (fixed 60 s window, limit 10) | ack `{ iceServers, ttl }` to the sender; STUN only over the limit |
-| `send-signal` | `uniqueIdMap[to]` | none | `signaling` → target socket (every message, in order) |
-| `accept-signal` | `uniqueIdMap[to]` | none | `callAccepted` → target socket (every message, in order) |
-| `disconnect` | `userIdMap[socket.id]` | deletes `userIdMap[socket.id]`; deletes `uniqueIdMap[token]` only if it still maps to `socket.id` | none |
+| `signal` | `userIdMap[socket.id]` (sender), `uniqueIdMap[to]` | none | `signal {from, data}` → target socket (every message, in order); `error` to the sender on bad input or unknown `to` |
+| `send-signal`, `accept-signal` (old names) | same as `signal` | none | `signaling` / `callAccepted` → target socket, same checks and errors; one release |
+| `disconnect` | `userIdMap[socket.id]` | deletes `userIdMap[socket.id]`; deletes `uniqueIdMap[token]` and `secretMap[token]` only if the token still maps to `socket.id` | none |
 
 ### Client listener lifecycle
 
 | Listener | Registered | Removed |
 |---|---|---|
 | `connect` | `ShareCard` mount as `register`, which also runs once on mount if the socket is already connected | `socket.off("connect", register)` in the mount effect cleanup |
-| `signaling` | `ShareCard` mount | same |
-| `callAccepted` | `ShareCard` mount, once. Routed to the current peer in `peerRef`, and ignored if that peer is destroyed | `socket.off("callAccepted", ...)` in the same cleanup. Connect clicks no longer add listeners ([ROADMAP B2](./ROADMAP.md#bugs-found-in-code-review)) |
+| `signal` | `ShareCard` mount as `onSignal`, routed by `from` | `socket.off("signal", ...)` in the same cleanup |
+| `error` | `ShareCard` mount as `onError`; one toast per code | `socket.off("error", ...)` in the same cleanup, with the caller's 30 s timer |
 
 ### Pairing sequence
 
-The current flow (trickle ICE, 1.5). Event names stay `send-signal`, `signaling`, `accept-signal` and `callAccepted` until the `signal` rename in [2.4](./ROADMAP.md#24-validate-inputs-and-report-errors) ([API.md §7.2](./API.md#72-socketio-v2)).
+The current flow: trickle ICE (1.5) and the `signal` event both ways (2.4). The old names are relayed for one release ([API.md §2](./API.md#2-socketio-api)).
 
 ```mermaid
 sequenceDiagram
@@ -62,26 +65,26 @@ sequenceDiagram
     participant A as Browser A (callee)
 
     B->>S: ice-servers (ack → {iceServers, ttl})
-    B->>S: send-signal {to: A, signalData: offer}
-    S->>A: signaling {from: B, signalData: offer}
+    B->>S: signal {to: A, data: offer}
+    S->>A: signal {from: B, data: offer}
     Note over A: show "Click here to connect to B"
     loop trickle, both sides
-        B->>S: send-signal {to: A, signalData: candidate}
-        S->>A: signaling {from: B, signalData: candidate}
+        B->>S: signal {to: A, data: candidate}
+        S->>A: signal {from: B, data: candidate}
         Note over A: queued until Accept
     end
     A->>S: ice-servers (ack → {iceServers, ttl})
     A->>A: click Accept → createPeer, signal(offer), then queued candidates
-    A->>S: accept-signal {to: B, signalData: answer}
-    S->>B: callAccepted {to: B, signalData: answer}
-    A->>S: accept-signal {to: B, signalData: candidate}
-    S->>B: callAccepted {to: B, signalData: candidate}
+    A->>S: signal {to: B, data: answer}
+    S->>B: signal {from: A, data: answer}
+    A->>S: signal {to: B, data: candidate}
+    S->>B: signal {from: A, data: candidate}
     B-->>A: data channel open → peer "connect" on both sides
     A->>B: hello {v:4}
     B->>A: hello {v:4}
 ```
 
-Only the offer shows the prompt. Messages from other tokens are ignored. The callee's `ice-servers` call is made after Accept, so the list is fresh for each peer.
+Only the offer shows the prompt. Messages from other tokens are ignored. An unknown `to` gets `error {code: "PEER_NOT_FOUND"}` at once, and the caller's spinner stops. If the callee never accepts, the caller gives up after 30 s (client timer, `CALL_TIMEOUT_MS`) and shows "<token> didn't answer"; the callee's prompt stays. The callee's `ice-servers` call is made after Accept, so the list is fresh for each peer.
 
 Socket lifecycle: `SocketProvider` connects the socket when `/share` mounts and disconnects it on unmount, so leaving `/share` frees the token on the server ([ROADMAP B13](./ROADMAP.md#bugs-found-in-code-review)). Automatic reconnection after a network drop is unchanged.
 
@@ -93,7 +96,7 @@ Both peers are created by `createPeer()` in `lib/transfer/peer.ts` with `trickle
 
 | Event | Caller (`callUser()`, `startPeer(true)`) | Callee (`acceptUser()`, `startPeer(false)`) |
 |---|---|---|
-| `signal` | Emit `send-signal` with the offer, then with each candidate ([ShareCard.tsx#L366-L372](../Client/app/ShareCard.tsx#L366-L372)) | Emit `accept-signal` with the answer, then with each candidate; on each one hide the accept button and show Terminate ([ShareCard.tsx#L373-L380](../Client/app/ShareCard.tsx#L373-L380)) |
+| `signal` | Emit `signal` `{to, data}` with the offer, then with each candidate ([ShareCard.tsx#L399](../Client/app/ShareCard.tsx#L399)) | Emit `signal` `{to, data}` with the answer, then with each candidate ([ShareCard.tsx#L399](../Client/app/ShareCard.tsx#L399)); on each one hide the accept button and show Terminate ([ShareCard.tsx#L400-L403](../Client/app/ShareCard.tsx#L400-L403)) |
 | `data` | `createPeer` decodes each binary frame once (`decodeFrame`) and fans it out to subscribers: `ShareCard` handles `hello` and file frames, `Chat` takes `chat` | Same |
 | `close` | Reset partner, connection, upload state; toast "<id> disconnected"; `setpeerState(undefined)` | Same. A `close` from a replaced peer is ignored |
 | `error` | `console.log(err)` | Same |
@@ -223,6 +226,10 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 | Couldn't copy the token / Couldn't copy the link | error | Copy actions when `navigator.clipboard` is unavailable (non-secure origin) or the write fails |
 | That's your own token | error | Connect with your own token |
 | Invalid token entered. | error | Connect with a token whose length isn't 10 |
+| No one is online with that token | error | Caller: server `error` `PEER_NOT_FOUND` (2.4); spinner stops |
+| Something went wrong. Please try again. | error | Server `error` `INVALID_PAYLOAD` (2.4) |
+| This token is in use in another tab. Reload the page. | error | Server `error` `TOKEN_TAKEN` (2.4) |
+| <id> didn't answer | error | Caller: no Accept within 30 s (2.4); the call is given up |
 | Successful connection with <id> | success | Both sides: peer `connect` (data channel open) |
 | <id> disconnected | error | Peer `close` |
 | The other side runs a different version of Zippy. Please reload the page. | error | `hello` with `v` ≠ 4; connection ended |
@@ -244,11 +251,10 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 
 > **Planned, not implemented.** Payloads are in [API.md §7](./API.md#7-planned-protocol-v2); rationale in [Technical_Decisions.md](./Technical_Decisions.md#proposed-decisions-improvement-plan).
 
-### 6.1 Pairing errors and decline ([2.4](./ROADMAP.md#24-validate-inputs-and-report-errors), [3.9](./ROADMAP.md#39-decline-and-busy))
+### 6.1 Decline ([3.9](./ROADMAP.md#39-decline-and-busy))
 
-Planned changes to the pairing flow in §1. Trickle and `ice-servers` are current.
+Planned change to the pairing flow in §1. Trickle, `ice-servers`, the `signal` and `error` events and the 30 s caller timeout are current (2.4).
 
-- If `to` isn't registered, the server replies `error {code: "PEER_NOT_FOUND"}` right away and the caller's spinner stops. If the callee never accepts, the caller gives up after ~30 s.
 - If A clicks Decline, or is already connected or showing a prompt, A sends `decline {to: B, reason: "declined" | "busy"}` and B receives `declined {from: A, reason}` ([3.9](./ROADMAP.md#39-decline-and-busy)); queued candidates are dropped.
 
 ### 6.2 File transfer ([ROADMAP 1.1–1.4](./ROADMAP.md#-phase-1-fix-the-transfer-engine))

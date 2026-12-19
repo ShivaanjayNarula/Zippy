@@ -4,7 +4,8 @@ import { Server } from "socket.io";
 import cors from "cors";
 import { EVENTS } from "../../shared/protocol.js";
 import { STUN_SERVERS } from "./config.js";
-import type { ClientToServerEvents, IceServer, ServerToClientEvents } from "../../shared/protocol.js";
+import { isId, isRecord, sameSecret } from "./validate.js";
+import type { ClientToServerEvents, ErrorCode, IceServer, ServerToClientEvents } from "../../shared/protocol.js";
 
 const ICE_TTL_SECONDS = 3600;
 const ICE_LIMIT = 10;
@@ -45,6 +46,7 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS }: { corsO
   // Maps to track users
   const userIdMap = new Map<string, string>(); // Maps socket IDs to unique IDs
   const uniqueIdMap = new Map<string, string>(); // Maps unique IDs to socket IDs
+  const secretMap = new Map<string, string>(); // Maps unique IDs to the per-page secret (never logged)
 
   io.on("connection", (socket) => {
     let iceWindowStart = 0;
@@ -60,35 +62,69 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS }: { corsO
       ack({ iceServers: iceCount > ICE_LIMIT ? STUN_SERVERS : iceServers, ttl: ICE_TTL_SECONDS });
     });
 
-    socket.on(EVENTS.details, (userData) => {
-      const userSocketId = userData.socketId;
-      const uniqueId = userData.uniqueId;
+    const fail = (event: string, code: ErrorCode, message: string) => {
+      socket.emit(EVENTS.error, { code, message, event });
+    };
 
-      const previousId = userIdMap.get(userSocketId);
-      if (previousId !== undefined && uniqueIdMap.get(previousId) === userSocketId) {
-        uniqueIdMap.delete(previousId);
+    // Resolves sender token and live target socket; replies with an error and returns undefined otherwise.
+    const route = (event: string, payload: unknown, dataKey: string) => {
+      const from = userIdMap.get(socket.id);
+      if (from === undefined || !isRecord(payload) || !isId(payload.to) || !isRecord(payload[dataKey])) {
+        fail(event, "INVALID_PAYLOAD", "Invalid payload");
+        return undefined;
       }
-      userIdMap.set(userSocketId, uniqueId);
-      uniqueIdMap.set(uniqueId, userSocketId);
+      const target = uniqueIdMap.get(payload.to);
+      if (target === undefined || !io.sockets.sockets.has(target)) {
+        fail(event, "PEER_NOT_FOUND", "No one is online with that token");
+        return undefined;
+      }
+      return { from, to: payload.to, target, data: payload[dataKey] };
+    };
+
+    socket.on(EVENTS.details, (payload: unknown) => {
+      if (!isRecord(payload) || !isId(payload.uniqueId) || (payload.secret !== undefined && !isId(payload.secret))) {
+        fail(EVENTS.details, "INVALID_PAYLOAD", "Invalid payload");
+        return;
+      }
+      const { uniqueId, secret } = payload;
+      const owner = uniqueIdMap.get(uniqueId);
+      if (owner !== undefined && owner !== socket.id && io.sockets.sockets.has(owner)) {
+        // Old clients send no secret: for one release they may take a held token only if its owner has no secret either.
+        const ownerSecret = secretMap.get(uniqueId);
+        const sameClient =
+          ownerSecret === undefined ? secret === undefined : secret !== undefined && sameSecret(ownerSecret, secret);
+        if (!sameClient) {
+          fail(EVENTS.details, "TOKEN_TAKEN", "This token is in use in another tab");
+          return;
+        }
+      }
+
+      if (owner !== undefined && owner !== socket.id) userIdMap.delete(owner);
+      const previousId = userIdMap.get(socket.id);
+      if (previousId !== undefined && uniqueIdMap.get(previousId) === socket.id) {
+        uniqueIdMap.delete(previousId);
+        secretMap.delete(previousId);
+      }
+      userIdMap.set(socket.id, uniqueId);
+      uniqueIdMap.set(uniqueId, socket.id);
+      if (secret === undefined) secretMap.delete(uniqueId);
+      else secretMap.set(uniqueId, secret);
     });
 
-    socket.on(EVENTS.sendSignal, (signalData) => {
-      const partnerSocketId = uniqueIdMap.get(signalData.to);
-      if (partnerSocketId === undefined) return;
-      io.to(partnerSocketId).emit(EVENTS.signaling, {
-        from: signalData.from,
-        signalData: signalData.signalData,
-        to: signalData.to,
-      });
+    socket.on(EVENTS.signal, (payload: unknown) => {
+      const r = route(EVENTS.signal, payload, "data");
+      if (r) io.to(r.target).emit(EVENTS.signal, { from: r.from, data: r.data });
     });
 
-    socket.on(EVENTS.acceptSignal, (signalData) => {
-      const partnerSocketId = uniqueIdMap.get(signalData.to);
-      if (partnerSocketId === undefined) return;
-      io.to(partnerSocketId).emit(EVENTS.callAccepted, {
-        signalData: signalData.signalData,
-        to: signalData.to,
-      });
+    // Old event names, kept for one release: old tabs pair with old tabs.
+    socket.on(EVENTS.sendSignal, (payload: unknown) => {
+      const r = route(EVENTS.sendSignal, payload, "signalData");
+      if (r) io.to(r.target).emit(EVENTS.signaling, { from: r.from, signalData: r.data, to: r.to });
+    });
+
+    socket.on(EVENTS.acceptSignal, (payload: unknown) => {
+      const r = route(EVENTS.acceptSignal, payload, "signalData");
+      if (r) io.to(r.target).emit(EVENTS.callAccepted, { signalData: r.data, to: r.to });
     });
 
     socket.on("disconnect", () => {
@@ -98,11 +134,12 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS }: { corsO
       userIdMap.delete(userSocketId);
       if (associatedUniqueId !== undefined && uniqueIdMap.get(associatedUniqueId) === userSocketId) {
         uniqueIdMap.delete(associatedUniqueId);
+        secretMap.delete(associatedUniqueId);
       }
     });
   });
 
-  const registry: { userIdMap: ReadonlyMap<string, string>; uniqueIdMap: ReadonlyMap<string, string> } = { userIdMap, uniqueIdMap };
+  const registry: { userIdMap: ReadonlyMap<string, string>; uniqueIdMap: ReadonlyMap<string, string>; secretMap: ReadonlyMap<string, string> } = { userIdMap, uniqueIdMap, secretMap };
 
   return { httpServer, io, registry };
 }

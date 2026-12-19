@@ -289,14 +289,14 @@ describe("trickle relay", () => {
 });
 
 describe("registry cleanup (2.2)", () => {
-  const sizes = () => [app.registry.userIdMap.size, app.registry.uniqueIdMap.size];
+  const sizes = () => [app.registry.userIdMap.size, app.registry.uniqueIdMap.size, app.registry.secretMap.size];
 
   it("disconnect empties both maps for one token", async () => {
     const a = await client("A");
-    expect(sizes()).toEqual([1, 1]);
+    expect(sizes()).toEqual([1, 1, 0]);
     a.close();
     await wait(150);
-    expect(sizes()).toEqual([0, 0]);
+    expect(sizes()).toEqual([0, 0, 0]);
   });
 
   it("a socket that sent details twice leaves no entry, and only its latest token routes", async () => {
@@ -319,7 +319,7 @@ describe("registry cleanup (2.2)", () => {
     a.close();
     b.close();
     await wait(150);
-    expect(sizes()).toEqual([0, 0]);
+    expect(sizes()).toEqual([0, 0, 0]);
   });
 
   it("B11: old socket closing after the new one registered leaves only the fresh socket, then nothing", async () => {
@@ -331,7 +331,7 @@ describe("registry cleanup (2.2)", () => {
     expect([...app.registry.uniqueIdMap]).toEqual([["A", fresh.id]]);
     fresh.close();
     await wait(150);
-    expect(sizes()).toEqual([0, 0]);
+    expect(sizes()).toEqual([0, 0, 0]);
   });
 
   it("joinRoom and message get no reply and change nothing", async () => {
@@ -344,5 +344,199 @@ describe("registry cleanup (2.2)", () => {
     expect(events).toEqual([]);
     expect([...app.registry.userIdMap]).toEqual([[a.id, "A"]]);
     expect([...app.registry.uniqueIdMap]).toEqual([["A", a.id]]);
+  });
+});
+
+describe("validation and errors (2.4)", () => {
+  type Err = { code: string; message: string; event?: string };
+  const errors = (c: Client) => {
+    const got: Err[] = [];
+    (c as Socket).on("error", (e: Err) => got.push(e));
+    return got;
+  };
+  const withSecret = async (uniqueId: string, secret?: string) => {
+    const c = await client();
+    c.emit("details", { uniqueId, ...(secret === undefined ? {} : { secret }) });
+    await wait(50);
+    return c;
+  };
+
+  it.each([
+    ["details", undefined],
+    ["details", "x"],
+    ["details", {}],
+    ["details", { uniqueId: 5 }],
+    ["details", { uniqueId: "" }],
+    ["details", { uniqueId: "x".repeat(65) }],
+    ["details", { uniqueId: "A", secret: 7 }],
+    ["details", { uniqueId: "A", secret: "" }],
+    ["signal", null],
+    ["signal", { to: "B" }],
+    ["signal", { to: 5, data: {} }],
+    ["signal", { to: "B", data: "str" }],
+    ["signal", { to: "B", data: null }],
+    ["send-signal", { to: "B", signalData: [] }],
+    ["send-signal", { to: "B" }],
+    ["accept-signal", { to: "", signalData: {} }],
+    ["accept-signal", 42],
+  ])("%s with %j gets INVALID_PAYLOAD", async (event, payload) => {
+    const a = await client("A");
+    await client("B");
+    const got = errors(a);
+    (a as Socket).emit(event, payload);
+    await wait(100);
+    expect(got).toEqual([{ code: "INVALID_PAYLOAD", message: expect.any(String), event }]);
+  });
+
+  it("a signal from a socket that never registered gets INVALID_PAYLOAD", async () => {
+    await client("B");
+    const x = await client();
+    const got = errors(x);
+    x.emit("signal", { to: "B", data: {} });
+    await wait(100);
+    expect(got.map((e) => e.code)).toEqual(["INVALID_PAYLOAD"]);
+  });
+
+  it.each([
+    ["signal", { to: "nobody", data: {} }],
+    ["send-signal", { to: "nobody", signalData: {} }],
+    ["accept-signal", { to: "nobody", signalData: {} }],
+  ])("%s to an unknown token gets PEER_NOT_FOUND", async (event, payload) => {
+    const a = await client("A");
+    const got = errors(a);
+    (a as Socket).emit(event, payload);
+    await wait(100);
+    expect(got).toEqual([{ code: "PEER_NOT_FOUND", message: expect.any(String), event }]);
+  });
+
+  it("a signal to a token whose socket disconnected gets PEER_NOT_FOUND", async () => {
+    const a = await client("A");
+    const b = await client("B");
+    b.close();
+    await wait(150);
+    const got = errors(a);
+    a.emit("signal", { to: "B", data: {} });
+    await wait(100);
+    expect(got.map((e) => e.code)).toEqual(["PEER_NOT_FOUND"]);
+  });
+
+  it("TOKEN_TAKEN: a different secret cannot take a live token, and the owner keeps it", async () => {
+    const owner = await withSecret("A", "s1");
+    const thief = await client();
+    const got = errors(thief);
+    thief.emit("details", { uniqueId: "A", secret: "s2" });
+    await wait(100);
+    expect(got.map((e) => e.code)).toEqual(["TOKEN_TAKEN"]);
+    expect(app.registry.uniqueIdMap.get("A")).toBe(owner.id);
+    expect(app.registry.userIdMap.has(thief.id!)).toBe(false);
+  });
+
+  it("the same secret reclaims a token held by a live older socket", async () => {
+    const old = await withSecret("A", "s1");
+    const fresh = await withSecret("A", "s1");
+    expect(app.registry.uniqueIdMap.get("A")).toBe(fresh.id);
+    const b = await client("B");
+    const got = new Promise<unknown>((r) => (fresh as Socket).once("signal", r));
+    b.emit("signal", { to: "A", data: { z: 1 } });
+    expect(await got).toEqual({ from: "B", data: { z: 1 } });
+    old.close();
+    await wait(150);
+    expect(app.registry.uniqueIdMap.get("A")).toBe(fresh.id);
+  });
+
+  it("secretMap: one entry while registered, none after disconnect; reclaim leaves one entry, then none", async () => {
+    const sizes = () => [app.registry.userIdMap.size, app.registry.uniqueIdMap.size, app.registry.secretMap.size];
+    const a = await withSecret("A", "s1");
+    expect(sizes()).toEqual([1, 1, 1]);
+    a.close();
+    await wait(150);
+    expect(sizes()).toEqual([0, 0, 0]);
+
+    const old = await withSecret("A", "s1");
+    const fresh = await withSecret("A", "s1");
+    old.close();
+    await wait(150);
+    expect(sizes()).toEqual([1, 1, 1]);
+    fresh.close();
+    await wait(150);
+    expect(sizes()).toEqual([0, 0, 0]);
+  });
+
+  it("a forged socketId in details has no effect", async () => {
+    const victim = await client("V");
+    const attacker = await client();
+    attacker.emit("details", { socketId: victim.id!, uniqueId: "X" });
+    await wait(50);
+    expect(app.registry.uniqueIdMap.get("X")).toBe(attacker.id);
+    expect(app.registry.uniqueIdMap.get("V")).toBe(victim.id);
+    expect(app.registry.userIdMap.get(victim.id!)).toBe("V");
+  });
+
+  it("signal: from is the registered token, not the payload", async () => {
+    const a = await client("A");
+    const b = await client("B");
+    const got = new Promise<unknown>((r) => (b as Socket).once("signal", r));
+    (a as Socket).emit("signal", { to: "B", data: { n: 1 }, from: "FORGED" });
+    expect(await got).toEqual({ from: "A", data: { n: 1 } });
+  });
+
+  it("send-signal: from is the registered token, not the payload", async () => {
+    const a = await client("A");
+    const b = await client("B");
+    const got = once<unknown>(b, "signaling");
+    (a as Socket).emit("send-signal", { from: "FORGED", signalData: { n: 1 }, to: "B" });
+    expect(await got).toEqual({ from: "A", signalData: { n: 1 }, to: "B" });
+  });
+
+  it("signal relays signal to signal, and old names stay on old names", async () => {
+    const a = await client("A");
+    const b = await client("B");
+    const seen: string[] = [];
+    (b as Socket).onAny((ev) => seen.push(ev));
+    const got = new Promise<unknown>((r) => (b as Socket).once("signal", r));
+    a.emit("signal", { to: "B", data: { k: 1 } });
+    await got;
+    a.emit("send-signal", { from: "A", signalData: {}, to: "B" });
+    await wait(100);
+    expect(seen).toEqual(["signal", "signaling"]);
+  });
+
+  it("secrets are dropped on disconnect and re-register: a new owner with another secret is checked against it", async () => {
+    const a = await withSecret("A", "s1");
+    a.close();
+    await wait(150);
+    const c = await withSecret("A", "s2");
+    const d = await client();
+    const got = errors(d);
+    d.emit("details", { uniqueId: "A", secret: "s1" });
+    await wait(100);
+    expect(got.map((e) => e.code)).toEqual(["TOKEN_TAKEN"]);
+    expect(app.registry.uniqueIdMap.get("A")).toBe(c.id);
+  });
+
+  it("a no-secret details cannot take a token owned by a socket that registered with a secret", async () => {
+    const owner = await withSecret("A", "s1");
+    const thief = await client();
+    const got = errors(thief);
+    thief.emit("details", { uniqueId: "A" });
+    await wait(100);
+    expect(app.registry.uniqueIdMap.get("A")).toBe(owner.id);
+    expect(got.map((e) => e.code)).toEqual(["TOKEN_TAKEN"]);
+  });
+
+  it("a secret-bearing details cannot take a token held by a live no-secret owner", async () => {
+    const owner = await client("A");
+    const thief = await client();
+    const got = errors(thief);
+    thief.emit("details", { uniqueId: "A", secret: "s1" });
+    await wait(100);
+    expect(app.registry.uniqueIdMap.get("A")).toBe(owner.id);
+    expect(got.map((e) => e.code)).toEqual(["TOKEN_TAKEN"]);
+  });
+
+  it("old clients without a secret may still take a token held by another secretless socket", async () => {
+    await client("A");
+    const fresh = await client("A");
+    expect(app.registry.uniqueIdMap.get("A")).toBe(fresh.id);
   });
 });

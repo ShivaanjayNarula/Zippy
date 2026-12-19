@@ -392,3 +392,48 @@ test("share dialog link points at the live domain with the token", async ({ unpa
   const token = await a.token();
   expect(await a.shareLink()).toBe(`https://zippy-iota.vercel.app/share?code=${token}`);
 });
+
+test("connecting to an unknown token shows one error within 1 s and stops the spinner (2.4)", async ({ unpairedPeers: { a } }) => {
+  await a.token();
+  await a.connectTo("zzzzzzzzzz");
+  await a.expectToast("No one is online with that token", 1_000);
+  await expect(a.page.getByRole("button", { name: "Connect", exact: true })).toHaveText("Connect", { timeout: 1_000 });
+  expect(await a.page.getByText("No one is online with that token").count()).toBe(1);
+});
+
+test("a callee who never accepts times out after 30 s (2.4)", async ({ unpairedPeers: { a, b } }) => {
+  const [, bToken] = await Promise.all([a.token(), b.token()]);
+  await a.page.clock.install();
+  await a.connectTo(bToken);
+  await expect(a.page.getByRole("button", { name: "Connect", exact: true })).not.toHaveText("Connect");
+  await a.page.clock.fastForward(20_000);
+  expect(await a.page.getByText(`${bToken} didn't answer`).count()).toBe(0);
+  await a.page.clock.fastForward(15_000);
+  await a.expectToast(`${bToken} didn't answer`, 5_000);
+  await expect(a.page.getByRole("button", { name: "Connect", exact: true })).toHaveText("Connect");
+});
+
+test("each server error code shows one toast, even when repeated (2.4)", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL });
+  const page = await context.newPage();
+  const toPage: { send: (m: string) => void }[] = [];
+  await page.routeWebSocket(/socket\.io/, (ws) => {
+    ws.connectToServer();
+    toPage.push(ws);
+  });
+  const share = new SharePage(page);
+  await share.open();
+  await share.token();
+  await expect.poll(() => toPage.length, { timeout: 15_000 }).toBeGreaterThan(0);
+  const texts = {
+    INVALID_PAYLOAD: "Something went wrong. Please try again.",
+    TOKEN_TAKEN: "This token is in use in another tab. Reload the page.",
+    PEER_NOT_FOUND: "No one is online with that token",
+  };
+  for (const [code, text] of Object.entries(texts)) {
+    for (let i = 0; i < 3; i++) toPage[0].send(`42["error",{"code":"${code}","message":"m","event":"details"}]`);
+    await share.expectToast(text, 5_000);
+    expect(await page.getByText(text).count()).toBe(1);
+  }
+  await context.close();
+});

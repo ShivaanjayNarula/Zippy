@@ -5,6 +5,8 @@ export const EVENTS = {
   details: "details",
   sendSignal: "send-signal",
   acceptSignal: "accept-signal",
+  signal: "signal",
+  error: "error",
   signaling: "signaling",
   callAccepted: "callAccepted",
   iceServers: "ice-servers",
@@ -21,12 +23,28 @@ export interface IceServersResponse {
   ttl: number;
 }
 
-// Filled in by ROADMAP 2.4.
-export type ErrorCode = never;
+export type ErrorCode = "INVALID_PAYLOAD" | "PEER_NOT_FOUND" | "TOKEN_TAKEN";
+
+export interface ErrorPayload {
+  code: ErrorCode;
+  message: string;
+  event?: string;
+}
 
 export interface DetailsPayload {
-  socketId: string;
+  socketId?: string; // ignored by the server since 2.4; old clients still send it
   uniqueId: string;
+  secret?: string;
+}
+
+export interface SignalPayload {
+  to: string;
+  data: unknown;
+}
+
+export interface IncomingSignalPayload {
+  from: string;
+  data: unknown;
 }
 
 export interface SendSignalPayload {
@@ -46,12 +64,15 @@ export type CallAcceptedPayload = AcceptSignalPayload;
 
 export interface ClientToServerEvents {
   [EVENTS.details]: (data: DetailsPayload) => void;
+  [EVENTS.signal]: (data: SignalPayload) => void;
   [EVENTS.sendSignal]: (data: SendSignalPayload) => void;
   [EVENTS.acceptSignal]: (data: AcceptSignalPayload) => void;
   [EVENTS.iceServers]: (ack: (response: IceServersResponse) => void) => void;
 }
 
 export interface ServerToClientEvents {
+  [EVENTS.signal]: (data: IncomingSignalPayload) => void;
+  [EVENTS.error]: (data: ErrorPayload) => void;
   [EVENTS.signaling]: (data: SignalingPayload) => void;
   [EVENTS.callAccepted]: (data: CallAcceptedPayload) => void;
 }

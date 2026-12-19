@@ -58,7 +58,7 @@ Event names and payload types are defined once in [shared/protocol.ts](../shared
 
 | Name | Type | Source | Meaning |
 |---|---|---|---|
-| `socketId` | `string` | Socket.io | One per connection; changes on reconnect |
+| `socketId` | `string` | Socket.io | One per connection; changes on reconnect. The server's identity for the connection (`socket.id`); clients never send it |
 | `uniqueId` / token | `string`, 10 chars, alphabet `A–Z a–z 0–9 _ -` | `nanoid(10)` in the browser | The user-facing "My Token". Stable for the life of the page |
 
 ### Client → Server
@@ -69,14 +69,16 @@ Registers the caller's token so other peers can reach it. The client sends it on
 
 ```ts
 socket.emit("details", {
-  socketId: string,  // socket.id of the sender
-  uniqueId: string,  // 10-char token
+  uniqueId: string, // 10-char token
+  secret?: string,  // random value, made once per page; the current client always sends it
 });
 ```
 
-- Server effect: `userIdMap.set(socketId, uniqueId)` and `uniqueIdMap.set(uniqueId, socketId)`. If the socket already had a token that still maps to it, that old token is deleted from `uniqueIdMap` first, so a repeat `details` with a new token stops the old one from reaching this socket.
-- No acknowledgement or reply.
-- ⚠️ The server trusts the `socketId` in the payload instead of using `socket.id`.
+- The token is bound to the sender's `socket.id`. A `socketId` in the payload is ignored (old clients still send it).
+- Server effect: `userIdMap.set(socket.id, uniqueId)`, `uniqueIdMap.set(uniqueId, socket.id)`, and `secretMap` (token → secret, never logged). If the socket already had a token that still maps to it, that old token and its secret are deleted first, so a repeat `details` with a new token stops the old one from reaching this socket.
+- Token in use: if another live socket owns the token, the server replies `error {code: "TOKEN_TAKEN"}` unless the secret matches the owner's. The same page reconnecting proves it with the same secret. An owner with no secret (an old tab) can be taken over only by a payload with no secret, for one release.
+- Bad payload (`uniqueId` not a string of 1–64 characters, or `secret` present but not valid): `error {code: "INVALID_PAYLOAD"}`, nothing registered.
+- No acknowledgement; success is silent.
 
 #### `ice-servers`
 
@@ -91,67 +93,64 @@ socket.timeout(5000).emitWithAck("ice-servers"): Promise<{
 
 - Server reply: `{ iceServers: [{ urls: "stun:stun.l.google.com:19302" }], ttl: 3600 }`, plus `{ urls, username, credential }` for TURN when `TURN_URLS`, `TURN_USERNAME` and `TURN_CREDENTIAL` are all set. Without them (dev, CI) it is STUN only. Config: [Server/src/config.ts](../Server/src/config.ts).
 - Served only to allowed origins: the handshake check of [2.3](./ROADMAP.md#23-cors-allowlist-from-env) refuses other origins before the socket exists.
-- Rate limit: 10 calls per minute per socket (fixed window). From the 11th call the ack carries STUN only. There is no `error` event until [2.4](./ROADMAP.md#24-validate-inputs-and-report-errors).
+- Rate limit: 10 calls per minute per socket (fixed window). From the 11th call the ack carries STUN only. No `error` event is sent.
 - TURN credentials are static in 1.5 and can be read by any allowed-origin page. Rotate them at the provider if they are abused. Short-lived credentials come with [4.4](./ROADMAP.md#44-docker-compose).
 - Client timeout 5 s. With no ack (old server, slow cold start), the client builds the peer with no ICE config, so simple-peer's default STUN applies.
-- Implemented in [server.ts](../Server/src/server.ts#L52-L61); client call in [ShareCard.tsx](../Client/app/ShareCard.tsx#L349-L356).
+- Implemented in [server.ts](../Server/src/server.ts#L54-L63); client call in [ShareCard.tsx](../Client/app/ShareCard.tsx#L381-L385).
 
-#### `send-signal`
+#### `signal`
 
-Caller → callee: delivers the WebRTC offer, then each ICE candidate (trickle ICE). The server relays every message, in order.
+The caller's offer and each ICE candidate, and the callee's answer and each candidate. One event for both directions. It replaces `send-signal` and `accept-signal` (2.4).
 
 ```ts
-socket.emit("send-signal", {
-  from: string,        // caller's token
-  to: string,          // callee's token
-  signalData: SignalData, // the offer first, then each ICE candidate
+socket.emit("signal", {
+  to: string,       // the other side's token
+  data: SignalData, // offer or answer first, then each ICE candidate
 });
 ```
 
-- Server effect: looks up `uniqueIdMap.get(to)` and emits [`signaling`](#signaling) to that socket ([server.ts#L75-L83](../Server/src/server.ts#L75-L83)).
-- If `to` is unknown, nothing is delivered and the caller gets no error. The caller's spinner keeps spinning.
+- Server effect: sends `signal {from, data}` to the socket that owns `to` ([server.ts#L114-L118](../Server/src/server.ts#L114-L118)). `from` is always the sender's registered token, never a payload field. Every message is relayed, in order.
+- Errors, sent only to the sender as `error` with `event: "signal"`: `INVALID_PAYLOAD` when the sender has no token yet (no `details` sent), `to` is not a valid id, or `data` is not an object; `PEER_NOT_FOUND` when `to` is not registered on a connected socket. Each message is checked, so a trickle of candidates to an unknown token gives several errors; the client shows one toast per code.
 
-#### `accept-signal`
+#### Old names (deprecated)
 
-Callee → caller: delivers the WebRTC answer, then the callee's ICE candidates. Sent only after the user clicks Accept.
+`send-signal` and `accept-signal` are the v0.1 names. The server still accepts them for one release, with the same checks and errors (the `event` field carries the old name), and relays them only to the old receiver events. It never translates between the two sets, so a new tab and an old tab can't pair until the old one reloads.
 
-```ts
-socket.emit("accept-signal", {
-  to: string,             // caller's token
-  signalData: SignalData, // the answer first, then each ICE candidate
-});
-```
-
-- Server effect: emits [`callAccepted`](#callaccepted) to the socket that owns `to` ([server.ts#L85-L92](../Server/src/server.ts#L85-L92)).
+- `send-signal`: `{ to, signalData }`. Relayed as `signaling` ([server.ts#L120-L123](../Server/src/server.ts#L120-L123)).
+- `accept-signal`: `{ to, signalData }`. Relayed as `callAccepted` ([server.ts#L125-L128](../Server/src/server.ts#L125-L128)).
 
 ### Server → Client
 
-#### `signaling`
-
-The caller's signal: the offer first, then its ICE candidates.
+#### `signal`
 
 ```ts
-socket.on("signaling", (data: {
-  from: string;           // caller's token
-  to: string;             // your token
-  signalData: SignalData; // offer, then candidates
+socket.on("signal", (data: {
+  from: string;     // sender's token, as registered with the server
+  data: SignalData;
 }) => { ... });
 ```
 
-Client behaviour ([ShareCard.tsx#L135-L147](../Client/app/ShareCard.tsx#L135-L147)): only an offer (`signalData.type === "offer"`) shows the prompt. It stores the offer as pending, sets the partner token to `data.from`, and shows "Click here to connect to …". A later offer replaces the pending one. Other messages from the pending caller are queued and fed to the peer after Accept. Messages from any other token are ignored. A candidate never re-opens the prompt.
+Client behaviour ([ShareCard.tsx#L155-L172](../Client/app/ShareCard.tsx#L155-L172)), routed by `from`:
+- An offer (`data.type === "offer"`) from anyone shows the prompt "Click here to connect to …", stores it as pending and sets the partner token to `from`. A later offer replaces the pending one.
+- Other messages from the pending caller are queued and fed to the peer after Accept. A candidate never re-opens the prompt.
+- A message from the partner the user called goes to the caller's peer and stops the call timer.
+- Anything else is ignored.
 
-#### `callAccepted`
-
-The callee's signal: the answer first, then its ICE candidates.
+#### `error`
 
 ```ts
-socket.on("callAccepted", (data: {
-  to: string;             // your token
-  signalData: SignalData; // answer, then candidates
+socket.on("error", (data: {
+  code: ErrorCode;  // INVALID_PAYLOAD, PEER_NOT_FOUND, TOKEN_TAKEN (see §6 and §7.2)
+  message: string;  // for logs; the UI shows its own text per code
+  event?: string;   // the client event that failed
 }) => { ... });
 ```
 
-Client behaviour ([ShareCard.tsx#L148-L153](../Client/app/ShareCard.tsx#L148-L153)): the listener is registered once, on mount. Each message is signalled to the current peer (`peer.signal(data.signalData)`), and the Terminate button shows on the first one. Messages are ignored when there is no live peer. The connection is marked established, and the `PeerConnection` published through `setpeerState`, only on the peer's `connect` event.
+Sent only to the socket that caused it. Client behaviour ([ShareCard.tsx#L174-L181](../Client/app/ShareCard.tsx#L174-L181)): one toast per code (toast id = code), so repeats don't stack. A `PEER_NOT_FOUND` for `signal` ends the caller's call at once.
+
+#### `signaling` and `callAccepted` (deprecated)
+
+Relays for the old names only: `signaling` `{ from, signalData, to }` and `callAccepted` `{ signalData, to }`. The current client doesn't listen for them. Removed after one release.
 
 ### Built-in events used
 
@@ -159,7 +158,7 @@ Client behaviour ([ShareCard.tsx#L148-L153](../Client/app/ShareCard.tsx#L148-L15
 |---|---|---|
 | `connection` | server | Registers per-socket handlers |
 | `connect` | client | Triggers `details` registration |
-| `disconnect` | server | Deletes the socket's entry from `userIdMap`; deletes the token from `uniqueIdMap` only if it still maps to this socket |
+| `disconnect` | server | Deletes the socket's entry from `userIdMap`; deletes the token and its secret from `uniqueIdMap` and `secretMap` only if the token still maps to this socket |
 
 ---
 
@@ -234,8 +233,10 @@ const {
 | Situation | Current behaviour |
 |---|---|
 | Token entered isn't 10 chars | Toast "Invalid token entered." with no network call |
-| Token is 10 chars but not registered | Offer silently dropped; spinner never stops |
-| Callee never accepts | Spinner never stops; no timeout |
+| Token is 10 chars but not registered | `error` `PEER_NOT_FOUND` at once: toast "No one is online with that token"; spinner stops (2.4) |
+| Token held by another live tab, and no matching page secret | `error` `TOKEN_TAKEN`: toast "This token is in use in another tab. Reload the page." (2.4) |
+| Malformed signaling or `details` payload | `error` `INVALID_PAYLOAD`: toast "Something went wrong. Please try again." (2.4) |
+| Callee never accepts | After 30 s the caller's spinner stops and the toast "<token> didn't answer" shows. The callee's prompt stays; a late Accept just fails to connect (2.4) |
 | Peer disconnects or Terminate clicked | `close` event: toast "<token> disconnected", state reset, partial incoming file discarded. The sender stops sending data frames (no success toast) |
 | Peer error (ICE failure etc.) | `console.log(err)` only |
 | Local file can't be read mid-send (moved or deleted) | Toast "Could not read the file"; sending stops and the user can retry. No `file-end` is sent, so the receiver's partial file is discarded when the connection closes |
@@ -245,7 +246,7 @@ const {
 | A v0.1 peer (no `hello`) | Nothing shown; its frames are ignored |
 | Server asleep (Render cold start) | Socket connects late; token shows loading dots until `connect` |
 
-Planned replacements for these behaviours are the error codes in [§7.2](#72-socketio-v2).
+Planned codes `RATE_LIMITED` (2.5) and `CODE_EXPIRED` (3.4) are in [§7.2](#72-socketio-v2).
 
 ---
 
@@ -269,9 +270,9 @@ The client (Vercel) and server (Render) deploy separately, so **the server must 
 
 | Event | Payload | Item | Notes |
 |---|---|---|---|
-| `details` | `{ uniqueId, secret }` | [2.4](./ROADMAP.md#24-validate-inputs-and-report-errors) | `socketId` is ignored; the server uses `socket.id`. `secret` is a random value generated once per page. A token owned by another live socket is refused with `TOKEN_TAKEN`, **unless the secret matches** (the same page reconnecting before the server noticed the old socket drop). Replaced by `register` in 3.4 |
+| `details` | `{ uniqueId, secret }` | 2.4 ✅ | `socketId` is ignored; the server uses `socket.id`. `secret` is a random value generated once per page. A token owned by another live socket is refused with `TOKEN_TAKEN`, **unless the secret matches** (the same page reconnecting before the server noticed the old socket drop). Replaced by `register` in 3.4 |
 | `register` | `{}` | [3.4](./ROADMAP.md#34-short-room-codes) | Server replies `registered` with a short code |
-| `signal` | `{ to: string, data: SignalData }` | [2.4](./ROADMAP.md#24-validate-inputs-and-report-errors) | Renames `send-signal` and `accept-signal`. Payloads and trickle behaviour are already current ([§2](#2-socketio-api)); only the name changes |
+| `signal` | `{ to: string, data: SignalData }` | 2.4 ✅ | Renames `send-signal` and `accept-signal`. Payloads and trickle behaviour are already current ([§2](#2-socketio-api)); only the name changes |
 | `decline` | `{ to: string, reason: "declined" \| "busy" }` | [3.9](./ROADMAP.md#39-decline-and-busy) | Callee refuses an incoming request. A callee that is already connected, or already showing a prompt, sends `busy` automatically |
 
 **Server → Client**
@@ -279,17 +280,17 @@ The client (Vercel) and server (Render) deploy separately, so **the server must 
 | Event | Payload | Notes |
 |---|---|---|
 | `registered` | `{ code: "ZIP-XXXX", expiresAt: number }` | Room code for this socket |
-| `signal` | `{ from: string, data: SignalData }` | Replaces `signaling` and `callAccepted`. The client shows the incoming-connection prompt only when `data.type === "offer"`; it queues other messages for that peer until the user accepts |
-| `error` | `{ code: ErrorCode, message: string, event?: string }` | Sent instead of failing silently |
+| `signal` | `{ from: string, data: SignalData }` | Done in 2.4. Replaces `signaling` and `callAccepted`. The client shows the incoming-connection prompt only when `data.type === "offer"`; it queues other messages for that peer until the user accepts |
+| `error` | `{ code: ErrorCode, message: string, event?: string }` | Done in 2.4. Sent instead of failing silently |
 | `declined` | `{ from: string, reason: "declined" \| "busy" }` | Relayed `decline` ([3.9](./ROADMAP.md#39-decline-and-busy)); the caller stops its spinner and shows why |
 
 **Error codes**
 
 | Code | When |
 |---|---|
-| `INVALID_PAYLOAD` | Payload missing fields or wrong types |
-| `PEER_NOT_FOUND` | `to` is not a registered, connected token or code |
-| `TOKEN_TAKEN` | `details` with a token owned by another live socket |
+| `INVALID_PAYLOAD` (2.4 ✅) | Payload missing fields or wrong types |
+| `PEER_NOT_FOUND` (2.4 ✅) | `to` is not a registered, connected token or code |
+| `TOKEN_TAKEN` (2.4 ✅) | `details` with a token owned by another live socket |
 | `CODE_EXPIRED` | Room code no longer valid |
 | `RATE_LIMITED` | Over the per-socket or per-IP limit |
 
