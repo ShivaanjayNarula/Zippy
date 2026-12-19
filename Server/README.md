@@ -43,6 +43,11 @@ Copy [`.env.example`](.env.example) to `.env` for local runs (`dotenv` reads it)
 | `TRUST_PROXY` | unset | Set to `1` behind a proxy such as Render. The per-IP connection cap then uses the first `X-Forwarded-For` entry instead of the proxy's address. The entry can be faked, so the cap is best effort. Leave unset when the server is reached directly
 | `TURN_URLS` | none | Comma-separated `turn:`/`turns:` URLs for peers behind strict NATs, handed out by the `ice-servers` event. Empty means STUN only (`stun:stun.l.google.com:19302`) |
 | `TURN_USERNAME`, `TURN_CREDENTIAL` | none | Static TURN credentials. Both are needed with `TURN_URLS`. Browsers receive them, so treat them as public: rotate at the provider if abused. Short-lived credentials come with 4.4 |
+| `LOG_LEVEL` | `info` | pino level, lowercase: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. An unknown value stops the server at startup |
+
+## Logs
+
+One JSON line per event on stdout. At `info`: `listening` (port, number of allowed origins, whether TURN is set), `connection`, and `disconnect` (socket id, reason). At `warn`: `RATE_LIMITED` and `TOKEN_TAKEN` errors. At `debug`: `INVALID_PAYLOAD`, `PEER_NOT_FOUND`, and each relayed event name. Lines hold event names, socket ids, error codes and disconnect reasons only. They never contain SDP, ICE candidates, tokens, secrets, IP addresses or payloads, at any level.
 
 ## Deploy on Render
 

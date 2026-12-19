@@ -15,7 +15,7 @@ Last updated: 2026-12-20.
 
 ## 1. Server in-memory state
 
-Defined in [Server/src/server.ts](../Server/src/server.ts#L48-L52). All four are JavaScript `Map`s in the Node process.
+Defined in [Server/src/server.ts](../Server/src/server.ts#L50-L54). All four are JavaScript `Map`s in the Node process.
 
 ### `uniqueIdMap`: token → socket (the main registry)
 
