@@ -139,7 +139,7 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS }: { corsO
     });
   });
 
-  const registry: { userIdMap: ReadonlyMap<string, string>; uniqueIdMap: ReadonlyMap<string, string> } = { userIdMap, uniqueIdMap };
+  const registry: { userIdMap: ReadonlyMap<string, string>; uniqueIdMap: ReadonlyMap<string, string>; secretMap: ReadonlyMap<string, string> } = { userIdMap, uniqueIdMap, secretMap };
 
   return { httpServer, io, registry };
 }

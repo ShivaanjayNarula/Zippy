@@ -289,14 +289,14 @@ describe("trickle relay", () => {
 });
 
 describe("registry cleanup (2.2)", () => {
-  const sizes = () => [app.registry.userIdMap.size, app.registry.uniqueIdMap.size];
+  const sizes = () => [app.registry.userIdMap.size, app.registry.uniqueIdMap.size, app.registry.secretMap.size];
 
   it("disconnect empties both maps for one token", async () => {
     const a = await client("A");
-    expect(sizes()).toEqual([1, 1]);
+    expect(sizes()).toEqual([1, 1, 0]);
     a.close();
     await wait(150);
-    expect(sizes()).toEqual([0, 0]);
+    expect(sizes()).toEqual([0, 0, 0]);
   });
 
   it("a socket that sent details twice leaves no entry, and only its latest token routes", async () => {
@@ -319,7 +319,7 @@ describe("registry cleanup (2.2)", () => {
     a.close();
     b.close();
     await wait(150);
-    expect(sizes()).toEqual([0, 0]);
+    expect(sizes()).toEqual([0, 0, 0]);
   });
 
   it("B11: old socket closing after the new one registered leaves only the fresh socket, then nothing", async () => {
@@ -331,7 +331,7 @@ describe("registry cleanup (2.2)", () => {
     expect([...app.registry.uniqueIdMap]).toEqual([["A", fresh.id]]);
     fresh.close();
     await wait(150);
-    expect(sizes()).toEqual([0, 0]);
+    expect(sizes()).toEqual([0, 0, 0]);
   });
 
   it("joinRoom and message get no reply and change nothing", async () => {
@@ -442,6 +442,24 @@ describe("validation and errors (2.4)", () => {
     old.close();
     await wait(150);
     expect(app.registry.uniqueIdMap.get("A")).toBe(fresh.id);
+  });
+
+  it("secretMap: one entry while registered, none after disconnect; reclaim leaves one entry, then none", async () => {
+    const sizes = () => [app.registry.userIdMap.size, app.registry.uniqueIdMap.size, app.registry.secretMap.size];
+    const a = await withSecret("A", "s1");
+    expect(sizes()).toEqual([1, 1, 1]);
+    a.close();
+    await wait(150);
+    expect(sizes()).toEqual([0, 0, 0]);
+
+    const old = await withSecret("A", "s1");
+    const fresh = await withSecret("A", "s1");
+    old.close();
+    await wait(150);
+    expect(sizes()).toEqual([1, 1, 1]);
+    fresh.close();
+    await wait(150);
+    expect(sizes()).toEqual([0, 0, 0]);
   });
 
   it("a forged socketId in details has no effect", async () => {

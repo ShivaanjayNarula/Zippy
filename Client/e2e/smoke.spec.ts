@@ -405,7 +405,7 @@ test("a callee who never accepts times out after 30 s (2.4)", async ({ unpairedP
   const [, bToken] = await Promise.all([a.token(), b.token()]);
   await a.page.clock.install();
   await a.connectTo(bToken);
-  await a.expectWaitingForAccept(bToken).catch(() => undefined);
+  await expect(a.page.getByRole("button", { name: "Connect", exact: true })).not.toHaveText("Connect");
   await a.page.clock.fastForward(20_000);
   expect(await a.page.getByText(`${bToken} didn't answer`).count()).toBe(0);
   await a.page.clock.fastForward(15_000);
