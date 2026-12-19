@@ -205,7 +205,7 @@ Render's free plan sleeps idle services, so the first socket connection after id
 
 | Variable | Side | Default | Purpose |
 |---|---|---|---|
-| `NEXT_PUBLIC_SOCKET_SERVER_URL` | Client (build-time) | none (becomes the string `"undefined"`) | Socket.io server URL, e.g. `http://localhost:8000` |
+| `NEXT_PUBLIC_SOCKET_SERVER_URL` | Client (build-time) | none (becomes the string `"undefined"`) | Socket.io server URL, a full `http://` or `https://` URL, e.g. `http://localhost:8000`. It feeds the CSP `connect-src` at build time, so a scheme-less value stops the build (2.8) |
 | `PORT` | Server | `8000` | HTTP/Socket.io listen port |
 | `TURN_URLS` | Server | none (STUN only) | Comma-separated `turn:`/`turns:` URLs handed out by `ice-servers`. Needs `TURN_USERNAME` and `TURN_CREDENTIAL` too |
 | `TURN_USERNAME`, `TURN_CREDENTIAL` | Server | none | Static TURN credentials (1.5). Visible to any allowed-origin page; short-lived credentials come with 4.4 |
@@ -214,6 +214,33 @@ Render's free plan sleeps idle services, so the first socket connection after id
 | `LOG_LEVEL` | Server | `info` | pino level, lowercase: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. An unknown value stops the server at startup (2.6 B) |
 
 CORS comes from `CORS_ORIGINS` (default `http://localhost:3000`). [index.ts](../Server/src/index.ts#L6) passes it to `parseCorsOrigins()` in [config.ts](../Server/src/config.ts#L5-L11), which trims entries, strips trailing `/` and lowercases them (B16). The list is applied in [server.ts](../Server/src/server.ts#L20-L51). Express refuses an unlisted `Origin` with 403. Socket.io refuses handshakes over polling and WebSocket unless `Origin` is listed. See [API.md §1](./API.md#cors).
+
+### Security headers
+
+`Client/next.config.mjs` `headers()` sends these on every route (2.8). Pages can't be framed, and scripts, styles, connections and workers come only from Zippy's own origin and the signaling server. The Render server serves no pages, so it sends none. Vercel adds HSTS.
+
+| Header | Value | Why |
+|---|---|---|
+| `Content-Security-Policy` | see below | Blocks injected scripts, framing and data sent to other hosts |
+| `X-Content-Type-Options` | `nosniff` | Browsers never sniff a response into another type |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | Cross-site requests get only the origin, not the path |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` | Zippy uses none of these features |
+
+The CSP, one line per directive:
+
+- `default-src 'self'`: anything not listed below loads from Zippy's own origin only.
+- `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'`: own scripts, plus the inline scripts Next.js injects (no nonces yet, hence `'unsafe-inline'`), plus WebAssembly for hash-wasm. `'unsafe-eval'` is added in `next dev` only.
+- `style-src 'self' 'unsafe-inline'`: Tailwind, and the inline styles of tsparticles and framer-motion.
+- `img-src 'self' data: blob:`: own images, `data:` icons and the QR code, `blob:` object URLs.
+- `font-src 'self'`: `next/font` files, served from the own origin.
+- `connect-src 'self' <origin> <ws origin>`: the signaling server from `NEXT_PUBLIC_SOCKET_SERVER_URL` (HTTP and WebSocket), and nothing else.
+- `worker-src 'self'`: the hash worker and the same-origin download service worker (`/zippy-download/`).
+- `object-src 'none'`: no plugins.
+- `base-uri 'self'`: an injected `<base>` tag can't move relative URLs to another host.
+- `form-action 'self'`: forms can post only to Zippy.
+- `frame-ancestors 'none'`: no site can frame a page, so the Accept button can't be clickjacked.
+
+A nonce-based strict `script-src` and a report endpoint are later steps (ROADMAP 2.8 note).
 
 ## 8. Scaling and limits
 
@@ -272,7 +299,7 @@ What changes compared with §1:
 | Identity | Client-chosen 10-char token, trusted blindly | Done in 2.4: bound to `socket.id`, takeovers need the page's secret. Later server-issued `ZIP-XXXX` codes | 2.4 ✅, 3.4 |
 | Server | ~90 lines of JS, startup log only | Done in 2.1–2.7: TypeScript, validated inputs, error events, rate limits, pino, `/health`, graceful shutdown | 2.1–2.7 |
 | Transfers | One file, no control | Queue of files/folders, pause/resume/cancel, resume after drop | 3.1, 3.2 |
-| Consent and trust | Accept only; a second request can replace a live connection; no way to detect a swapped connection; page can be framed | Decline and busy; a safety code (≥ 64 bits) from DTLS fingerprints that detects a swapped connection; `frame-ancestors 'none'` | 3.9, 3.8, 2.8 |
+| Consent and trust | Accept only; a second request can replace a live connection; no way to detect a swapped connection; page can be framed | Done in 2.8: `frame-ancestors 'none'`, so no page can be framed. Decline and busy; a safety code (≥ 64 bits) from DTLS fingerprints that detects a swapped connection | 2.8 ✅, 3.9, 3.8 |
 | Peer library | simple-peer behind one `createPeer` (from 1.0) | simple-peer (kept: the 1.2 gate did not call for a native module) | 1.0, 1.6 |
 
 ### 9.2 Transfer pipeline

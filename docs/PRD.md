@@ -123,7 +123,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | FR-32 | During a transfer the screen stays awake where supported, and leaving the page asks for confirmation | — | 3.7 |
 | FR-33 | Both sides show the same safety code (≥ 64 bits, e.g. six words) derived from the connection's DTLS fingerprints | — | 3.8 |
 | FR-34 | The callee can decline a request; a callee that is connected or already prompting declines new requests as busy; the caller is told within 1 s | FR-5 | 3.9 |
-| FR-35 | Pages send security headers; `/share` can't be framed | — | 2.8 |
+| FR-35 | Pages send security headers; `/share` can't be framed | — | ✅ 2.8 |
 | FR-37 | The landing page wakes the signaling server; `/share` shows a "waking up" notice only when the socket is slow to connect | FR-17 | 5.7 |
 | FR-36 | Upload is possible only while connected and idle; download only once the file is complete; connecting to your own token is refused; copy actions report failure | — (tightens FR-2, FR-4, FR-8, FR-11) | B5, B6, B7, B9 |
 
@@ -148,7 +148,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | Security | Server must not allow token impersonation | ✅ Bound to `socket.id`; a takeover needs the page's secret (2.4) | ✅ Done (2.4) |
 | Security | Abuse limits on signaling | ✅ Rate limits per socket and per IP (2.5); ✅ CORS allowlist from `CORS_ORIGINS` (2.3) | ✅ Done (2.5) |
 | Security | No known critical/high advisories in production dependencies | ✅ Client: only `ws` left (Node-only path, no fix in range). Server: 2 moderate via `nodemon` until 2.7. Dependabot on (5.4 A) |
-| Security | The user can check that nobody intercepted the connection; consent can't be clickjacked | ❌ | ✅ Safety code (3.8), `frame-ancestors 'none'` (2.8) |
+| Security | The user can check that nobody intercepted the connection; consent can't be clickjacked | ⚠️ Partial: `frame-ancestors 'none'` (2.8); no safety code yet | ✅ Safety code (3.8) |
 | Performance | UI stays responsive during large transfers | ⚠️ Partial: reassembly runs in a worker; frame decoding runs on the main thread (no per-chunk React state since 1.1) | ✅ No per-chunk JSON; hashing in a worker |
 | Performance | Throughput on a LAN | 4.9–6.7 MB/s between two local browsers (baseline v0.1). After 1.1 (binary frames): 16–18 MB/s ([Benchmarks.md](./Benchmarks.md#after-11)) | ≥ 3× the v0.1 baseline (≥ 20 MB/s at 100 MB), measured in 4.5 B |
 | Capacity | Large files | ⚠️ Limited by receiver RAM (whole file in memory). JSON overhead removed in 1.1 | ✅ Multi-GB with bounded receiver memory (1.2, 1.3; Chrome measured, Firefox open in [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21)) |
