@@ -35,7 +35,7 @@ flowchart LR
 | Concern | Where it happens |
 |---|---|
 | Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L40-L42)) |
-| Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L48-L170)) |
+| Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L49-L177)) |
 | File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L478) sender, [#L217](../Client/app/ShareCard.tsx#L217) receiver) |
 | File saving | Streamed to disk through `lib/transfer/sink.ts`: save picker (File System Access), else a same-origin service-worker download, else an in-memory Blob up to 500 MB ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)) |
 | Chat | Same WebRTC data channel, sent through the same `peer.write` queue as file chunks ([Chat.tsx](../Client/app/Chat.tsx)) |
@@ -72,10 +72,11 @@ Zippy/
 │   ├── e2e/                    Playwright E2E smoke tests (ROADMAP 4.2 A), run with `npm run e2e`
 │   └── playwright.config.ts    Starts the server and a production client; projects: bench, e2e (ports: PW_CLIENT_PORT, PW_SERVER_PORT)
 ├── Server/                     Socket.io signaling server, deployed via Docker (Render.com)
-│   ├── src/server.ts           createServer(): Express, Socket.io and the handlers (~145 lines)
+│   ├── src/server.ts           createServer(): Express, Socket.io and the handlers (~180 lines)
 │   ├── src/config.ts           CORS origins and ICE servers (STUN, TURN from env) (1.5)
 │   ├── src/validate.ts         Hand-written guards for incoming payloads; constant-time secret compare (2.4)
 │   ├── src/index.ts            Reads PORT and listens
+│   ├── src/logger.ts           pino JSON logger, level from LOG_LEVEL (2.6 B)
 │   ├── test/                   Vitest + socket.io-client integration tests
 │   └── Dockerfile
 ├── shared/                     Socket.io event names and payload types, shared by Client and Server (2.1)
@@ -120,11 +121,11 @@ The server has one HTTP route (`GET /`) and one Socket.io namespace (`/`). It do
 
 1. **Registry:** maps each browser's token (`uniqueId`) to its current `socket.id` (`details` event), with the page's `secret` so a reconnect can reclaim it.
 2. **Relay:** forwards every WebRTC signal message, the offer or answer and then the ICE candidates, to the socket that owns the target token (`signal`). Bad input or an unknown token gets an `error` back to the sender; the old names are relayed for one release.
-3. **ICE config:** answers `ice-servers` with the STUN list plus TURN from env, rate limited per socket ([`config.ts`](../Server/src/config.ts#L13-L21): `parseIceServers`; the handler is in [server.ts](../Server/src/server.ts#L68-L77)).
+3. **ICE config:** answers `ice-servers` with the STUN list plus TURN from env, rate limited per socket ([`config.ts`](../Server/src/config.ts#L13-L21): `parseIceServers`; the handler is in [server.ts](../Server/src/server.ts#L72-L81)).
 4. **Cleanup:** removes registry entries on `disconnect`.
 5. **Limits (2.5):** each socket has a token bucket for `details`, `signal`, `send-signal` and `accept-signal` (100 events, refilled at 20/s); a client address may hold 50 live sockets. Over a limit the event is dropped or the socket refused with `error` `RATE_LIMITED`; a socket that keeps sending past the limit is disconnected ([API.md §2](./API.md#rate-limits-25)).
 
-It never sees file contents or chat messages. It does see SDP offers and answers, but it does not log them (2.6 A).
+It never sees file contents or chat messages. It does see SDP offers and answers, but it does not log them (2.6 A). Logs (2.6 B) are JSON lines from pino, level from `LOG_LEVEL` (default `info`). They carry only event names, socket ids, error codes and disconnect reasons; never SDP, ICE candidates, tokens, secrets, IPs or payloads.
 
 ## 5. Connection lifecycle
 
@@ -208,8 +209,9 @@ Render's free plan sleeps idle services, so the first socket connection after id
 | `TURN_USERNAME`, `TURN_CREDENTIAL` | Server | none | Static TURN credentials (1.5). Visible to any allowed-origin page; short-lived credentials come with 4.4 |
 | `TRUST_PROXY` | Server | unset (socket address) | Set `1` on Render (2.5): the per-IP cap then uses the first `X-Forwarded-For` entry. That entry can be faked, so the cap is best effort |
 | `NODE_ENV` | Server | none | Only passed to `dotenv`'s `silent` option |
+| `LOG_LEVEL` | Server | `info` | pino level, lowercase: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. An unknown value stops the server at startup (2.6 B) |
 
-CORS comes from `CORS_ORIGINS` (default `http://localhost:3000`). [index.ts](../Server/src/index.ts#L7) passes it to `parseCorsOrigins()` in [config.ts](../Server/src/config.ts#L5-L11), which trims entries, strips trailing `/` and lowercases them (B16). The list is applied in [server.ts](../Server/src/server.ts#L16-L43). Express refuses an unlisted `Origin` with 403. Socket.io refuses handshakes over polling and WebSocket unless `Origin` is listed. See [API.md §1](./API.md#cors).
+CORS comes from `CORS_ORIGINS` (default `http://localhost:3000`). [index.ts](../Server/src/index.ts#L6) passes it to `parseCorsOrigins()` in [config.ts](../Server/src/config.ts#L5-L11), which trims entries, strips trailing `/` and lowercases them (B16). The list is applied in [server.ts](../Server/src/server.ts#L20-L47). Express refuses an unlisted `Origin` with 403. Socket.io refuses handshakes over polling and WebSocket unless `Origin` is listed. See [API.md §1](./API.md#cors).
 
 ## 8. Scaling and limits
 
@@ -313,13 +315,13 @@ Zippy/
 │   ├── tests/ and e2e/           Vitest unit tests, Playwright E2E + benchmark harness (4.1, 4.2, 4.5)
 │   └── public/                   PWA manifest, icons (3.6), download service worker zippy-download-sw.js (1.3)
 ├── Server/
-│   ├── src/                      TypeScript: index, config, signaling, validation, rate limit, logger (2.x)
+│   ├── src/                      TypeScript: index, config, signaling, validation, rate limit, logger (2.6)
 │   ├── test/                     Vitest + socket.io-client integration tests (4.1)
 │   └── Dockerfile                node:24-alpine, runs dist/ with node
 └── docs/
 ```
 
-`lib/transfer/peer.ts` (1.0), `protocol.ts` and `progress.ts` (1.1), and `sink.ts` (1.3) exist now. `shared/protocol.ts`, `Server/src/server.ts`, `index.ts` and `Server/test/` (2.1) exist now, and `Server/src/config.ts` (1.5). Other module names under `lib/transfer/` and `Server/src/` are suggestions; the PRs that create them decide.
+`lib/transfer/peer.ts` (1.0), `protocol.ts` and `progress.ts` (1.1), and `sink.ts` (1.3) exist now. `shared/protocol.ts`, `Server/src/server.ts`, `index.ts` and `Server/test/` (2.1) exist now, `Server/src/config.ts` (1.5) and `Server/src/logger.ts` (2.6 B). Other module names under `lib/transfer/` and `Server/src/` are suggestions; the PRs that create them decide.
 
 ### 9.4 Configuration after the plan
 
@@ -328,7 +330,7 @@ Zippy/
 | `NEXT_PUBLIC_SOCKET_SERVER_URL` | Client | Signaling server URL | (exists) |
 | `PORT` | Server | Listen port, default 8000 | (exists) |
 | `CORS_ORIGINS` | Server | Comma-separated allowed origins (trimmed, trailing `/` stripped, lowercased), default `http://localhost:3000` | (exists) |
-| `LOG_LEVEL` | Server | pino level, default `info` | 2.6 |
+| `LOG_LEVEL` | Server | pino level, default `info` (done in 2.6 B) | 2.6 B |
 | `TURN_URLS` | Server | Comma-separated `turn:`/`turns:` URLs (done in 1.5) | 1.5 |
 | `TURN_SECRET` | Server | coturn `static-auth-secret`, used to mint short-lived credentials | 4.4 (not built in 1.5) |
 | `TURN_USERNAME`, `TURN_CREDENTIAL` | Server | Static credentials (done in 1.5) | 1.5 |

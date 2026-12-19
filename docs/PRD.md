@@ -143,7 +143,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 
 | Area | Requirement | Current state | After the plan |
 |---|---|---|---|
-| Privacy | No file or chat content on the server | ✅ Met | ✅ Kept; also no SDP or tokens in logs (2.6) |
+| Privacy | No file or chat content on the server | ✅ Met | ✅ Kept; server logs hold no SDP, ICE candidates, tokens, secrets, IPs or payloads (2.6 B) |
 | Security | Explicit consent before connecting; DTLS-encrypted data channel | ✅ Met (WebRTC default) | ✅ Kept, plus per-file accept (1.3) |
 | Security | Server must not allow token impersonation | ✅ Bound to `socket.id`; a takeover needs the page's secret (2.4) | ✅ Done (2.4) |
 | Security | Abuse limits on signaling | ✅ Rate limits per socket and per IP (2.5); ✅ CORS allowlist from `CORS_ORIGINS` (2.3) | ✅ Done (2.5) |
@@ -201,7 +201,7 @@ Landing "/" ──"Start sharing files"──► /share
 
 | Release | Contents | User-visible result |
 |---|---|---|
-| v0.1.x | Done: repo hygiene, renames and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3), baseline benchmark (4.5 A), bug fixes B1, B3, B4, security patches (5.4 A), SDP logging removed (2.6 A), Next.js 16 / React 19 / Node 24 upgrade (5.4 B), B10 (#46), B5, B6, B7, B9, accessible names and stable selectors (4.6), E2E smoke test (4.2 A), one peer module (1.0, fixes B2, B8), Vitest unit tests (4.1 A), CI guards: knip, jscpd, doc links (4.3 B), binary frames and throttled progress (1.1), sender backpressure (1.2), receiver streaming to disk (1.3). Firefox E2E (4.2 B), SHA-256 verified (1.4) | Fewer crashes, stuck states and corrupt files; patched dependencies |
+| v0.1.x | Done: repo hygiene, renames and dead-code removal (5.1, 5.2, 5.5), CI skeleton (4.3), baseline benchmark (4.5 A), bug fixes B1, B3, B4, security patches (5.4 A), SDP logging removed (2.6 A), JSON logs with levels (2.6 B), Next.js 16 / React 19 / Node 24 upgrade (5.4 B), B10 (#46), B5, B6, B7, B9, accessible names and stable selectors (4.6), E2E smoke test (4.2 A), one peer module (1.0, fixes B2, B8), Vitest unit tests (4.1 A), CI guards: knip, jscpd, doc links (4.3 B), binary frames and throttled progress (1.1), sender backpressure (1.2), receiver streaming to disk (1.3). Firefox E2E (4.2 B), SHA-256 verified (1.4) | Fewer crashes, stuck states and corrupt files; patched dependencies |
 | v0.2 | 1.1–1.4 (done; 1.6 not needed per the 1.2 benchmark gate), Firefox E2E (4.2 B), benchmark after (4.5 B) | Faster transfers, multi-GB files, "verified ✓" |
 | v0.3 | Server in TypeScript (2.1), origin allowlist incl. WebSockets (2.3), ICE + trickle (1.5), 2.2, 2.4 (done), 2.5–2.8, server tests (4.1 B), bundle and render performance (5.6), early server wake-up (5.7) | Cross-network connections, clear error messages, a safer server |
 | v0.4 | Phase 3 (3.1–3.9) | Multi-file and folder queue, pause/resume, room codes, speed and ETA, decline/busy, safety code, keep-alive, installable app |

@@ -4,15 +4,17 @@ import { Server } from "socket.io";
 import cors from "cors";
 import { EVENTS } from "../../shared/protocol.js";
 import { MAX_CONSECUTIVE_DROPS, MAX_SOCKETS_PER_IP, SIGNAL_BUCKET_SIZE, SIGNAL_REFILL_PER_SECOND, STUN_SERVERS } from "./config.js";
+import { logger as defaultLogger } from "./logger.js";
 import { createTokenBucket } from "./rateLimit.js";
 import { isId, isRecord, sameSecret } from "./validate.js";
+import type { Logger } from "pino";
 import type { ClientToServerEvents, ErrorCode, IceServer, ServerToClientEvents } from "../../shared/protocol.js";
 
 const ICE_TTL_SECONDS = 3600;
 const ICE_LIMIT = 10;
 const ICE_WINDOW_MS = 60_000;
 
-export function createServer({ corsOrigins, iceServers = STUN_SERVERS, trustProxy = false }: { corsOrigins: string[]; iceServers?: IceServer[]; trustProxy?: boolean }) {
+export function createServer({ corsOrigins, iceServers = STUN_SERVERS, trustProxy = false, logger = defaultLogger }: { corsOrigins: string[]; iceServers?: IceServer[]; trustProxy?: boolean; logger?: Logger }) {
   const app = express();
 
   app.use((req, res, next) => {
@@ -57,11 +59,13 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS, trustProx
     const ip = (typeof forwarded === "string" ? forwarded.split(",")[0].trim() : "") || socket.handshake.address;
     const open = socketsPerIp.get(ip) ?? 0;
     if (open >= MAX_SOCKETS_PER_IP) {
+      logger.warn({ socketId: socket.id, code: "RATE_LIMITED", event: "connection" }, "error sent");
       socket.emit(EVENTS.error, { code: "RATE_LIMITED", message: "Too many connections", event: "connection" });
       socket.disconnect(true);
       return;
     }
     socketsPerIp.set(ip, open + 1);
+    logger.info({ socketId: socket.id }, "connection");
 
     let iceWindowStart = 0;
     let iceCount = 0;
@@ -77,6 +81,7 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS, trustProx
     });
 
     const fail = (event: string, code: ErrorCode, message: string) => {
+      logger[code === "RATE_LIMITED" || code === "TOKEN_TAKEN" ? "warn" : "debug"]({ socketId: socket.id, code, event }, "error sent");
       socket.emit(EVENTS.error, { code, message, event });
     };
 
@@ -86,6 +91,7 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS, trustProx
     const limited = (event: string, handler: (payload: unknown) => void) => (payload: unknown) => {
       if (allow()) {
         drops = 0;
+        logger.debug({ socketId: socket.id, event }, "event");
         handler(payload);
         return;
       }
@@ -154,7 +160,8 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS, trustProx
       if (r) io.to(r.target).emit(EVENTS.callAccepted, { signalData: r.data, to: r.to });
     }));
 
-    socket.on("disconnect", () => {
+    socket.on("disconnect", (reason) => {
+      logger.info({ socketId: socket.id, reason }, "disconnect");
       const remaining = (socketsPerIp.get(ip) ?? 1) - 1;
       if (remaining <= 0) socketsPerIp.delete(ip);
       else socketsPerIp.set(ip, remaining);
