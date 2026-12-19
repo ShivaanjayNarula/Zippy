@@ -234,9 +234,9 @@
     "semantic_hash": "5a6fd53fdcf2be529e9cc0b718fde352"
   },
   "Client/next.config.mjs": {
-    "mtime": 1797714094.6901264,
-    "seen": 1797714111.137855,
-    "ast_hash": "0c6f2539194598def25cc4df90cc525a",
+    "mtime": 1797718188.5902593,
+    "seen": 1797718203.0807428,
+    "ast_hash": "c1e621e7c1d39b946c822eb40e82e918",
     "semantic_hash": ""
   },
   "Client/package.json": {
@@ -432,9 +432,9 @@
     "semantic_hash": ""
   },
   "Client/e2e/smoke.spec.ts": {
-    "mtime": 1797704375.2571306,
-    "seen": 1797704804.8943732,
-    "ast_hash": "f125b85b91da3a54f6b24979dbdfea0e",
+    "mtime": 1797714150.0085218,
+    "seen": 1797718203.0807319,
+    "ast_hash": "83d3b11680f2c156f4dcb1ede6a4c5fe",
     "semantic_hash": ""
   },
   "Client/lib/transfer/peer.ts": {
@@ -765,6 +765,18 @@
     "mtime": 1797713853.71225,
     "seen": 1797714111.137886,
     "ast_hash": "737496caee0ddcef93f9a1af61b42eb2",
+    "semantic_hash": ""
+  },
+  "Client/e2e/headers.spec.ts": {
+    "mtime": 1797714515.976081,
+    "seen": 1797718203.080731,
+    "ast_hash": "4388881219cee040739903fa52eadaa1",
+    "semantic_hash": ""
+  },
+  "Client/tests/support/csp.ts": {
+    "mtime": 1797714150.0125313,
+    "seen": 1797718203.0807528,
+    "ast_hash": "91ef2f114368a64068ab3146f60f67d1",
     "semantic_hash": ""
   },
   "Client/package-lock.json": {
