@@ -39,7 +39,10 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     const arm = () => {
       clearTimeout(timer);
       timer = setTimeout(
-        () => toast.loading("Waking up the server…", { id: WAKING_TOAST_ID }),
+        () => toast.loading("Waking up the server…", {
+            id: WAKING_TOAST_ID,
+            position: "bottom-center",
+          }),
         WAKING_DELAY_MS,
       );
     };
@@ -48,14 +51,17 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
       toast.dismiss(WAKING_TOAST_ID);
     };
     socket.on("connect", onConnect);
-    socket.on("disconnect", arm);
+    const onDisconnect = () => {
+      if (socket.active) arm();
+    };
+    socket.on("disconnect", onDisconnect);
     arm();
     socket.connect();
     return () => {
       clearTimeout(timer);
       toast.dismiss(WAKING_TOAST_ID);
       socket.off("connect", onConnect);
-      socket.off("disconnect", arm);
+      socket.off("disconnect", onDisconnect);
       socket.disconnect();
     };
   }, [socket]);

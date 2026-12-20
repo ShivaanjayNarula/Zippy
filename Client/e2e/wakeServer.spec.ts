@@ -58,15 +58,32 @@ test("after a disconnect lasting over 2 s the notice returns and clears on recon
   await share.open();
   await share.token();
   await expect(waking(page)).toHaveCount(0);
-  hold.ms = 6000;
+  hold.ms = 3000;
   sockets.forEach((ws) => ws.close());
   await expect(waking(page)).toBeVisible({ timeout: 5000 });
   await expect(waking(page)).toHaveCount(0, { timeout: 30_000 });
 });
 
+test("a server-forced disconnect shows no notice", async ({ page }) => {
+  const sockets: { send: (m: string) => void }[] = [];
+  let closed = false;
+  await page.routeWebSocket(/socket\.io/, (ws) => {
+    ws.connectToServer();
+    ws.onClose(() => (closed = true));
+    sockets.push(ws);
+  });
+  const share = new SharePage(page);
+  await share.open();
+  await share.token();
+  sockets.forEach((ws) => ws.send("41"));
+  await expect.poll(() => closed).toBe(true);
+  await page.waitForTimeout(3000);
+  await expect(waking(page)).toHaveCount(0);
+});
+
 test("leaving /share removes the notice", async ({ page }) => {
   const hold = await slowServer(page);
-  hold.ms = 15_000;
+  hold.ms = 6000;
   const share = new SharePage(page);
   await share.open();
   await expect(waking(page)).toBeVisible({ timeout: 4000 });
