@@ -10,25 +10,51 @@ import {
 } from "@/components/ui/dialog";
 
 import { Input } from "@/components/ui/input";
-import { Link2, Share } from "lucide-react";
+import { Link2, Share, Share2 } from "lucide-react";
 import dynamic from "next/dynamic";
+import { useSyncExternalStore } from "react";
 import { copyText } from "./copyText";
-import { useTheme } from "next-themes";
 
 const QRCodeSVG = dynamic(
   () => import("qrcode.react").then((m) => m.QRCodeSVG),
-  { ssr: false, loading: () => <div className="h-32 w-32" /> },
+  { ssr: false },
 );
 
-// Single source for share links. ROADMAP 3.3 (#16) switches this to window.location.origin.
-const SHARE_BASE_URL = "https://zippy-iota.vercel.app";
+const noopSubscribe = () => () => {};
 
-const buildShareUrl = (code: string) =>
-  `${SHARE_BASE_URL}/share?code=${encodeURIComponent(code)}`;
+// Single source for share links: the origin of the page the user is on (empty on the server render).
+const buildShareUrl = (origin: string, code: string) =>
+  `${origin}/share?code=${encodeURIComponent(code)}`;
+
+const useShareUrl = (code: string) => {
+  const origin = useSyncExternalStore(noopSubscribe, () => window.location.origin, () => "");
+  return buildShareUrl(origin, code);
+};
+
+export const ShareQr = ({ userCode, size, className }: { userCode: string; size: number; className?: string }) => {
+  const shareUrl = useShareUrl(userCode);
+  return (
+    <div
+      role="img"
+      aria-label="QR code for your share link"
+      className={className}
+      style={{ width: size + 16, height: size + 16 }}
+    >
+      <QRCodeSVG value={shareUrl} size={size} bgColor="#ffffff" fgColor="#000000" level="M" marginSize={4} />
+    </div>
+  );
+};
+
+const nativeShare = async (url: string) => {
+  try {
+    await navigator.share({ url });
+  } catch (e) {
+    if (!(e instanceof DOMException && e.name === "AbortError")) await copyText(url, "link");
+  }
+};
 
 const ShareLink = ({ userCode }: { userCode: string }) => {
-  const { theme } = useTheme();
-  const shareUrl = buildShareUrl(userCode);
+  const shareUrl = useShareUrl(userCode);
   return (
     <>
       <Dialog>
@@ -50,16 +76,7 @@ const ShareLink = ({ userCode }: { userCode: string }) => {
           </DialogHeader>
           <div className="flex items-center justify-center space-x-2">
             <div className="flex flex-col w-full gap-y-2 justify-center items-center">
-              <div className="flex justify-center border rounded-md w-fit p-2">
-                <QRCodeSVG
-                  value={shareUrl}
-                  size={128}
-                  bgColor={theme === "dark" ? "#000000" : "#ffffff"}
-                  fgColor={theme === "dark" ? "#ffffff" : "#000000"}
-                  level={"L"}
-                  includeMargin={false}
-                />
-              </div>
+              <ShareQr userCode={userCode} size={128} className="rounded-md border" />
               <div className="flex w-full justify-center gap-x-1">
                 <Input
                   id="link"
@@ -75,6 +92,16 @@ const ShareLink = ({ userCode }: { userCode: string }) => {
                 >
                   <Link2 className="h-4 w-4" />
                 </Button>
+                {typeof navigator !== "undefined" && "share" in navigator && (
+                  <Button
+                    type="button"
+                    aria-label="Share via…"
+                    onClick={() => nativeShare(shareUrl)}
+                    className="px-3"
+                  >
+                    <Share2 className="h-4 w-4" />
+                  </Button>
+                )}
               </div>
             </div>
           </div>
