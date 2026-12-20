@@ -32,7 +32,49 @@ type WritableFile = {
 type SaveHandle = { createWritable(): Promise<WritableFile>; remove?: () => Promise<void> };
 type SavePicker = (options: { suggestedName: string }) => Promise<SaveHandle>;
 
+export type DirectoryHandle = {
+  getFileHandle(name: string, options?: { create?: boolean }): Promise<SaveHandle>;
+  removeEntry(name: string): Promise<void>;
+};
+type DirectoryPicker = (options: { mode: "readwrite" }) => Promise<DirectoryHandle>;
+
 // Must run inside the click handler: the picker needs transient user activation.
+// Returns null when the browser has no directory picker; throws SinkError("cancelled") when dismissed.
+export async function pickDirectory(): Promise<DirectoryHandle | null> {
+  const picker = (window as unknown as { showDirectoryPicker?: DirectoryPicker }).showDirectoryPicker;
+  if (!picker) return null;
+  try {
+    return await picker.call(window, { mode: "readwrite" });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw new SinkError("cancelled");
+    return null;
+  }
+}
+
+// "a.txt" -> "a (1).txt", "a (2).txt" ... until `exists` says the name is free.
+async function uniqueName(name: string, exists: (candidate: string) => Promise<boolean>): Promise<string> {
+  if (!(await exists(name))) return name;
+  const dot = name.lastIndexOf(".");
+  const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  for (let n = 1; ; n++) {
+    const candidate = `${stem} (${n})${ext}`;
+    if (!(await exists(candidate))) return candidate;
+  }
+}
+
+async function openDirectorySink(dir: DirectoryHandle, { name }: SinkTarget): Promise<Sink> {
+  const cleaned = name.replace(/[\\/]/g, "_");
+  const safe = cleaned === "" || cleaned === "." || cleaned === ".." ? "file" : cleaned;
+  const free = await uniqueName(safe, (candidate) =>
+    dir.getFileHandle(candidate).then(
+      () => true,
+      (err) => !(err instanceof DOMException && err.name === "NotFoundError"),
+    ),
+  );
+  const handle = await dir.getFileHandle(free, { create: true });
+  return sinkFromHandle(handle, () => dir.removeEntry(free));
+}
+
 async function openFileSystemSink({ name }: SinkTarget): Promise<Sink | null> {
   const picker = (window as unknown as { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
   if (!picker) return null;
@@ -43,11 +85,15 @@ async function openFileSystemSink({ name }: SinkTarget): Promise<Sink | null> {
     if (err instanceof DOMException && err.name === "AbortError") throw new SinkError("cancelled");
     return null;
   }
+  return sinkFromHandle(handle, () => handle.remove?.());
+}
+
+async function sinkFromHandle(handle: SaveHandle, remove: () => Promise<void> | undefined): Promise<Sink> {
   let writable: WritableFile;
   try {
     writable = await handle.createWritable();
   } catch (err) {
-    await handle.remove?.().catch(() => undefined);
+    await remove()?.catch(() => undefined);
     throw err;
   }
   let parts: Uint8Array[] = [];
@@ -76,7 +122,7 @@ async function openFileSystemSink({ name }: SinkTarget): Promise<Sink | null> {
     },
     async abort() {
       await writable.abort().catch(() => undefined);
-      await handle.remove?.().catch(() => undefined);
+      await remove()?.catch(() => undefined);
     },
   };
 }
@@ -208,6 +254,11 @@ function openMemorySink({ name, size, mime }: SinkTarget): Sink {
   };
 }
 
-export async function openSink(target: SinkTarget): Promise<Sink> {
+// Batch files can't open a save picker (no user click per file): use the one picked folder, else
+// the service worker, else memory. Without `batch` the save picker comes first.
+export async function openSink(target: SinkTarget, batch?: { dir: DirectoryHandle | null }): Promise<Sink> {
+  if (batch) {
+    return (batch.dir && (await openDirectorySink(batch.dir, target))) || (await openServiceWorkerSink(target)) || openMemorySink(target);
+  }
   return (await openFileSystemSink(target)) ?? (await openServiceWorkerSink(target)) ?? openMemorySink(target);
 }

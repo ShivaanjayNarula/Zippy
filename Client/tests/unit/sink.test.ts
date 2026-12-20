@@ -174,3 +174,110 @@ describe("openSink", () => {
     });
   });
 });
+
+describe("directory sink (batch)", () => {
+  function fakeDir(existing: string[] = []) {
+    const files = new Map<string, ReturnType<typeof fileHandle>>();
+    for (const name of existing) files.set(name, fileHandle());
+    const dir = {
+      getFileHandle: vi.fn(async (name: string, options?: { create?: boolean }) => {
+        if (!files.has(name)) {
+          if (!options?.create) throw new DOMException("missing", "NotFoundError");
+          files.set(name, fileHandle());
+        }
+        return files.get(name)!.handle;
+      }),
+      removeEntry: vi.fn(async (name: string) => {
+        files.delete(name);
+      }),
+    };
+    return { dir, files };
+  }
+
+  it("creates the file in the picked folder and never opens the save picker", async () => {
+    const picker = vi.fn();
+    stubBrowser(picker);
+    const { dir, files } = fakeDir();
+    const sink = await openSink({ name: "a.txt", size: 3, mime: "" }, { dir });
+    expect(picker).not.toHaveBeenCalled();
+    expect(dir.getFileHandle).toHaveBeenCalledWith("a.txt", { create: true });
+    await sink.write(Uint8Array.of(1, 2, 3));
+    await sink.close();
+    expect(files.get("a.txt")!.writable.close).toHaveBeenCalled();
+  });
+
+  it("adds ' (1)' then ' (2)' before the extension when the name is taken", async () => {
+    stubBrowser();
+    const { dir } = fakeDir(["a.txt", "a (1).txt"]);
+    await openSink({ name: "a.txt", size: 1, mime: "" }, { dir });
+    expect(dir.getFileHandle).toHaveBeenLastCalledWith("a (2).txt", { create: true });
+  });
+
+  it("suffixes a name without an extension, and a dotfile, at the end", async () => {
+    stubBrowser();
+    const { dir } = fakeDir(["README", ".env"]);
+    await openSink({ name: "README", size: 1, mime: "" }, { dir });
+    expect(dir.getFileHandle).toHaveBeenLastCalledWith("README (1)", { create: true });
+    await openSink({ name: ".env", size: 1, mime: "" }, { dir });
+    expect(dir.getFileHandle).toHaveBeenLastCalledWith(".env (1)", { create: true });
+  });
+
+  it("replaces path separators in the name", async () => {
+    stubBrowser();
+    const { dir } = fakeDir();
+    await openSink({ name: "../x\\y.txt", size: 1, mime: "" }, { dir });
+    expect(dir.getFileHandle).toHaveBeenLastCalledWith(".._x_y.txt", { create: true });
+  });
+
+  it.each(["", ".", ".."])("maps the name %j to 'file'", async (name) => {
+    stubBrowser();
+    const { dir } = fakeDir();
+    await openSink({ name, size: 1, mime: "" }, { dir });
+    expect(dir.getFileHandle).toHaveBeenLastCalledWith("file", { create: true });
+  });
+
+  it("treats a non-NotFound lookup error (a same-named folder) as taken", async () => {
+    stubBrowser();
+    const { dir } = fakeDir();
+    const get = dir.getFileHandle.getMockImplementation()!;
+    dir.getFileHandle.mockImplementation(async (name: string, options?: { create?: boolean }) => {
+      if (name === "a.txt" && !options?.create) throw new DOMException("folder", "TypeMismatchError");
+      return get(name, options);
+    });
+    await openSink({ name: "a.txt", size: 1, mime: "" }, { dir });
+    expect(dir.getFileHandle).toHaveBeenLastCalledWith("a (1).txt", { create: true });
+  });
+
+  it("abort removes the entry from the folder and discards the data", async () => {
+    stubBrowser();
+    const { dir, files } = fakeDir();
+    const sink = await openSink({ name: "a.txt", size: 5, mime: "" }, { dir });
+    await sink.abort();
+    expect(files.get("a.txt")).toBeUndefined();
+    expect(dir.removeEntry).toHaveBeenCalledWith("a.txt");
+  });
+
+  it("removes the entry when createWritable fails", async () => {
+    stubBrowser();
+    const { dir, files } = fakeDir();
+    dir.getFileHandle.mockImplementationOnce(async () => {
+      throw new DOMException("missing", "NotFoundError");
+    });
+    const bad = fileHandle();
+    bad.handle.createWritable.mockRejectedValueOnce(new Error("disk"));
+    dir.getFileHandle.mockImplementationOnce(async () => bad.handle);
+    await expect(openSink({ name: "a.txt", size: 1, mime: "" }, { dir })).rejects.toThrow("disk");
+    expect(dir.removeEntry).toHaveBeenCalledWith("a.txt");
+    expect(files.size).toBe(0);
+  });
+
+  it("without a directory handle a batch file goes to memory, not the save picker", async () => {
+    const picker = vi.fn();
+    const { link } = stubBrowser(picker);
+    const sink = await openSink({ name: "a.txt", size: 1, mime: "" }, { dir: null });
+    await sink.write(Uint8Array.of(1));
+    await sink.close();
+    expect(picker).not.toHaveBeenCalled();
+    expect(link.click).toHaveBeenCalled();
+  });
+});

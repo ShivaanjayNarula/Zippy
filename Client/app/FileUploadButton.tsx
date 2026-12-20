@@ -7,16 +7,19 @@ type fileUploadBtn = {
   inputRef: any;
   handleFileChange: any;
   uploadBtn: any;
+  disabled?: boolean;
 };
 const FileUploadBtn = ({
   inputRef,
   handleFileChange,
   uploadBtn,
+  disabled,
 }: fileUploadBtn) => {
   return (
     <>
       <Input
         type="file"
+        multiple
         style={{ display: "none" }}
         ref={inputRef}
         onChange={(e) => handleFileChange(e)}
@@ -24,10 +27,11 @@ const FileUploadBtn = ({
       <Button
         type="button"
         onClick={uploadBtn}
+        disabled={disabled}
         className=" flex gap-x-2"
       >
         <File size={15} />
-        Select File
+        Select files
       </Button>
     </>
   );

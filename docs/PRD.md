@@ -57,8 +57,8 @@ Users want something that works in any modern browser, needs no account, and kee
 | US-7 | user | chat with my peer while connected | we can coordinate | ✅ Shipped |
 | US-8 | user | end the connection | I control the session | ✅ Shipped (Terminate) |
 | US-9 | user | switch light/dark theme | I can read the page comfortably | ✅ Shipped |
-| US-10 | user | send several files or a folder at once | I don't repeat the flow per file | ⏳ Planned ([3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue)) |
-| US-11 | user | drag and drop files | sending is faster | ⏳ Planned ([3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue)) |
+| US-10 | user | send several files or a folder at once | I don't repeat the flow per file | ✅ 3.1 A ([3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue)); folders: 3.1 B |
+| US-11 | user | drag and drop files | sending is faster | ✅ 3.1 A ([3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue)); folders: 3.1 B |
 | US-12 | user | pause, resume or cancel an in-progress transfer | I can stop a mistake or free up bandwidth | ⏳ Planned ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) |
 | US-13 | user | see a clear error when a token is wrong or the peer is offline | I'm not left with a spinner | ✅ Done ([2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)) |
 | US-14 | user | send to someone on another network | location doesn't matter | ⚠️ Partial: depends on TURN, fixed by [1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) |
@@ -114,7 +114,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | FR-23 | Both sides compute SHA-256; receiver shows "verified ✓" or an error | — | ✅ 1.4 |
 | FR-24 | Peers use STUN, plus TURN as a fallback with credentials from the server; both sides use the same config | — | ✅ 1.5 (static TURN credentials from env; short-lived with 4.4) |
 | FR-25 | Signaling errors (unknown peer, bad input, rate limit) reach the user within 1 s; a request the callee ignores times out after ~30 s | — | ✅ 2.4; rate limit ✅ 2.5 |
-| FR-26 | Several files or a folder can be queued; each has its own progress and verification | FR-8 | 3.1 |
+| FR-26 | Several files or a folder can be queued; each has its own progress and verification | FR-8 | ✅ 3.1 A (folders: 3.1 B) |
 | FR-27 | Pause, resume and cancel from either side; resume from the last confirmed byte after a dropped connection while both tabs stay open | — | 3.2 |
 | FR-28 | Share link and QR code use the current site's origin and the room code | FR-2 link | ✅ 3.3 (origin; room code is 3.4) |
 | FR-29 | Server issues short room codes `ZIP-XXXX`, unique among live sessions, with a TTL | FR-1, FR-4 | 3.4 |

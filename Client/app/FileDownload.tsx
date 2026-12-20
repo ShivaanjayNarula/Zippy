@@ -17,7 +17,7 @@ type fileDownloadProps = {
 
 const UNITS = ["B", "KB", "MB", "GB", "TB"];
 
-function formatSize(bytes: number): string {
+export function formatSize(bytes: number): string {
   let value = bytes;
   let unit = 0;
   while (value >= 1024 && unit < UNITS.length - 1) {

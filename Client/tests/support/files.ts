@@ -42,3 +42,16 @@ export async function sha256OfStream(stream: Readable): Promise<string> {
   for await (const chunk of stream) hash.update(chunk as Buffer);
   return hash.digest("hex");
 }
+
+/** `count` small files with distinct names and random sizes (1 to 64 KiB), cached like randomFile. */
+export async function smallFiles(count: number): Promise<TestFile[]> {
+  const dir = join(DIR, "small");
+  mkdirSync(dir, { recursive: true });
+  return Array.from({ length: count }, (_, i) => {
+    const name = `small-${String(i).padStart(3, "0")}.bin`;
+    const path = join(dir, name);
+    if (!existsSync(path)) writeFileSync(path, randomBytes(1024 + ((i * 7919) % (63 * 1024))));
+    const data = readFileSync(path);
+    return { path, name, bytes: data.length, sha256: createHash("sha256").update(data).digest("hex") };
+  });
+}

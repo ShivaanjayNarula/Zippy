@@ -307,6 +307,8 @@ All Phase 3 items use the framed protocol from Phase 1 ([API.md §7](./API.md#7-
 ### 3.1 Multiple files and folders, with a queue
 `feature` `client` · Depends on 1.3 · Issue [#14](https://github.com/ShivaanjayNarula/Zippy/issues/14)
 
+**Status:** Part A ✅ done (several files and drag and drop, a queue with one file in flight, one-click batch accept; protocol v5, [API.md §3](./API.md#3-webrtc-data-channel-protocol)); part B (folders) open.
+
 Select several files, a whole folder (`webkitdirectory`), or drag and drop. Transfers run one after another from a queue; each file has its own `fileId`, offer/accept, progress and hash. Folder transfers keep relative paths (written into a picked directory with `showDirectoryPicker` where supported).
 
 Accept-all can't open one save picker per file, because each picker needs its own user gesture. Chromium opens one `showDirectoryPicker()` for the whole batch; other browsers get one service-worker download per file (the browser may ask once to allow multiple downloads). Zip streaming is out of scope.
