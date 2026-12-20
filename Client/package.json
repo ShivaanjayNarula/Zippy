@@ -12,7 +12,8 @@
     "e2e": "playwright test --project=e2e --project=e2e-firefox",
     "test": "vitest run",
     "knip": "knip",
-    "dup": "jscpd"
+    "dup": "jscpd",
+    "bundle:report": "node scripts/bundle-report.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.2",

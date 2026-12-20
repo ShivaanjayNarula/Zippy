@@ -11,9 +11,14 @@ import {
 
 import { Input } from "@/components/ui/input";
 import { Link2, Share } from "lucide-react";
-import { QRCodeSVG } from "qrcode.react";
+import dynamic from "next/dynamic";
 import { copyText } from "./copyText";
 import { useTheme } from "next-themes";
+
+const QRCodeSVG = dynamic(
+  () => import("qrcode.react").then((m) => m.QRCodeSVG),
+  { ssr: false, loading: () => <div className="h-32 w-32" /> },
+);
 
 // Single source for share links. ROADMAP 3.3 (#16) switches this to window.location.origin.
 const SHARE_BASE_URL = "https://zippy-iota.vercel.app";

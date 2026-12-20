@@ -11,6 +11,7 @@ How fast Zippy moves a file between two browsers, and how much memory that takes
 | [After 1.4](#after-14) | SHA-256 check on both sides: hash worker, `file-end` digest, `file-verified` (protocol v4; base `338eaba`) | ✅ Recorded 2026-12-15 |
 | [After Phase 1](#after-phase-1) | `main` at `172a4cd`, after [1.3–1.4](./ROADMAP.md#-phase-1-fix-the-transfer-engine) | ✅ Recorded 2026-12-17 |
 | [After 1.5](#after-15) | ICE from the server (STUN, TURN from env) and trickle; new **Connect** column (`0f1058d` base) | ✅ Recorded 2026-12-18 |
+| [Bundle size (5.6)](#bundle-size-56) | Lazy landing effects and star backgrounds, lazy QR, static title under low motion; first-load JS and render counts (`741ce45` base) | ✅ Recorded 2026-12-20 |
 
 ---
 
@@ -281,3 +282,30 @@ The first pass ran the two variants one after the other, 10 runs each per size. 
 - **Memory is noisy and not a clear regression.** The first pass showed a higher peak after (about 124 → 180 MiB). In the A/B, the sender peak was 86 → 112 MiB and the receiver peak 94 → 93 MiB, and single runs ranged from 28 to 131 MiB on both sides. The data does not show a memory change from the 1.5 code.
 - **1 MB** transfers are dominated by setup. They take 0.4 s in both variants, and the file is delivered in the same time.
 - **Caveats:** one machine, STUN only, so no relay path was measured. Cross-network connect time and TURN speed are not measured here (C7, manual).
+
+## Bundle size (5.6)
+
+First-load JS for `/` and `/share`, uncompressed, from Next's `.next/diagnostics/route-bundle-stats.json` (`firstLoadUncompressedJsBytes`). Base `741ce45` (before 5.6) and the 5.6 branch at `002af42` (the fix round `f562c0d` adds about 0.1 KB to `/`; `/share` is unchanged). Changes: lazy landing effects and star backgrounds (`next/dynamic`, `ssr: false`), lazy QR code, and the navbar animation loaded lazily, with a static fallback under low motion ([5.6](./ROADMAP.md#56-bundle-and-render-performance)).
+
+| Route | Before (B) | After (B) | Change |
+|---|---|---|---|
+| `/` | 784,350 | 534,749 | -31.8% |
+| `/share` | 860,733 | 740,007 | -14.0% |
+| `/_not-found` | 633,547 | 530,519 | -16.3% |
+
+Run it after a production build:
+
+```bash
+cd Client && npm run build && npm run bundle:report
+```
+
+The script prints a table (also written to the CI job summary) and exits non-zero if `/share` is more than 10% over its entry in [`Client/bundle-budget.json`](../Client/bundle-budget.json). Budget: `{ "/": 534749, "/share": 740007 }`. CI runs it on every PR and on pushes to `main`, after the client build. To accept a larger `/share` bundle, raise the budget in the same PR. The diff is the note the reviewer reads.
+
+**React render counts (C3).** `next dev`, a 100 MB transfer, a DevTools hook counting fiber commits with work performed. The progress store keeps per-chunk updates out of React state:
+
+| Component | Sender commits | Receiver commits |
+|---|---|---|
+| `ShareCard` (offer sent to saved) | +3 (11 → 14) | +4 (10 → 14) |
+| `TransferProgress` | 418 | 322 |
+
+`ShareCard` re-renders only on state changes around the transfer, not per chunk. Progress updates stay in the small `TransferProgress` component.
