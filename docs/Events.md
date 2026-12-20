@@ -223,6 +223,8 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 | Theme toggle | `ThemeButton` | Switches light/dark |
 | Landing page load (`/`) | `page.tsx` | One `no-cors` `fetch` to `NEXT_PUBLIC_SOCKET_SERVER_URL` to wake the server; no UI, errors ignored |
 | Socket not connected 2 s after mount, or disconnected while `socket.active` | `SocketProvider` | Shows the loading toast "Waking up the server…" (bottom-center, id `waking-server`); dismissed on `connect` or unmount |
+| `visibilitychange` to visible (3.7) | `useKeepAlive` (`lib/useKeepAlive.ts`) | Re-requests the screen wake lock, only while a transfer is active and no lock is held; the browser drops the lock when the page is hidden |
+| `beforeunload` (3.7) | `useKeepAlive` | Asks the browser's standard leave prompt (`preventDefault()`, `returnValue = ""`), only while a transfer is active: sender from sending the offer until done, declined or disconnected; receiver from Accept until done. Idle pages never prompt |
 
 ### Toast inventory (all react-hot-toast)
 

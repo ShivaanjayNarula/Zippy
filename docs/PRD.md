@@ -70,7 +70,7 @@ Users want something that works in any modern browser, needs no account, and kee
 | US-20 | user | see speed and time remaining | I know how long to wait | ✅ Done ([3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining)) |
 | US-21 | phone user | install Zippy on my home screen | it feels like an app | ⏳ Planned, optional ([3.6](./ROADMAP.md#36-pwa-optional)) |
 | US-22 | privacy-conscious user | see a safety code that matches my peer's | I can detect someone sitting between us | ⏳ Planned ([3.8](./ROADMAP.md#38-safety-code)) |
-| US-23 | phone user | keep my screen awake, and be warned before closing, during a transfer | a long transfer doesn't die halfway | ⏳ Planned ([3.7](./ROADMAP.md#37-keep-transfers-alive)) |
+| US-23 | phone user | keep my screen awake, and be warned before closing, during a transfer | a long transfer doesn't die halfway | ✅ 3.7 (Android 1 GB check pending user) ([3.7](./ROADMAP.md#37-keep-transfers-alive)) |
 | US-24 | receiver | decline a request, and have new callers told I'm busy while connected | nobody can take over my session | ✅ 3.9 (Decline button; busy while connected, calling or prompting) |
 
 ## 6. Functional requirements
@@ -120,7 +120,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | FR-29 | Server issues short room codes `ZIP-XXXX`, unique among live sessions, with a TTL | FR-1, FR-4 | 3.4 |
 | FR-30 | Progress shows transfer speed and time remaining | FR-10 | ✅ 3.5 |
 | FR-31 | Installable as a PWA (optional) | — | 3.6 |
-| FR-32 | During a transfer the screen stays awake where supported, and leaving the page asks for confirmation | — | 3.7 |
+| FR-32 | During a transfer the screen stays awake where supported, and leaving the page asks for confirmation | — | ✅ 3.7 (Android 1 GB check pending user) |
 | FR-33 | Both sides show the same safety code (≥ 64 bits, e.g. six words) derived from the connection's DTLS fingerprints | — | 3.8 |
 | FR-34 | The callee can decline a request; a callee that is connected or already prompting declines new requests as busy; the caller is told within 1 s | FR-5 | ✅ 3.9 |
 | FR-35 | Pages send security headers; `/share` can't be framed | — | ✅ 2.8 |
