@@ -431,6 +431,8 @@ const ShareCard = () => {
       abortIncoming();
       downloadProgress.reset();
       setawaitingAccept(false);
+      sendingRef.current = false;
+      setfileSending(false);
       setsentVerified(false);
       outgoingRef.current?.wake?.();
       setcurrentConnection(false);

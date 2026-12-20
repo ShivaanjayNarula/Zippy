@@ -146,4 +146,17 @@ describe("startKeepAlive", () => {
     await flush();
     expect(s.release).toHaveBeenCalledTimes(1);
   });
+
+  it("visible while the first request is pending starts no second request; cleanup releases the late lock", async () => {
+    const s = fakeSentinel();
+    let resolve!: (v: unknown) => void;
+    const request = withWakeLock(() => new Promise((r) => (resolve = r)));
+    const stop = startKeepAlive();
+    doc.emit("visibilitychange");
+    expect(request).toHaveBeenCalledTimes(1);
+    stop();
+    resolve(s);
+    await flush();
+    expect(s.release).toHaveBeenCalledTimes(1);
+  });
 });

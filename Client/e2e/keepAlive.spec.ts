@@ -25,7 +25,7 @@ async function midTransfer(browser: Browser, baseURL: string) {
   return { a, b };
 }
 
-const BIG_MB = 300;
+const BIG_MB = 100;
 
 /** Closes the page with beforeunload handlers running; resolves to the dialog type, or null if the page just closed. */
 async function closeAndWatch(share: SharePage): Promise<string | null> {
@@ -37,7 +37,7 @@ async function closeAndWatch(share: SharePage): Promise<string | null> {
   return outcome;
 }
 
-test("sender: closing mid-transfer raises beforeunload", async ({ browser, baseURL }) => {
+test("sender: closing mid-transfer raises beforeunload", { tag: "@firefox" }, async ({ browser, baseURL }) => {
   test.setTimeout(240_000);
   const { a, b } = await midTransfer(browser, baseURL!);
 
@@ -45,7 +45,7 @@ test("sender: closing mid-transfer raises beforeunload", async ({ browser, baseU
   await Promise.all([a.close(), b.close()]);
 });
 
-test("receiver: closing after Accept mid-transfer raises beforeunload", async ({ browser, baseURL }) => {
+test("receiver: closing after Accept mid-transfer raises beforeunload", { tag: "@firefox" }, async ({ browser, baseURL }) => {
   test.setTimeout(240_000);
   const { a, b } = await midTransfer(browser, baseURL!);
 
@@ -53,7 +53,17 @@ test("receiver: closing after Accept mid-transfer raises beforeunload", async ({
   await Promise.all([a.close(), b.close()]);
 });
 
-test("no dialog when connected but idle, nor after a transfer is done", async ({ browser, baseURL }) => {
+test("sender: no dialog and upload enabled again after the receiver closes mid-transfer", { tag: "@firefox" }, async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const { a, b } = await midTransfer(browser, baseURL!);
+
+  await b.close();
+  await a.share.waitUntilDisconnected();
+  expect(await closeAndWatch(a.share)).toBeNull();
+  await a.close();
+});
+
+test("no dialog when connected but idle, nor after a transfer is done", { tag: "@firefox" }, async ({ browser, baseURL }) => {
   const [a, b, c, d] = await Promise.all([peer(browser, baseURL!), peer(browser, baseURL!), peer(browser, baseURL!), peer(browser, baseURL!)]);
   await pair(a.share, b.share);
   expect(await closeAndWatch(a.share)).toBeNull();

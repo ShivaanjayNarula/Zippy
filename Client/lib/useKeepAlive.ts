@@ -3,12 +3,15 @@ import { useEffect } from "react";
 export function startKeepAlive(): () => void {
   let sentinel: WakeLockSentinel | null = null;
   let stopped = false;
+  let pending = false;
 
   const acquire = () => {
-    if (!navigator.wakeLock || sentinel) return;
+    if (!navigator.wakeLock || sentinel || pending) return;
+    pending = true;
     navigator.wakeLock
       .request("screen")
       .then((lock) => {
+        pending = false;
         if (stopped) {
           lock.release().catch(() => {});
           return;
@@ -18,7 +21,9 @@ export function startKeepAlive(): () => void {
           if (sentinel === lock) sentinel = null;
         });
       })
-      .catch(() => {});
+      .catch(() => {
+        pending = false;
+      });
   };
   const onVisible = () => {
     if (document.visibilityState === "visible") acquire();
