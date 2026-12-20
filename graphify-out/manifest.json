@@ -12,8 +12,8 @@
     "semantic_hash": ""
   },
   "Client/app/AppToaster.tsx": {
-    "mtime": 1797764387.3472948,
-    "seen": 1797764399.26657,
+    "mtime": 1797764454.594743,
+    "seen": 1797766017.9496891,
     "ast_hash": "ef7c84b4440676cbac92f30d9a3a706b",
     "semantic_hash": ""
   },
@@ -72,9 +72,9 @@
     "semantic_hash": ""
   },
   "Client/app/SocketProvider.tsx": {
-    "mtime": 1797764387.341244,
-    "seen": 1797764399.266582,
-    "ast_hash": "2fc448918c134570706d5d3d4971dc7f",
+    "mtime": 1797765956.2872713,
+    "seen": 1797766017.949701,
+    "ast_hash": "a7885e7f63c9704294da8e003200fe77",
     "semantic_hash": ""
   },
   "Client/app/ThemeButton.tsx": {
@@ -102,8 +102,8 @@
     "semantic_hash": ""
   },
   "Client/app/page.tsx": {
-    "mtime": 1797764387.34069,
-    "seen": 1797764399.2665899,
+    "mtime": 1797764454.595038,
+    "seen": 1797766017.949709,
     "ast_hash": "e2836c07177f7680a61825c7a02e0206",
     "semantic_hash": ""
   },
@@ -276,8 +276,8 @@
     "semantic_hash": ""
   },
   "Client/tests/support/sharePage.ts": {
-    "mtime": 1797764387.341715,
-    "seen": 1797764399.266659,
+    "mtime": 1797764454.5952463,
+    "seen": 1797766017.94978,
     "ast_hash": "da81289af3b672d6689a5fbaf675f0ac",
     "semantic_hash": ""
   },
@@ -813,6 +813,12 @@
     "mtime": 1797764070.1551173,
     "seen": 1797764399.2666602,
     "ast_hash": "26ac6c5d49789cdc625383861c52ca6e",
+    "semantic_hash": ""
+  },
+  "Client/e2e/wakeServer.spec.ts": {
+    "mtime": 1797765956.2875814,
+    "seen": 1797766017.949753,
+    "ast_hash": "ac3841b081c16a75161bc1e3566b893d",
     "semantic_hash": ""
   },
   "Client/package-lock.json": {
