@@ -67,7 +67,7 @@ Users want something that works in any modern browser, needs no account, and kee
 | US-17 | receiver | accept or decline each incoming file, and choose where it's saved | I stay in control of my disk | ✅ 1.3 (accept or decline each file; the save picker chooses the location in Chromium, the browser's download folder elsewhere) |
 | US-18 | user | have a transfer continue after a brief network drop | I don't restart a 2 GB file at 90% | ⏳ Planned ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) |
 | US-19 | user | pair with a short code like `ZIP-7K4Q` | I can read it aloud or type it on a phone | ⏳ Planned ([3.4](./ROADMAP.md#34-short-room-codes)) |
-| US-20 | user | see speed and time remaining | I know how long to wait | ⏳ Planned ([3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining)) |
+| US-20 | user | see speed and time remaining | I know how long to wait | ✅ Done ([3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining)) |
 | US-21 | phone user | install Zippy on my home screen | it feels like an app | ⏳ Planned, optional ([3.6](./ROADMAP.md#36-pwa-optional)) |
 | US-22 | privacy-conscious user | see a safety code that matches my peer's | I can detect someone sitting between us | ⏳ Planned ([3.8](./ROADMAP.md#38-safety-code)) |
 | US-23 | phone user | keep my screen awake, and be warned before closing, during a transfer | a long transfer doesn't die halfway | ⏳ Planned ([3.7](./ROADMAP.md#37-keep-transfers-alive)) |
@@ -118,7 +118,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | FR-27 | Pause, resume and cancel from either side; resume from the last confirmed byte after a dropped connection while both tabs stay open | — | 3.2 |
 | FR-28 | Share link and QR code use the current site's origin and the room code | FR-2 link | ✅ 3.3 (origin; room code is 3.4) |
 | FR-29 | Server issues short room codes `ZIP-XXXX`, unique among live sessions, with a TTL | FR-1, FR-4 | 3.4 |
-| FR-30 | Progress shows transfer speed and time remaining | FR-10 | 3.5 |
+| FR-30 | Progress shows transfer speed and time remaining | FR-10 | ✅ 3.5 |
 | FR-31 | Installable as a PWA (optional) | — | 3.6 |
 | FR-32 | During a transfer the screen stays awake where supported, and leaving the page asks for confirmation | — | 3.7 |
 | FR-33 | Both sides show the same safety code (≥ 64 bits, e.g. six words) derived from the connection's DTLS fingerprints | — | 3.8 |
