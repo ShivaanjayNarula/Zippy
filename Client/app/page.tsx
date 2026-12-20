@@ -1,5 +1,5 @@
 "use client";
-import React from "react";
+import React, { useEffect } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useLowMotion } from "@/lib/useLowMotion";
@@ -63,6 +63,11 @@ function StaticHeadline() {
 
 const Home = () => {
   const lowMotion = useLowMotion();
+  useEffect(() => {
+    // Wake the Render free-tier server while the visitor reads the page.
+    const url = process.env.NEXT_PUBLIC_SOCKET_SERVER_URL;
+    if (url) fetch(url, { mode: "no-cors" }).catch(() => {});
+  }, []);
 
   return (
     <div className="flex flex-col items-center justify-center overflow-hidden h-[40rem]">

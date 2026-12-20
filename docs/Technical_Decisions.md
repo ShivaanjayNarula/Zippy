@@ -192,7 +192,7 @@ Last updated: 2026-12-20.
 
 **Consequences.**
 - ➕ Each part runs on a platform that suits it, and both are free.
-- ➖ Render's free plan sleeps when idle, causing a multi-second cold start. A toast warns users on every page load.
+- ➖ Render's free plan sleeps when idle, causing a multi-second cold start. The landing page wakes the server early, and `/share` shows a waking toast only when the connection takes over 2 s (5.7).
 - ➖ Two deploys must stay in sync: CORS origins in the server, and the server URL in the client env.
 - ➖ The container ran `nodemon` (a dev tool) as its start command until 2.1, which made it run `node dist/Server/src/index.js`. Health check and graceful shutdown are done in [ROADMAP 2.7](./ROADMAP.md#27-health-check-graceful-shutdown-production-start).
 - The image is pinned to `node:24-alpine`, not a moving tag ([ADR-021](#adr-021-runtime-and-framework-versions)).

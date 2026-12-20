@@ -271,7 +271,7 @@ const {
 | Incoming file ends with fewer bytes than its offer | Toast "File transfer was incomplete"; no download |
 | Received bytes don't match `sha256` | Receiver toast "The file arrived damaged and was deleted"; sink aborted, `file-verified` with `ok: false` sent. Sender toast "<partner> received a damaged file" |
 | A v0.1 peer (no `hello`) | Nothing shown; its frames are ignored |
-| Server asleep (Render cold start) | Socket connects late; token shows loading dots until `connect` |
+| Server asleep (Render cold start) | Landing page wakes it early (5.7). Socket connects late; if not connected after 2 s, the loading toast "Waking up the server…" shows and is dismissed on `connect`. No toast when the server forces a disconnect (`socket.active` is false) |
 
 Planned code `CODE_EXPIRED` (3.4) is in [§7.2](#72-socketio-v2).
 

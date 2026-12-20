@@ -55,7 +55,7 @@ Zippy/
 │   │   ├── page.tsx            Landing page "/"
 │   │   ├── share/page.tsx      "/share" route: wraps Share in <SocketProvider> + Suspense
 │   │   ├── SocketProvider.tsx  Socket context provider: socket.io client, userId, shared peer
-│   │   ├── AppToaster.tsx      The single react-hot-toast outlet + Render cold-start notice
+│   │   ├── AppToaster.tsx      The single react-hot-toast outlet
 │   │   ├── Share.tsx           Share page layout: ShareCard + Chat + background effects
 │   │   ├── ShareCard.tsx       Core logic: signaling, file send/receive (peer setup is in lib/transfer/peer.ts)
 │   │   ├── Chat.tsx            Text chat over the data channel
@@ -90,7 +90,7 @@ Zippy/
 ### Component tree for `/share`
 
 ```
-RootLayout (ThemeProvider, Navbar, AppToaster: react-hot-toast outlet + cold-start notice)
+RootLayout (ThemeProvider, Navbar, AppToaster: react-hot-toast outlet)
 └── share/page.tsx
     └── <Suspense>                    required because ShareCard calls useSearchParams()
         └── <SocketProvider>          SocketContext: { socket, userId, peerState, setpeerState, ... }
@@ -200,10 +200,10 @@ The wire format is done ([1.1](./ROADMAP.md#11-send-raw-bytes-not-json)): frame 
 | Part | Host | Evidence in repo |
 |---|---|---|
 | Client | Vercel | Live at `https://zippy-iota.vercel.app`. Share links use it ([ShareLink.tsx](../Client/app/ShareLink.tsx#L19), [B15](./ROADMAP.md#bugs-found-in-code-review)); [ROADMAP 3.3](./ROADMAP.md#33-qr-code-and-share-link-fixes) builds them from `window.location.origin` |
-| Server | Render.com free plan, Docker | Toast text in [AppToaster.tsx](../Client/app/AppToaster.tsx); [Dockerfile](../Server/Dockerfile) exposes 8000 |
+| Server | Render.com free plan, Docker | Waking toast in [SocketProvider.tsx](../Client/app/SocketProvider.tsx#L28); landing page wake-up in [page.tsx](../Client/app/page.tsx#L66-L71); [Dockerfile](../Server/Dockerfile) exposes 8000 |
 | STUN/TURN | Server: `stun:stun.l.google.com:19302` plus TURN from env (`TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`), handed out by `ice-servers`. Client: no ICE config in the bundle; one `createPeer()` for both sides ([peer.ts](../Client/lib/transfer/peer.ts#L12-L13)) | [config.ts](../Server/src/config.ts#L1-L21) |
 
-Render's free plan sleeps idle services, so the first socket connection after idle can take several seconds. The app warns about this with a toast on load. Render checks `/health` (Health Check Path, set after the 2.7 merge) and sends `SIGTERM` to the old instance on each deploy; traffic moves only once the new instance answers.
+Render's free plan sleeps idle services, so the first socket connection after idle can take several seconds. The landing page sends one request to wake the server while the visitor reads it, and `/share` shows "Waking up the server…" only if the socket hasn't connected within 2 s ([ROADMAP 5.7](./ROADMAP.md#57-wake-the-server-early)). Render checks `/health` (Health Check Path, set after the 2.7 merge) and sends `SIGTERM` to the old instance on each deploy; traffic moves only once the new instance answers.
 
 ### Configuration
 

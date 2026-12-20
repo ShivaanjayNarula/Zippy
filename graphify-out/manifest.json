@@ -6,16 +6,16 @@
     "semantic_hash": "0a0ef578e59e2bb38c69f1dcb49a0e1a"
   },
   ".github/workflows/ci.yml": {
-    "mtime": 1797720830.2271264,
-    "seen": 1797720879.991554,
+    "mtime": 1797764070.1522615,
+    "seen": 1797764399.266567,
     "ast_hash": "2f2f2da11298fffa4c5c35ba691b500d",
     "semantic_hash": ""
   },
   "Client/app/AppToaster.tsx": {
-    "mtime": 1796499242.5947356,
-    "seen": 1796679939.2625768,
-    "ast_hash": "96c548ee6e3f66d53a8d8e25102ce7dd",
-    "semantic_hash": "96c548ee6e3f66d53a8d8e25102ce7dd"
+    "mtime": 1797764454.594743,
+    "seen": 1797766017.9496891,
+    "ast_hash": "ef7c84b4440676cbac92f30d9a3a706b",
+    "semantic_hash": ""
   },
   "Client/app/Chat.tsx": {
     "mtime": 1796969418.600236,
@@ -48,14 +48,14 @@
     "semantic_hash": "ae29fb18fb054db4690976cb4e8d8679"
   },
   "Client/app/Navbar.tsx": {
-    "mtime": 1797757737.78191,
-    "seen": 1797757750.017198,
+    "mtime": 1797764070.1529214,
+    "seen": 1797764399.266578,
     "ast_hash": "d43441cc39ac6ad0b9a137a2946ab49e",
     "semantic_hash": ""
   },
   "Client/app/Share.tsx": {
-    "mtime": 1797720818.6147447,
-    "seen": 1797720879.9915662,
+    "mtime": 1797764070.153166,
+    "seen": 1797764399.266579,
     "ast_hash": "4b05cf7c3753ef53c725288c1c533986",
     "semantic_hash": ""
   },
@@ -66,15 +66,15 @@
     "semantic_hash": ""
   },
   "Client/app/ShareLink.tsx": {
-    "mtime": 1797720827.5859969,
-    "seen": 1797720879.9915688,
+    "mtime": 1797764070.1533885,
+    "seen": 1797764399.266581,
     "ast_hash": "1dfc4d53350b16bc0e88abec504577df",
     "semantic_hash": ""
   },
   "Client/app/SocketProvider.tsx": {
-    "mtime": 1797704375.256767,
-    "seen": 1797704804.894327,
-    "ast_hash": "37cae29d5f6dc95f4e3e1c6db68bae65",
+    "mtime": 1797765956.2872713,
+    "seen": 1797766017.949701,
+    "ast_hash": "a7885e7f63c9704294da8e003200fe77",
     "semantic_hash": ""
   },
   "Client/app/ThemeButton.tsx": {
@@ -102,9 +102,9 @@
     "semantic_hash": ""
   },
   "Client/app/page.tsx": {
-    "mtime": 1797720819.9430454,
-    "seen": 1797720879.991578,
-    "ast_hash": "bea13328869782b9abc81a537111984a",
+    "mtime": 1797764454.595038,
+    "seen": 1797766017.949709,
+    "ast_hash": "e2836c07177f7680a61825c7a02e0206",
     "semantic_hash": ""
   },
   "Client/app/share/page.tsx": {
@@ -240,8 +240,8 @@
     "semantic_hash": ""
   },
   "Client/package.json": {
-    "mtime": 1797720827.6061544,
-    "seen": 1797720879.991633,
+    "mtime": 1797764070.1546645,
+    "seen": 1797764399.266647,
     "ast_hash": "d345e535a7344b40304e2dc846099dd4",
     "semantic_hash": ""
   },
@@ -276,9 +276,9 @@
     "semantic_hash": ""
   },
   "Client/tests/support/sharePage.ts": {
-    "mtime": 1797633472.658152,
-    "seen": 1797688971.3028228,
-    "ast_hash": "8063caf8f11ae9a2b43b2a0d9b3ba7fa",
+    "mtime": 1797764454.5952463,
+    "seen": 1797766017.94978,
+    "ast_hash": "da81289af3b672d6689a5fbaf675f0ac",
     "semantic_hash": ""
   },
   "Client/tsconfig.json": {
@@ -306,9 +306,9 @@
     "semantic_hash": "568fe33228692e85543530ce376f695f"
   },
   "CLAUDE.md": {
-    "mtime": 1797719291.2372234,
-    "seen": 1797720879.991677,
-    "ast_hash": "61af597b157a2d0facd884f5abe8e25f",
+    "mtime": 1797764070.1526167,
+    "seen": 1797764399.266691,
+    "ast_hash": "ecbc60e6cb609f365e8b424500a34eb8",
     "semantic_hash": ""
   },
   "Client/README.md": {
@@ -342,15 +342,15 @@
     "semantic_hash": ""
   },
   "docs/Architecture.md": {
-    "mtime": 1797719291.2397623,
-    "seen": 1797720879.9917,
-    "ast_hash": "d9e5bc5f3cc2c31b741becd9e448c110",
+    "mtime": 1797764070.1555357,
+    "seen": 1797764399.2667131,
+    "ast_hash": "3d00ba519d5bd3012d91f46d8b19102c",
     "semantic_hash": ""
   },
   "docs/Benchmarks.md": {
-    "mtime": 1797633472.6647613,
-    "seen": 1797688971.302869,
-    "ast_hash": "4705bb67dd08a952b712ef7767ed91c1",
+    "mtime": 1797764070.155865,
+    "seen": 1797764399.266714,
+    "ast_hash": "025af97ec7f8222981408f4307342f7a",
     "semantic_hash": ""
   },
   "docs/Database.md": {
@@ -366,15 +366,15 @@
     "semantic_hash": ""
   },
   "docs/PRD.md": {
-    "mtime": 1797719291.2401333,
-    "seen": 1797720879.9917052,
-    "ast_hash": "10b05e17d23cdaae5546b62a58bc06b8",
+    "mtime": 1797764070.1561835,
+    "seen": 1797764399.266717,
+    "ast_hash": "0c3f34f7d05f546399b3320bb9e3a63c",
     "semantic_hash": ""
   },
   "docs/ROADMAP.md": {
-    "mtime": 1797719291.2406073,
-    "seen": 1797720879.9917061,
-    "ast_hash": "6b9be4a230243090a97e97fa124b7dce",
+    "mtime": 1797764070.1566787,
+    "seen": 1797764399.266718,
+    "ast_hash": "f0eb484c066f55d04fe016c826b7bc60",
     "semantic_hash": ""
   },
   "docs/Technical_Decisions.md": {
@@ -780,20 +780,20 @@
     "semantic_hash": ""
   },
   "Client/bundle-budget.json": {
-    "mtime": 1797720873.2821813,
-    "seen": 1797720879.9916,
+    "mtime": 1797764070.154069,
+    "seen": 1797764399.266612,
     "ast_hash": "ccec57f95af6e18cd69826b719913a59",
     "semantic_hash": ""
   },
   "Client/lib/useLowMotion.ts": {
-    "mtime": 1797720818.596113,
-    "seen": 1797720879.99163,
+    "mtime": 1797764070.1545007,
+    "seen": 1797764399.266643,
     "ast_hash": "293f53729c204ba0072843751917cdf0",
     "semantic_hash": ""
   },
   "Client/scripts/bundle-report.mjs": {
-    "mtime": 1797757737.7821105,
-    "seen": 1797757750.0172741,
+    "mtime": 1797764070.1548953,
+    "seen": 1797764399.266651,
     "ast_hash": "0a4b50d6b78bb0b2ad233bdd3a3c139b",
     "semantic_hash": ""
   },
@@ -804,15 +804,21 @@
     "semantic_hash": ""
   },
   "Client/e2e/lowMotion.spec.ts": {
-    "mtime": 1797720931.6229641,
-    "seen": 1797757750.0172539,
-    "ast_hash": "4a2efa583a090e604ef6f4e3c86d3732",
+    "mtime": 1797764070.1543124,
+    "seen": 1797764399.2666318,
+    "ast_hash": "f33f220f049763bfdb113fa0b8f116bd",
     "semantic_hash": ""
   },
   "Client/tests/unit/bundleReport.test.ts": {
-    "mtime": 1797720925.480324,
-    "seen": 1797757750.017283,
-    "ast_hash": "92b16b4089fc16cc2720559007d3296d",
+    "mtime": 1797764070.1551173,
+    "seen": 1797764399.2666602,
+    "ast_hash": "26ac6c5d49789cdc625383861c52ca6e",
+    "semantic_hash": ""
+  },
+  "Client/e2e/wakeServer.spec.ts": {
+    "mtime": 1797765956.2875814,
+    "seen": 1797766017.949753,
+    "ast_hash": "ac3841b081c16a75161bc1e3566b893d",
     "semantic_hash": ""
   },
   "Client/package-lock.json": {

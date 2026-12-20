@@ -216,13 +216,14 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 | `Enter` in "Peer's Token" | `ShareCard` form `onSubmit` | Same as **Connect** (no page reload); ignored while connected |
 | `⌘K` / `Ctrl+K` | `Chat` | Focuses chat input |
 | Theme toggle | `ThemeButton` | Switches light/dark |
-| App load | `AppToaster` (layout) | Shows the "backend hosted on Render free plan" notice once (fixed toast id) |
+| Landing page load (`/`) | `page.tsx` | One `no-cors` `fetch` to `NEXT_PUBLIC_SOCKET_SERVER_URL` to wake the server; no UI, errors ignored |
+| Socket not connected 2 s after mount, or disconnected while `socket.active` | `SocketProvider` | Shows the loading toast "Waking up the server…" (bottom-center, id `waking-server`); dismissed on `connect` or unmount |
 
 ### Toast inventory (all react-hot-toast)
 
 | Message | Type | Trigger |
 |---|---|---|
-| 📌 The backend is hosted on Render's free plan… | default, 8 s | Every page load |
+| Waking up the server… | loading, bottom-center | Socket not connected 2 s after mount, or after a disconnect while `socket.active`; dismissed on connect |
 | Token copied / Link copied | success | Copy actions, after the write resolves |
 | Couldn't copy the token / Couldn't copy the link | error | Copy actions when `navigator.clipboard` is unavailable (non-secure origin) or the write fails |
 | That's your own token | error | Connect with your own token |
