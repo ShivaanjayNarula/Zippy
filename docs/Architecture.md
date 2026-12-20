@@ -117,6 +117,10 @@ RootLayout (ThemeProvider, Navbar, AppToaster: react-hot-toast outlet)
 
 The landing effects (`SparklesCore`, `BackgroundBeams`, `TypewriterEffectSmooth`), the `/share` star backgrounds, the navbar `LettersPullUp` and the QR code are loaded with `next/dynamic` and `ssr: false`, so they are not in the first-load JS of pages that do not use them. `/share` imports no landing effects. `Client/lib/useLowMotion.ts` decides when effects are skipped: `prefers-reduced-motion`, Save-Data, `deviceMemory` at most 4, or `hardwareConcurrency` at most 4. The server snapshot is `true`, so the server render and hydration both use the static fallback. Measured sizes are in [Benchmarks.md](./Benchmarks.md#bundle-size-56).
 
+### Keep-alive during transfers (3.7)
+
+`Client/lib/useKeepAlive.ts` holds a screen wake lock and the leave prompt while a transfer is active. `startKeepAlive()` requests the lock, re-requests it on `visibilitychange` to visible, and adds `beforeunload`; it returns a cleanup that releases all three. `useKeepAlive(active)` wraps it in one effect, called once in `ShareCard` with a derived boolean (sender `fileSending`, receiver `opening` or `receiving`). Without `navigator.wakeLock` only the leave prompt is set. Events: [Events.md §5](./Events.md#5-dom--ui-events).
+
 ## 4. Backend (Server)
 
 **Stack:** Node.js 24 (`node:24-alpine` in Docker), TypeScript (strict, `tsc` to `dist/`), Express 4, Socket.io 4.8, `cors`, `dotenv`. `createServer()` in [server.ts](../Server/src/server.ts) builds the HTTP server, Socket.io and the handlers without listening; [index.ts](../Server/src/index.ts) reads `PORT` and listens. Event names and payload types come from [shared/protocol.ts](../shared/protocol.ts).

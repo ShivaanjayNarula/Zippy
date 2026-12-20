@@ -34,6 +34,7 @@ import FileDownload, { type IncomingPhase } from "./FileDownload";
 import ShareLink, { ShareQr } from "./ShareLink";
 import { copyText } from "./copyText";
 import { useSearchParams } from "next/navigation";
+import { useKeepAlive } from "@/lib/useKeepAlive";
 import { LoadingDots } from "@/components/ui/dots";
 import { EyeCatchingButton_v1 } from "@/components/ui/shimmerButton";
 import type Peer from "simple-peer";
@@ -86,6 +87,7 @@ const ShareCard = () => {
     phase: IncomingPhase;
   } | null>(null);
   const searchParams = useSearchParams();
+  useKeepAlive(fileSending || incomingView?.phase === "opening" || incomingView?.phase === "receiving");
 
   const [showContent, setShowContent] = useState(false);
 
@@ -429,6 +431,8 @@ const ShareCard = () => {
       abortIncoming();
       downloadProgress.reset();
       setawaitingAccept(false);
+      sendingRef.current = false;
+      setfileSending(false);
       setsentVerified(false);
       outgoingRef.current?.wake?.();
       setcurrentConnection(false);
