@@ -7,6 +7,7 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import toast from "react-hot-toast";
 import { io, type Socket } from "socket.io-client";
 import type { ClientToServerEvents, ServerToClientEvents } from "@shared/protocol";
 import type { PeerConnection } from "@/lib/transfer/peer";
@@ -24,6 +25,9 @@ export const useSocket = () => {
   return socket;
 };
 
+const WAKING_TOAST_ID = "waking-server";
+const WAKING_DELAY_MS = 2000;
+
 export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
   const socket = useMemo(() => {
     return io(String(process.env.NEXT_PUBLIC_SOCKET_SERVER_URL), {
@@ -31,8 +35,27 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     });
   }, []);
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(
+        () => toast.loading("Waking up the server…", { id: WAKING_TOAST_ID }),
+        WAKING_DELAY_MS,
+      );
+    };
+    const onConnect = () => {
+      clearTimeout(timer);
+      toast.dismiss(WAKING_TOAST_ID);
+    };
+    socket.on("connect", onConnect);
+    socket.on("disconnect", arm);
+    arm();
     socket.connect();
     return () => {
+      clearTimeout(timer);
+      toast.dismiss(WAKING_TOAST_ID);
+      socket.off("connect", onConnect);
+      socket.off("disconnect", arm);
       socket.disconnect();
     };
   }, [socket]);

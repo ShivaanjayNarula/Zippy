@@ -59,8 +59,6 @@ export class SharePage {
 
   /** Leave /share by client-side navigation (Navbar home link), so React unmount cleanup runs. */
   async goHome() {
-    // The cold-start toast can cover the link; hovering it pauses its timer, so wait it out before the mouse moves there.
-    await expect(this.page.getByText(/hosted on Render's free plan/)).toBeHidden({ timeout: 15_000 });
     await this.page.getByRole("link", { name: /^Z\s*i\s*p\s*p\s*y$/ }).click();
     await this.page.waitForURL((url) => url.pathname === "/");
   }
