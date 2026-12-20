@@ -197,6 +197,8 @@ What this design implies:
 - The sender also waits for acks: it pauses while more than 8 MiB is unacknowledged, so a slow disk slows the sender too.
 - The receiver hashes the bytes as they arrive and compares its digest with the sender's `sha256` after the last write ([1.4](./ROADMAP.md#14-sha-256-integrity-check), done). A mismatch deletes the file and is reported on both sides; the sender's success toast waits for `file-verified`.
 
+Several files (3.1 A, done) are a queue of single-file transfers in the same pipeline. `runQueue` in `lib/transfer/batch.ts` sends one file at a time, waits for its `file-verified` (or `file-reject`) and then offers the next one. Each file has its own `fileId`, hash and progress. The offers carry a `batchId`, `batchCount` and `batchBytes`, so the receiver shows one card ("Accept all" / "Decline") in `app/BatchDownload.tsx`; later offers of that batch are accepted inside the agreed count and bytes only. The ack window and the one-file-in-flight memory bound are unchanged. Folders (3.1 B) will add relative paths.
+
 The wire format is done ([1.1](./ROADMAP.md#11-send-raw-bytes-not-json)): frame overhead is one byte per 16 383 bytes, and progress counts bytes. The rest of the target pipeline is in [§9.2](#92-transfer-pipeline).
 
 ## 7. Deployment topology

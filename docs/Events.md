@@ -163,14 +163,16 @@ sequenceDiagram
 | Frame | Receiver handling (`ShareCard.handleFrame` / `receiveData`) | UI effect |
 |---|---|---|
 | `0x02` data | Ignored unless an accepted file is open and the bytes fit within `size`; written to the sink in order | Download bar advances (throttled store) |
-| `hello` | `v` ≠ 4 → toast, connection destroyed | Mismatch toast |
-| `file-offer` | Records the offer; no sink yet | Accept / Decline card with the name and size |
+| `hello` | `v` ≠ 5 → toast, connection destroyed | Mismatch toast |
+| `file-offer` | Records the offer; no sink yet. With batch fields (3.1 A): the first offer of a batch shows the batch card; a later offer of the accepted batch is accepted at once if it is within `batchCount` and `batchBytes` and the batch is not finished, otherwise `file-reject` is sent | Accept / Decline card with the name and size (the batch card for a batch's first file: "Accept all" / "Decline"); auto-accepted files show no card |
 | `file-end` | Ignored unless `fileId` matches the open file. Short by bytes: incomplete toast. Otherwise the digest is compared with `sha256`: equal closes the sink and sends the final `ack` and `file-verified {ok: true}`; different aborts the sink and sends `file-verified {ok: false}` | "Received · verified ✓" and "File received successfully", or the damaged-file toast |
 | `chat` | Handled by `Chat` | Appends bubble on the left |
 
 Sender-side handling of the receiver's replies (`handleFrame`): `file-accept` starts the data loop, `file-reject` stops it (toast "<partner> declined the file" before data, "<partner> stopped the transfer" during), and `ack` raises the acknowledged count that the sender waits on. `file-verified` sets the result the sender waits on: `ok: true` gives the success toast and "Sent · verified ✓", `ok: false` gives "<partner> received a damaged file".
 
-Sender-side UI events during upload: `fileSending` is true from the offer until the transfer ends; `awaitingAccept` shows "Waiting for <partner> to accept…" until `file-accept` or `file-reject`; `uploadProgress` is updated per data frame and set to 100 once `file-verified` arrives with `ok: true`, then the "Sended file successfully" toast follows.
+Sender-side UI events during upload: `fileSending` is true from the offer until the transfer ends; `awaitingAccept` shows "Waiting for <partner> to accept…" until `file-accept` or `file-reject`; `uploadProgress` is updated per data frame and set to 100 once `file-verified` arrives with `ok: true`, then the "Sended file successfully" toast follows (single files only).
+
+Batches (3.1 A): the sender's queue (`runQueue` in `lib/transfer/batch.ts`) sends one file at a time and keeps a status per file (queued, sending, verified, failed) for the list under the card. A declined first file, or a lost connection, marks the rest failed. When every file is verified the sender shows "Sent N files successfully". The receiver's batch card (`BatchDownload`) shows "Receiving i of N: name" with the progress bar, then the summary "N received, verified ✓", or "X of N received, K failed". Those are text in the card, not toasts; each received file still shows "File received successfully".
 
 ---
 
@@ -212,8 +214,9 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 | Click **Connect** | `ShareCard` | Own token → toast "That's your own token" (no call); otherwise validate length is 10, then `callUser()` (`startPeer(true)`) |
 | Click "Click here to connect to …" | `ShareCard` footer | `acceptUser()` (`startPeer(false)`) |
 | Click **Terminate** | `ShareCard` | `peerRef.current.destroy()` → `close` on both sides |
-| Click **Select File** | `FileUploadButton` | Opens hidden `<input type="file">` |
-| File chosen | `FileUploadButton` | `setfileUpload(e.target.files)` |
+| Click **Select files** | `FileUploadButton` | Opens hidden `<input type="file" multiple>` (3.1 A) |
+| Files chosen | `FileUploadButton` | `setfileUpload(e.target.files)`: adds to the queue |
+| Drop files on the card | `ShareCard` | Adds the files to the queue; ignored before connecting and while a batch is sending (3.1 A) |
 | Click upload icon | `FileUpload` | `handleWebRTCUpload()`; button disabled unless connected and idle |
 | Click **Accept** (`aria-label` "Accept file") | `FileDownload` → `ShareCard` | Opens the sink (save picker first); sends `file-accept`, or `file-reject` if the picker is cancelled |
 | Click **Decline** ("Decline file") | `FileDownload` → `ShareCard` | Sends `file-reject`; hides the offer |
@@ -245,7 +248,8 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 | <id> is busy | error | Caller: server `declined` with `reason: "busy"`; the call stops at once (3.9). The callee shows no toast for an automatic busy |
 | Successful connection with <id> | success | Both sides: peer `connect` (data channel open) |
 | <id> disconnected | error | Peer `close` |
-| The other side runs a different version of Zippy. Please reload the page. | error | `hello` with `v` ≠ 4; connection ended |
+| The other side runs a different version of Zippy. Please reload the page. | error | `hello` with `v` ≠ 5; connection ended |
+| Sent N files successfully | success | Sender: every file of a batch verified (single files use "Sended file successfully") |
 | File transfer was incomplete | error | `file-end` arrives with fewer bytes than the offer; sink aborted, partial file removed |
 | The file arrived damaged and was deleted | error | Receiver: digest ≠ `sha256` at `file-end`; sink aborted (file removed), `file-verified` with `ok: false` sent |
 | Could not verify the file | error | Receiver: the hash worker fails at `file-end`; sink aborted, `file-reject` sent |
@@ -293,7 +297,7 @@ Resume only works while both tabs stay open.
 |---|---|---|
 | Incoming `file-offer` | Show file name, size, Accept / Decline | 1.3 (done) |
 | Accept file | Open save picker (or service worker), send `file-accept` | 1.3 (done) |
-| Drop files or a folder on the card | Add to the send queue | 3.1 |
+| Drop files on the card | Add to the send queue | 3.1 A (done). Folders: 3.1 B |
 | Pause / Resume / Cancel buttons | Send the control message | 3.2 |
 | `file-verified` / local hash check | Show "verified ✓" or an error | 1.4 (done) |
 | Socket `error` | Toast with a readable message per `code`; stop spinners | 2.4 |

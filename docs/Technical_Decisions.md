@@ -23,7 +23,7 @@ Last updated: 2026-12-20.
 | [012](#adr-012-explicit-accept-before-connecting) | Explicit accept before connecting | Accepted |
 | [013](#adr-013-binary-frames-with-a-typed-control-envelope) | Binary frames with a typed control envelope | Accepted (1.1) |
 | [014](#adr-014-sender-backpressure) | Sender backpressure | Accepted (1.2) |
-| [015](#adr-015-stream-received-files-to-disk) | Stream received files to disk | Accepted (1.3) |
+| [015](#adr-015-stream-received-files-to-disk) | Stream received files to disk | Accepted (1.3; batch folder and downloads outcome, 3.1 A) |
 | [016](#adr-016-incremental-sha-256-integrity-check) | Incremental SHA-256 integrity check | **Proposed** (1.4) |
 | [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) | ICE configuration from the server, and trickle ICE | Accepted (1.5) |
 | [018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs) | Server hardening: TypeScript, validation, rate limits, structured logs | Accepted (2.1–2.7) |
@@ -306,6 +306,8 @@ Last updated: 2026-12-20.
 - Sink order: File System Access save picker, then the service worker, then an in-memory Blob up to 500 MB. With neither of the first two, a larger file is declined with the toast "This browser can't save files this large".
 - `ack` every 1 MiB written (`ACK_BYTES`). The sender pauses while more than 8 MiB is unacknowledged (`MAX_UNACKED_BYTES`). Protocol version 3, from the accept step (`file-accept`, `file-reject`).
 - Measured (Chrome, FSA stub): receiver peak +24, +85 and +144 MiB for 100 MB, 1 GB and 4 GB. Bounded, not flat. The Firefox 4 GB run completes, but its memory growth could not be separated from Playwright's own download capture. A real-Firefox run is open in [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21). Numbers: [Benchmarks.md](./Benchmarks.md#after-13).
+
+**Outcome (3.1 A).** A batch of files asks for one folder, not one save dialog per file. Chromium: one `showDirectoryPicker({ mode: "readwrite" })` per batch (read-only access would prompt again without a user click and fail); each file is created in that folder, and a name already there gets " (1)", " (2)" and so on. Other browsers: one service-worker download per file, started without a click. Firefox may ask once to allow multiple downloads; that prompt can outlast the service-worker sink's 60 s stall timeout, so that file fails (known limit). A memory-only browser keeps the in-memory sink per file (≤ 500 MB each). The batch rules (first decline ends the batch, auto-accept within `batchCount` and `batchBytes`) are in [API.md §3](./API.md#3-webrtc-data-channel-protocol).
 
 ---
 
