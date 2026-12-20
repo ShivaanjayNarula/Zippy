@@ -31,7 +31,7 @@ import { downloadProgress, uploadProgress } from "@/lib/transfer/progress";
 import FileUpload from "./FileUpload";
 import FileUploadBtn from "./FileUploadButton";
 import FileDownload, { type IncomingPhase } from "./FileDownload";
-import ShareLink from "./ShareLink";
+import ShareLink, { ShareQr } from "./ShareLink";
 import { copyText } from "./copyText";
 import { useSearchParams } from "next/navigation";
 import { LoadingDots } from "@/components/ui/dots";
@@ -611,6 +611,7 @@ const ShareCard = () => {
                   </Button>
                   <ShareLink userCode={userId} />
                 </div>
+                {userId && <ShareQr userCode={userId} size={176} className="hidden md:grid self-center rounded-md border mt-2" />}
               </div>
 
               <div className="flex flex-col gap-y-1">

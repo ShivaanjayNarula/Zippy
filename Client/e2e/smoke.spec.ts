@@ -391,9 +391,9 @@ test("one corrupted byte is caught on the service-worker path", { tag: "@firefox
   await sendCorruptedAndExpectDamage(a, b, await randomFile(1));
 });
 
-test("share dialog link points at the live domain with the token", async ({ unpairedPeers: { a } }) => {
+test("share dialog link points at the page origin with the token", async ({ unpairedPeers: { a } }) => {
   const token = await a.token();
-  expect(await a.shareLink()).toBe(`https://zippy-iota.vercel.app/share?code=${token}`);
+  expect(await a.shareLink()).toBe(`${new URL(a.page.url()).origin}/share?code=${token}`);
 });
 
 test("connecting to an unknown token shows one error within 1 s and stops the spinner (2.4)", async ({ unpairedPeers: { a } }) => {

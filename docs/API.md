@@ -234,7 +234,7 @@ Receiver rules:
 | `/share` | [app/share/page.tsx](../Client/app/share/page.tsx) | Sharing UI |
 | `/share?code=<token>` | same | Pre-fills "Peer's Token" with `<token>`. The user still clicks **Connect** |
 
-Share links and QR codes have the form `https://zippy-iota.vercel.app/share?code=<token>` ([ShareLink.tsx](../Client/app/ShareLink.tsx#L19)); see [ROADMAP B15](./ROADMAP.md#bugs-found-in-code-review).
+Share links and QR codes have the form `<page origin>/share?code=<token>`. Since 3.3 the origin is the page's own `window.location.origin` ([ShareLink.tsx](../Client/app/ShareLink.tsx#L26)), so a preview or local build links to itself. Before 3.3 it was always `https://zippy-iota.vercel.app` ([ROADMAP B15](./ROADMAP.md#bugs-found-in-code-review)).
 
 ---
 
