@@ -37,7 +37,7 @@ export const ShareQr = ({ userCode, size, className }: { userCode: string; size:
     <div
       role="img"
       aria-label="QR code for your share link"
-      className={className}
+      className={`grid place-items-center ${className ?? ""}`}
       style={{ width: size + 16, height: size + 16 }}
     >
       <QRCodeSVG value={shareUrl} size={size} bgColor="#ffffff" fgColor="#000000" level="M" marginSize={4} />
@@ -92,7 +92,7 @@ const ShareLink = ({ userCode }: { userCode: string }) => {
                 >
                   <Link2 className="h-4 w-4" />
                 </Button>
-                {typeof navigator !== "undefined" && "share" in navigator && (
+                {typeof navigator !== "undefined" && typeof navigator.share === "function" && (
                   <Button
                     type="button"
                     aria-label="Share via…"

@@ -611,7 +611,7 @@ const ShareCard = () => {
                   </Button>
                   <ShareLink userCode={userId} />
                 </div>
-                {userId && <ShareQr userCode={userId} size={176} className="hidden md:block self-center rounded-md border mt-2" />}
+                {userId && <ShareQr userCode={userId} size={176} className="hidden md:grid self-center rounded-md border mt-2" />}
               </div>
 
               <div className="flex flex-col gap-y-1">

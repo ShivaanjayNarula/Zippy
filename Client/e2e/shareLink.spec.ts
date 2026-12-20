@@ -12,12 +12,16 @@ async function open(page: Page) {
 }
 
 /** Replaces navigator.share (or removes it) before the page loads; calls land in window.__shared. */
-async function stubShare(page: Page, mode: "ok" | "abort" | "fail" | "none") {
+async function stubShare(page: Page, mode: "ok" | "abort" | "fail" | "none" | "undefined") {
   await page.addInitScript((m) => {
     const w = window as unknown as { __shared: unknown[] };
     w.__shared = [];
     if (m === "none") {
       delete (Navigator.prototype as unknown as { share?: unknown }).share;
+      return;
+    }
+    if (m === "undefined") {
+      Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
       return;
     }
     Object.defineProperty(navigator, "share", {
@@ -45,6 +49,10 @@ test("desktop: the card shows the QR, with no hydration errors", async ({ page }
   const box = await qr.boundingBox();
   expect(box!.width).toBeGreaterThanOrEqual(176);
   await expect(qr.locator("svg")).toBeVisible();
+  const wrap = (await qr.boundingBox())!;
+  const inner = (await qr.locator("svg").boundingBox())!;
+  expect(Math.abs(inner.x - wrap.x - (wrap.x + wrap.width - inner.x - inner.width))).toBeLessThanOrEqual(1);
+  expect(Math.abs(inner.y - wrap.y - (wrap.y + wrap.height - inner.y - inner.height))).toBeLessThanOrEqual(1);
   expect(await share.shareLink()).toBe(`${new URL(page.url()).origin}/share?code=${token}`);
   expect(errors).toEqual([]);
 });
@@ -103,13 +111,18 @@ test("another share error falls back to copying the link", async ({ page, contex
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
 });
 
-test("no navigator.share: no share button", async ({ page }) => {
-  await stubShare(page, "none");
-  const share = await open(page);
-  await share.shareLink();
-  await expect(page.getByRole("button", { name: "Copy link" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Share via…" })).toHaveCount(0);
-});
+for (const [mode, title] of [
+  ["none", "no navigator.share"],
+  ["undefined", "navigator.share present but undefined"],
+] as const) {
+  test(`${title}: no share button`, async ({ page }) => {
+    await stubShare(page, mode);
+    const share = await open(page);
+    await share.shareLink();
+    await expect(page.getByRole("button", { name: "Copy link" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Share via…" })).toHaveCount(0);
+  });
+}
 
 test("/share?code=X pre-fills the peer token", async ({ page }) => {
   await page.goto("/share?code=abcDEF1234");
