@@ -65,3 +65,28 @@ test("after the partner leaves, a new call to the survivor is not busy", async (
   await expect(c.share.page.getByText(`${b.token} is busy`)).toHaveCount(0);
   await Promise.all([b.close(), c.close()]);
 });
+
+test("stale prompt (caller gone > 30 s) is replaced by a new caller, not answered busy", async ({ browser, baseURL }) => {
+  const [a, b, c] = await Promise.all([peer(browser, baseURL!), peer(browser, baseURL!), peer(browser, baseURL!)]);
+  await a.share.connectTo(b.token);
+  await expect(prompt(b.share)).toContainText(a.token, { timeout: 30_000 });
+  await a.close();
+  await b.share.page.waitForTimeout(31_000);
+  await c.share.connectTo(b.token);
+  await expect(prompt(b.share)).toContainText(c.token, { timeout: 30_000 });
+  await expect(c.share.page.getByText(`${b.token} is busy`)).toHaveCount(0);
+  await b.share.acceptIncoming();
+  await Promise.all([c.share.waitUntilConnected(b.token), b.share.waitUntilConnected(c.token)]);
+  await Promise.all([b.close(), c.close()]);
+});
+
+test("after Decline the token box is empty and Decline is centred under connect", async ({ browser, baseURL }) => {
+  const [a, b] = await Promise.all([peer(browser, baseURL!), peer(browser, baseURL!)]);
+  await a.share.connectTo(b.token);
+  await expect(prompt(b.share)).toBeVisible({ timeout: 30_000 });
+  const [p, d] = await Promise.all([prompt(b.share).boundingBox(), declineConnection(b.share).boundingBox()]);
+  expect(Math.abs(p!.x + p!.width / 2 - (d!.x + d!.width / 2))).toBeLessThanOrEqual(2);
+  await declineConnection(b.share).click();
+  await expect(b.share.page.getByLabel("Peer's Token")).toHaveValue("");
+  await Promise.all([a.close(), b.close()]);
+});

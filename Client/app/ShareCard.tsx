@@ -44,6 +44,7 @@ type PendingOffer = {
   offer: Peer.SignalData;
   queue: Peer.SignalData[];
   claimed: boolean;
+  at: number;
   connection?: PeerConnection;
 };
 
@@ -159,11 +160,11 @@ const ShareCard = () => {
       if (signal.type === "offer") {
         const pending = pendingSignals.current;
         const live = peerRef.current && !peerRef.current.peer.destroyed;
-        if (live || calledId.current || (pending && (pending.from !== data.from || pending.claimed))) {
+        if (live || calledId.current || (pending && (pending.claimed || Date.now() - pending.at <= CALL_TIMEOUT_MS) && (pending.from !== data.from || pending.claimed))) {
           userDetails.socket.emit("decline", { to: data.from, reason: "busy" });
           return;
         }
-        pendingSignals.current = { from: data.from, offer: signal, queue: [], claimed: false };
+        pendingSignals.current = { from: data.from, offer: signal, queue: [], claimed: false, at: Date.now() };
         setacceptCaller(true);
         setsignalingData(data);
         setpartnerId(data.from);
@@ -473,6 +474,7 @@ const ShareCard = () => {
     userDetails.socket.emit("decline", { to: pending.from, reason: "declined" });
     pendingSignals.current = null;
     setacceptCaller(false);
+    setpartnerId("");
   };
 
   const handleConnectionMaking = () => {
@@ -732,7 +734,7 @@ const ShareCard = () => {
         </CardContent>
         {acceptCaller ? (
           <CardFooter className="flex justify-center">
-            <div>
+            <div className="flex flex-col items-center gap-2">
               <EyeCatchingButton_v1 onClick={acceptUser}>
                 Click here to connect to {signalingData.from}
               </EyeCatchingButton_v1>
