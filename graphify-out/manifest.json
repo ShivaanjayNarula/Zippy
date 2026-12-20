@@ -48,9 +48,9 @@
     "semantic_hash": "ae29fb18fb054db4690976cb4e8d8679"
   },
   "Client/app/Navbar.tsx": {
-    "mtime": 1797720865.96432,
-    "seen": 1797720879.991565,
-    "ast_hash": "ce36b00cde5cc5a5d2e9f71ab6d618bd",
+    "mtime": 1797757737.78191,
+    "seen": 1797757750.017198,
+    "ast_hash": "d43441cc39ac6ad0b9a137a2946ab49e",
     "semantic_hash": ""
   },
   "Client/app/Share.tsx": {
@@ -792,15 +792,27 @@
     "semantic_hash": ""
   },
   "Client/scripts/bundle-report.mjs": {
-    "mtime": 1797720827.590366,
-    "seen": 1797720879.991638,
-    "ast_hash": "fd7207073b8d659dc1e25647b2066a52",
+    "mtime": 1797757737.7821105,
+    "seen": 1797757750.0172741,
+    "ast_hash": "0a4b50d6b78bb0b2ad233bdd3a3c139b",
     "semantic_hash": ""
   },
   "Client/tests/unit/nextConfig.test.ts": {
     "mtime": 1797719291.2392998,
     "seen": 1797720879.991647,
     "ast_hash": "0aa9d3f6d5fcef06beb7f1f07c309f77",
+    "semantic_hash": ""
+  },
+  "Client/e2e/lowMotion.spec.ts": {
+    "mtime": 1797720931.6229641,
+    "seen": 1797757750.0172539,
+    "ast_hash": "4a2efa583a090e604ef6f4e3c86d3732",
+    "semantic_hash": ""
+  },
+  "Client/tests/unit/bundleReport.test.ts": {
+    "mtime": 1797720925.480324,
+    "seen": 1797757750.017283,
+    "ast_hash": "92b16b4089fc16cc2720559007d3296d",
     "semantic_hash": ""
   },
   "Client/package-lock.json": {
