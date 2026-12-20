@@ -10,6 +10,8 @@ export const EVENTS = {
   signaling: "signaling",
   callAccepted: "callAccepted",
   iceServers: "ice-servers",
+  decline: "decline",
+  declined: "declined",
 } as const;
 
 export interface IceServer {
@@ -53,6 +55,18 @@ export interface SendSignalPayload {
   to: string;
 }
 
+export type DeclineReason = "declined" | "busy";
+
+export interface DeclinePayload {
+  to: string;
+  reason: DeclineReason;
+}
+
+export interface DeclinedPayload {
+  from: string;
+  reason: DeclineReason;
+}
+
 export interface AcceptSignalPayload {
   signalData: unknown;
   to: string;
@@ -65,6 +79,7 @@ export type CallAcceptedPayload = AcceptSignalPayload;
 export interface ClientToServerEvents {
   [EVENTS.details]: (data: DetailsPayload) => void;
   [EVENTS.signal]: (data: SignalPayload) => void;
+  [EVENTS.decline]: (data: DeclinePayload) => void;
   [EVENTS.sendSignal]: (data: SendSignalPayload) => void;
   [EVENTS.acceptSignal]: (data: AcceptSignalPayload) => void;
   [EVENTS.iceServers]: (ack: (response: IceServersResponse) => void) => void;
@@ -72,6 +87,7 @@ export interface ClientToServerEvents {
 
 export interface ServerToClientEvents {
   [EVENTS.signal]: (data: IncomingSignalPayload) => void;
+  [EVENTS.declined]: (data: DeclinedPayload) => void;
   [EVENTS.error]: (data: ErrorPayload) => void;
   [EVENTS.signaling]: (data: SignalingPayload) => void;
   [EVENTS.callAccepted]: (data: CallAcceptedPayload) => void;

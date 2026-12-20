@@ -117,6 +117,20 @@ socket.timeout(5000).emitWithAck("ice-servers"): Promise<{
 - Client timeout 5 s. With no ack (old server, slow cold start), the client builds the peer with no ICE config, so simple-peer's default STUN applies.
 - Implemented in [server.ts](../Server/src/server.ts#L76-L85); client call in [ShareCard.tsx](../Client/app/ShareCard.tsx#L383-L387).
 
+#### `decline`
+
+The callee refuses a request ([3.9](./ROADMAP.md#39-decline-and-busy)). Sent when the user clicks Decline (`reason: "declined"`), or automatically when the callee is already connected, calling someone or showing another caller's prompt (`reason: "busy"`).
+
+```ts
+socket.emit("decline", {
+  to: string,                  // the caller's token
+  reason: "declined" | "busy",
+});
+```
+
+- Server effect: sends `declined {from, reason}` to the socket that owns `to` ([server.ts#L157-L160](../Server/src/server.ts#L157-L160)). `from` is always the sender's registered token.
+- Errors, sent only to the sender as `error` with `event: "decline"`: `INVALID_PAYLOAD` when the sender has no token yet, `to` is not a valid id, or `reason` is neither value. An offline `to` is dropped silently (no `PEER_NOT_FOUND`): the callee can do nothing about it.
+
 #### `signal`
 
 The caller's offer and each ICE candidate, and the callee's answer and each candidate. One event for both directions. It replaces `send-signal` and `accept-signal` (2.4).
@@ -133,7 +147,7 @@ socket.emit("signal", {
 
 #### Rate limits (2.5)
 
-- Per socket, for `details`, `signal`, `send-signal` and `accept-signal`: a token bucket of 100 events, refilled at 20 per second (`SIGNAL_BUCKET_SIZE` and `SIGNAL_REFILL_PER_SECOND` in [config.ts#L23-L24](../Server/src/config.ts#L23-L24), bucket in [rateLimit.ts](../Server/src/rateLimit.ts)). An event over the limit is dropped: not relayed, no ack. The sender gets one `error` with `code: "RATE_LIMITED"` and `event` set to the event name per streak of drops; the next accepted event ends the streak. After 50 dropped events in a row (`MAX_CONSECUTIVE_DROPS`, [config.ts#L25](../Server/src/config.ts#L25)) the server disconnects the socket. The bucket lives in the socket's connection closure, so it is freed on disconnect.
+- Per socket, for `details`, `signal`, `decline`, `send-signal` and `accept-signal`: a token bucket of 100 events, refilled at 20 per second (`SIGNAL_BUCKET_SIZE` and `SIGNAL_REFILL_PER_SECOND` in [config.ts#L23-L24](../Server/src/config.ts#L23-L24), bucket in [rateLimit.ts](../Server/src/rateLimit.ts)). An event over the limit is dropped: not relayed, no ack. The sender gets one `error` with `code: "RATE_LIMITED"` and `event` set to the event name per streak of drops; the next accepted event ends the streak. After 50 dropped events in a row (`MAX_CONSECUTIVE_DROPS`, [config.ts#L25](../Server/src/config.ts#L25)) the server disconnects the socket. The bucket lives in the socket's connection closure, so it is freed on disconnect.
 - Per IP: at most 50 live sockets per client address (`MAX_SOCKETS_PER_IP`, [config.ts#L26](../Server/src/config.ts#L26)). The 51st connection gets `error` with `code: "RATE_LIMITED"` and `event: "connection"`, then is disconnected at once. The address is the first `X-Forwarded-For` entry when `TRUST_PROXY=1` (set on Render), else the socket address ([server.ts#L62-L63](../Server/src/server.ts#L62-L63)). The header can be faked, so this cap is best effort; the per-socket limit is the real guard.
 - `ice-servers` has its own limit (above) and never sends `error`.
 
@@ -156,10 +170,21 @@ socket.on("signal", (data: {
 ```
 
 Client behaviour ([ShareCard.tsx#L155-L172](../Client/app/ShareCard.tsx#L155-L172)), routed by `from`:
-- An offer (`data.type === "offer"`) from anyone shows the prompt "Click here to connect to …", stores it as pending and sets the partner token to `from`. A later offer replaces the pending one.
+- An offer (`data.type === "offer"`) is answered at once with `decline {reason: "busy"}` and changes nothing else when the user is connected, is calling someone, or already shows a prompt from another caller ([3.9](./ROADMAP.md#39-decline-and-busy)). Otherwise it shows the prompt "Click here to connect to …" (with a Decline button, which sends `decline {reason: "declined"}`), stores it as pending and sets the partner token to `from`. A repeat offer from the same caller replaces an unclaimed prompt, and any offer replaces an unclaimed prompt older than 30 s.
 - Other messages from the pending caller are queued and fed to the peer after Accept. A candidate never re-opens the prompt.
 - A message from the partner the user called goes to the caller's peer and stops the call timer.
 - Anything else is ignored.
+
+#### `declined`
+
+```ts
+socket.on("declined", (data: {
+  from: string;     // the callee's token
+  reason: "declined" | "busy";
+}) => { ... });
+```
+
+Sent only to the caller's socket when the callee sends `decline` ([3.9](./ROADMAP.md#39-decline-and-busy)). Client behaviour ([ShareCard.tsx#L183-L187](../Client/app/ShareCard.tsx#L183-L188)): ignored unless `from` is the partner being called. Otherwise the caller shows the toast "<id> declined" or "<id> is busy", stops the call timer and spinner, and gives up the call at once.
 
 #### `error`
 
@@ -296,7 +321,7 @@ The client (Vercel) and server (Render) deploy separately, so **the server must 
 | `details` | `{ uniqueId, secret }` | 2.4 ✅ | `socketId` is ignored; the server uses `socket.id`. `secret` is a random value generated once per page. A token owned by another live socket is refused with `TOKEN_TAKEN`, **unless the secret matches** (the same page reconnecting before the server noticed the old socket drop). Replaced by `register` in 3.4 |
 | `register` | `{}` | [3.4](./ROADMAP.md#34-short-room-codes) | Server replies `registered` with a short code |
 | `signal` | `{ to: string, data: SignalData }` | 2.4 ✅ | Renames `send-signal` and `accept-signal`. Payloads and trickle behaviour are already current ([§2](#2-socketio-api)); only the name changes |
-| `decline` | `{ to: string, reason: "declined" \| "busy" }` | [3.9](./ROADMAP.md#39-decline-and-busy) | Callee refuses an incoming request. A callee that is already connected, or already showing a prompt, sends `busy` automatically |
+| `decline` | `{ to: string, reason: "declined" \| "busy" }` | 3.9 ✅ | Callee refuses an incoming request ([§2](#2-socketio-api)). A callee that is already connected, calling someone, or showing another caller's prompt sends `busy` automatically |
 
 **Server → Client**
 
@@ -305,7 +330,7 @@ The client (Vercel) and server (Render) deploy separately, so **the server must 
 | `registered` | `{ code: "ZIP-XXXX", expiresAt: number }` | Room code for this socket |
 | `signal` | `{ from: string, data: SignalData }` | Done in 2.4. Replaces `signaling` and `callAccepted`. The client shows the incoming-connection prompt only when `data.type === "offer"`; it queues other messages for that peer until the user accepts |
 | `error` | `{ code: ErrorCode, message: string, event?: string }` | Done in 2.4. Sent instead of failing silently |
-| `declined` | `{ from: string, reason: "declined" \| "busy" }` | Relayed `decline` ([3.9](./ROADMAP.md#39-decline-and-busy)); the caller stops its spinner and shows why |
+| `declined` | `{ from: string, reason: "declined" \| "busy" }` | 3.9 ✅ Relayed `decline` ([§2](#2-socketio-api)); the caller stops its spinner and shows why |
 
 **Error codes**
 

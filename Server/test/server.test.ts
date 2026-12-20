@@ -709,3 +709,63 @@ describe("rate limiting (2.5)", () => {
     });
   });
 });
+
+describe("decline (3.9)", () => {
+  type Err = { code: string; event?: string };
+  const collect = (c: Client, ev: string) => {
+    const got: unknown[] = [];
+    (c as Socket).on(ev, (e: unknown) => got.push(e));
+    return got;
+  };
+
+  it.each(["declined", "busy"])("relays %s as declined {from, reason} with from = sender's token", async (reason) => {
+    const a = await client("A");
+    const b = await client("B");
+    const got = new Promise<unknown>((r) => (a as Socket).once("declined", r));
+    (b as Socket).emit("decline", { to: "A", reason });
+    expect(await got).toEqual({ from: "B", reason });
+  });
+
+  it("a reason outside declined/busy is INVALID_PAYLOAD and not relayed", async () => {
+    const a = await client("A");
+    const b = await client("B");
+    const relayed = collect(a, "declined");
+    const errs = collect(b, "error");
+    for (const reason of ["nope", 1, undefined, null]) (b as Socket).emit("decline", { to: "A", reason });
+    await wait(150);
+    expect(relayed).toEqual([]);
+    expect((errs as Err[]).map((e) => [e.code, e.event])).toEqual(Array(4).fill(["INVALID_PAYLOAD", "decline"]));
+  });
+
+  it("a sender with no token yet gets INVALID_PAYLOAD", async () => {
+    const a = await client("A");
+    const anon = await client();
+    const relayed = collect(a, "declined");
+    const errs = collect(anon, "error");
+    (anon as Socket).emit("decline", { to: "A", reason: "busy" });
+    await wait(150);
+    expect(relayed).toEqual([]);
+    expect((errs as Err[])[0]).toMatchObject({ code: "INVALID_PAYLOAD", event: "decline" });
+  });
+
+  it("an offline or unknown target is dropped silently", async () => {
+    const b = await client("B");
+    const errs = collect(b, "error");
+    (b as Socket).emit("decline", { to: "Zzzzzzzzzz", reason: "busy" });
+    await wait(150);
+    expect(errs).toEqual([]);
+    expect(b.connected).toBe(true);
+  });
+
+  it("counts against the per-socket rate limit", async () => {
+    const a = await client("A");
+    const b = await client("B");
+    const errs = collect(b, "error");
+    const relayed = collect(a, "declined");
+    const gone = new Promise<void>((r) => b.on("disconnect", () => r()));
+    for (let i = 0; i < 300; i++) (b as Socket).emit("decline", { to: "A", reason: "busy" });
+    await gone;
+    expect((errs as Err[]).filter((e) => e.code === "RATE_LIMITED")).toMatchObject([{ event: "decline" }]);
+    expect(relayed.length).toBeLessThan(120);
+  });
+});

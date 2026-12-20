@@ -37,13 +37,14 @@ import { useSearchParams } from "next/navigation";
 import { LoadingDots } from "@/components/ui/dots";
 import { EyeCatchingButton_v1 } from "@/components/ui/shimmerButton";
 import type Peer from "simple-peer";
-import type { ErrorCode, ErrorPayload, IncomingSignalPayload, IceServer } from "@shared/protocol";
+import type { DeclinedPayload, ErrorCode, ErrorPayload, IncomingSignalPayload, IceServer } from "@shared/protocol";
 
 type PendingOffer = {
   from: string;
   offer: Peer.SignalData;
   queue: Peer.SignalData[];
   claimed: boolean;
+  at: number;
   connection?: PeerConnection;
 };
 
@@ -157,7 +158,13 @@ const ShareCard = () => {
     const onSignal = (data: IncomingSignalPayload) => {
       const signal = data.data as Peer.SignalData;
       if (signal.type === "offer") {
-        pendingSignals.current = { from: data.from, offer: signal, queue: [], claimed: false };
+        const pending = pendingSignals.current;
+        const live = peerRef.current && !peerRef.current.peer.destroyed;
+        if (live || calledId.current || (pending && (pending.claimed || Date.now() - pending.at <= CALL_TIMEOUT_MS) && (pending.from !== data.from || pending.claimed))) {
+          userDetails.socket.emit("decline", { to: data.from, reason: "busy" });
+          return;
+        }
+        pendingSignals.current = { from: data.from, offer: signal, queue: [], claimed: false, at: Date.now() };
         setacceptCaller(true);
         setsignalingData(data);
         setpartnerId(data.from);
@@ -173,6 +180,11 @@ const ShareCard = () => {
         setterminateCall(true);
       }
     };
+    const onDeclined = (data: DeclinedPayload) => {
+      if (calledId.current !== data.from) return;
+      toast.error(data.reason === "busy" ? `${data.from} is busy` : `${data.from} declined`);
+      giveUpCall();
+    };
     const onError = (err: ErrorPayload) => {
       const message = err.code === "RATE_LIMITED" && err.event === "connection" ? CONNECTION_LIMITED : ERROR_TOASTS[err.code];
       if (!message) return;
@@ -183,6 +195,7 @@ const ShareCard = () => {
     };
     userDetails.socket.on("connect", register);
     userDetails.socket.on("signal", onSignal);
+    userDetails.socket.on("declined", onDeclined);
     userDetails.socket.on("error", onError);
     if (userDetails.socket.connected) register();
 
@@ -193,6 +206,7 @@ const ShareCard = () => {
     return () => {
       userDetails.socket.off("connect", register);
       userDetails.socket.off("signal", onSignal);
+      userDetails.socket.off("declined", onDeclined);
       userDetails.socket.off("error", onError);
       clearTimeout(callTimer.current);
       unmounted.current = true;
@@ -454,6 +468,15 @@ const ShareCard = () => {
     pending.queue.forEach((signal) => connection.peer.signal(signal));
   };
 
+  const declineUser = () => {
+    const pending = pendingSignals.current;
+    if (!pending || pending.claimed) return;
+    userDetails.socket.emit("decline", { to: pending.from, reason: "declined" });
+    pendingSignals.current = null;
+    setacceptCaller(false);
+    setpartnerId("");
+  };
+
   const handleConnectionMaking = () => {
     setisLoading(true);
     if (partnerId === userDetails.userId) {
@@ -711,10 +734,13 @@ const ShareCard = () => {
         </CardContent>
         {acceptCaller ? (
           <CardFooter className="flex justify-center">
-            <div>
+            <div className="flex flex-col items-center gap-2">
               <EyeCatchingButton_v1 onClick={acceptUser}>
                 Click here to connect to {signalingData.from}
               </EyeCatchingButton_v1>
+              <Button variant="outline" aria-label="Decline connection" onClick={declineUser}>
+                Decline
+              </Button>
             </div>
           </CardFooter>
         ) : null}

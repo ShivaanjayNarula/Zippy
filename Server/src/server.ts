@@ -8,7 +8,7 @@ import { logger as defaultLogger } from "./logger.js";
 import { createTokenBucket } from "./rateLimit.js";
 import { isId, isRecord, sameSecret } from "./validate.js";
 import type { Logger } from "pino";
-import type { ClientToServerEvents, ErrorCode, IceServer, ServerToClientEvents } from "../../shared/protocol.js";
+import type { ClientToServerEvents, DeclineReason, ErrorCode, IceServer, ServerToClientEvents } from "../../shared/protocol.js";
 
 const ICE_TTL_SECONDS = 3600;
 const ICE_LIMIT = 10;
@@ -104,15 +104,15 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS, trustProx
     };
 
     // Resolves sender token and live target socket; replies with an error and returns undefined otherwise.
-    const route = (event: string, payload: unknown, dataKey: string) => {
+    const route = (event: string, payload: unknown, dataKey: string, valid: (v: unknown) => boolean = isRecord, silentOffline = false) => {
       const from = userIdMap.get(socket.id);
-      if (from === undefined || !isRecord(payload) || !isId(payload.to) || !isRecord(payload[dataKey])) {
+      if (from === undefined || !isRecord(payload) || !isId(payload.to) || !valid(payload[dataKey])) {
         fail(event, "INVALID_PAYLOAD", "Invalid payload");
         return undefined;
       }
       const target = uniqueIdMap.get(payload.to);
       if (target === undefined || !io.sockets.sockets.has(target)) {
-        fail(event, "PEER_NOT_FOUND", "No one is online with that token");
+        if (!silentOffline) fail(event, "PEER_NOT_FOUND", "No one is online with that token");
         return undefined;
       }
       return { from, to: payload.to, target, data: payload[dataKey] };
@@ -151,6 +151,12 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS, trustProx
     socket.on(EVENTS.signal, limited(EVENTS.signal, (payload) => {
       const r = route(EVENTS.signal, payload, "data");
       if (r) io.to(r.target).emit(EVENTS.signal, { from: r.from, data: r.data });
+    }));
+
+    // An offline target is dropped silently: the callee can do nothing about it.
+    socket.on(EVENTS.decline, limited(EVENTS.decline, (payload) => {
+      const r = route(EVENTS.decline, payload, "reason", (v) => v === "declined" || v === "busy", true);
+      if (r) io.to(r.target).emit(EVENTS.declined, { from: r.from, reason: r.data as DeclineReason });
     }));
 
     // Old event names, kept for one release: old tabs pair with old tabs.

@@ -23,12 +23,14 @@ Payload types are in [API.md](./API.md).
 
 | Event | Direction | Emitted in | Handled in | Used by client? |
 |---|---|---|---|---|
-| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:184](../Client/app/ShareCard.tsx#L184) | ✅ |
-| `details` | C → S | [ShareCard.tsx:152](../Client/app/ShareCard.tsx#L152) | [server.ts:121](../Server/src/server.ts#L121) | ✅ |
+| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:196](../Client/app/ShareCard.tsx#L196) | ✅ |
+| `details` | C → S | [ShareCard.tsx:153](../Client/app/ShareCard.tsx#L153) | [server.ts:121](../Server/src/server.ts#L121) | ✅ |
 | `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:383](../Client/app/ShareCard.tsx#L383) | [server.ts:76](../Server/src/server.ts#L76) | ✅ |
-| `signal` | C → S | [ShareCard.tsx:401](../Client/app/ShareCard.tsx#L401) | [server.ts:151](../Server/src/server.ts#L151) | ✅ |
-| `signal` | S → C | [server.ts:153](../Server/src/server.ts#L153) | [ShareCard.tsx:185](../Client/app/ShareCard.tsx#L185) | ✅ |
-| `error` | S → C | [server.ts:66](../Server/src/server.ts#L66), [server.ts:88](../Server/src/server.ts#L88) | [ShareCard.tsx:176](../Client/app/ShareCard.tsx#L176) | ✅ |
+| `signal` | C → S | [ShareCard.tsx:415](../Client/app/ShareCard.tsx#L415) | [server.ts:151](../Server/src/server.ts#L151) | ✅ |
+| `signal` | S → C | [server.ts:153](../Server/src/server.ts#L153) | [ShareCard.tsx:158](../Client/app/ShareCard.tsx#L158) | ✅ |
+| `decline` | C → S | [ShareCard.tsx:164](../Client/app/ShareCard.tsx#L164) (`busy`), [ShareCard.tsx:474](../Client/app/ShareCard.tsx#L474) (`declined`) | [server.ts:157](../Server/src/server.ts#L157) | ✅ 3.9 |
+| `declined` | S → C | [server.ts:159](../Server/src/server.ts#L159) | [ShareCard.tsx:198](../Client/app/ShareCard.tsx#L198) | ✅ 3.9 |
+| `error` | S → C | [server.ts:66](../Server/src/server.ts#L66), [server.ts:88](../Server/src/server.ts#L88) | [ShareCard.tsx:188](../Client/app/ShareCard.tsx#L188) | ✅ |
 | `send-signal` | C → S (old name) | not sent by the current client | [server.ts:157](../Server/src/server.ts#L157) | Relay only, one release |
 | `signaling` | S → C (old name) | [server.ts:159](../Server/src/server.ts#L159) | not listened to | Relay only, one release |
 | `accept-signal` | C → S (old name) | not sent by the current client | [server.ts:162](../Server/src/server.ts#L162) | Relay only, one release |
@@ -43,6 +45,7 @@ Payload types are in [API.md](./API.md).
 | `connection` (2.5) | `socketsPerIp[ip]` | `socketsPerIp[ip]` +1 after the cap check; the per-socket token bucket and drop counter are created | `error` `RATE_LIMITED` with `event: "connection"` and disconnect when the address already has 50 live sockets (the `ip` is the first `X-Forwarded-For` entry when `TRUST_PROXY=1`, else the socket address) |
 | `ice-servers` | the ICE config from `config.ts` (STUN, plus TURN from env) | per-socket call counter (fixed 60 s window, limit 10) | ack `{ iceServers, ttl }` to the sender; STUN only over the limit |
 | `signal` | `userIdMap[socket.id]` (sender), `uniqueIdMap[to]` | the per-socket token bucket (100 events, refilled 20/s) and drop counter | `signal {from, data}` → target socket (every message, in order); `error` to the sender on bad input or unknown `to`; over the bucket the event is dropped, one `error` `RATE_LIMITED` per streak, disconnect after 50 drops in a row (2.5) |
+| `decline` (3.9) | `userIdMap[socket.id]` (sender), `uniqueIdMap[to]` | the same token bucket and drop counter as `signal` | `declined {from, reason}` → target socket; `error` `INVALID_PAYLOAD` to the sender on bad input or a `reason` other than `declined` or `busy`; an offline `to` is dropped silently; over the bucket as for `signal` |
 | `send-signal`, `accept-signal` (old names) | same as `signal` | the same bucket | `signaling` / `callAccepted` → target socket, same checks and errors; one release |
 | `disconnect` | `userIdMap[socket.id]` | deletes `userIdMap[socket.id]`; deletes `uniqueIdMap[token]` and `secretMap[token]` only if the token still maps to `socket.id`; decrements `socketsPerIp[ip]` (entry deleted at 0) | none |
 
@@ -52,6 +55,7 @@ Payload types are in [API.md](./API.md).
 |---|---|---|
 | `connect` | `ShareCard` mount as `register`, which also runs once on mount if the socket is already connected | `socket.off("connect", register)` in the mount effect cleanup |
 | `signal` | `ShareCard` mount as `onSignal`, routed by `from` | `socket.off("signal", ...)` in the same cleanup |
+| `declined` (3.9) | `ShareCard` mount as `onDeclined`; ignored unless `from` is the partner being called | `socket.off("declined", ...)` in the same cleanup |
 | `error` | `ShareCard` mount as `onError`; one toast per code | `socket.off("error", ...)` in the same cleanup, with the caller's 30 s timer |
 
 ### Pairing sequence
@@ -85,7 +89,7 @@ sequenceDiagram
     B->>A: hello {v:4}
 ```
 
-Only the offer shows the prompt. Messages from other tokens are ignored. An unknown `to` gets `error {code: "PEER_NOT_FOUND"}` at once, and the caller's spinner stops. If the callee never accepts, the caller gives up after 30 s (client timer, `CALL_TIMEOUT_MS`) and shows "<token> didn't answer"; the callee's prompt stays. The callee's `ice-servers` call is made after Accept, so the list is fresh for each peer.
+Only the offer shows the prompt. Messages from other tokens are ignored. A callee that is connected, calling someone, or showing another caller's prompt answers the offer with `decline {reason: "busy"}` at once, and the caller sees "<token> is busy" instead of waiting 30 s. Clicking Decline sends `decline {reason: "declined"}`. Two people who call each other at the same moment both get "busy", since each is calling when the other's offer arrives. An unknown `to` gets `error {code: "PEER_NOT_FOUND"}` at once, and the caller's spinner stops. If the callee never accepts, the caller gives up after 30 s (client timer, `CALL_TIMEOUT_MS`) and shows "<token> didn't answer"; the callee's prompt stays. The callee's `ice-servers` call is made after Accept, so the list is fresh for each peer.
 
 Socket lifecycle: `SocketProvider` connects the socket when `/share` mounts and disconnects it on unmount, so leaving `/share` frees the token on the server ([ROADMAP B13](./ROADMAP.md#bugs-found-in-code-review)). Automatic reconnection after a network drop is unchanged.
 
@@ -235,6 +239,8 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 | Too many requests. Please wait a moment and try again. | error | Server `error` `RATE_LIMITED` for a signaling event (2.5); a caller's spinner stops when it was `signal` |
 | Too many connections from your network. Please try again later. | error | Server `error` `RATE_LIMITED` with `event: "connection"` (2.5); the socket is disconnected, so no token is registered until reload |
 | <id> didn't answer | error | Caller: no Accept within 30 s (2.4); the call is given up |
+| <id> declined | error | Caller: server `declined` with `reason: "declined"`; the call stops at once (3.9). The callee shows no toast |
+| <id> is busy | error | Caller: server `declined` with `reason: "busy"`; the call stops at once (3.9). The callee shows no toast for an automatic busy |
 | Successful connection with <id> | success | Both sides: peer `connect` (data channel open) |
 | <id> disconnected | error | Peer `close` |
 | The other side runs a different version of Zippy. Please reload the page. | error | `hello` with `v` ≠ 4; connection ended |
@@ -258,9 +264,8 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 
 ### 6.1 Decline ([3.9](./ROADMAP.md#39-decline-and-busy))
 
-Planned change to the pairing flow in §1. Trickle, `ice-servers`, the `signal` and `error` events and the 30 s caller timeout are current (2.4).
+> **Done (3.9).** The events are in §1 (`decline`, `declined`), the pairing flow in §1 and the toasts in §5. Queued candidates are dropped when the callee declines. Two people who call each other at the same moment both get "busy".
 
-- If A clicks Decline, or is already connected or showing a prompt, A sends `decline {to: B, reason: "declined" | "busy"}` and B receives `declined {from: A, reason}` ([3.9](./ROADMAP.md#39-decline-and-busy)); queued candidates are dropped.
 
 ### 6.2 File transfer ([ROADMAP 1.1–1.4](./ROADMAP.md#-phase-1-fix-the-transfer-engine))
 
@@ -290,6 +295,6 @@ Resume only works while both tabs stay open.
 | Pause / Resume / Cancel buttons | Send the control message | 3.2 |
 | `file-verified` / local hash check | Show "verified ✓" or an error | 1.4 (done) |
 | Socket `error` | Toast with a readable message per `code`; stop spinners | 2.4 |
-| Click Decline on an incoming request | Send `decline {reason: "declined"}`; hide the prompt | 3.9 |
-| Incoming request while connected or already prompting | Send `decline {reason: "busy"}` automatically; the live connection is untouched | 3.9 |
-| Socket `declined` | Stop the caller's spinner; toast "<id> declined" or "<id> is busy" | 3.9 |
+| Click Decline on an incoming request | Send `decline {reason: "declined"}`; hide the prompt | 3.9 (done) |
+| Incoming request while connected, calling or already prompting | Send `decline {reason: "busy"}` automatically; the live connection is untouched | 3.9 (done) |
+| Socket `declined` | Stop the caller's spinner; toast "<id> declined" or "<id> is busy" | 3.9 (done) |
