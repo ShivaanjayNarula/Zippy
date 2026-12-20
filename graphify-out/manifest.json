@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "Client/app/ShareCard.tsx": {
-    "mtime": 1797794459.7272215,
-    "seen": 1797794470.898232,
-    "ast_hash": "41d1cdb940cb5988e68e4c5c5713b5f8",
+    "mtime": 1797796278.0194316,
+    "seen": 1797796289.9574451,
+    "ast_hash": "8946b6c01f2bf8e46e74d0f3941989f7",
     "semantic_hash": ""
   },
   "Client/app/ShareLink.tsx": {
@@ -846,9 +846,21 @@
     "semantic_hash": ""
   },
   "Client/lib/useKeepAlive.ts": {
-    "mtime": 1797794459.7054217,
-    "seen": 1797794470.8983,
-    "ast_hash": "594b6bf61d0d16f3205deabff2c1c600",
+    "mtime": 1797796278.0200284,
+    "seen": 1797796289.957515,
+    "ast_hash": "d6e3adbf0ebd6202d6161cea3a7ac2e9",
+    "semantic_hash": ""
+  },
+  "Client/e2e/keepAlive.spec.ts": {
+    "mtime": 1797794875.3738315,
+    "seen": 1797796289.9574988,
+    "ast_hash": "a25499cf38bdc3fc020a0adde1988adf",
+    "semantic_hash": ""
+  },
+  "Client/tests/unit/useKeepAlive.test.ts": {
+    "mtime": 1797794513.141242,
+    "seen": 1797796289.957543,
+    "ast_hash": "fe2976f24a296459062b311d952b2077",
     "semantic_hash": ""
   },
   "Client/package-lock.json": {
