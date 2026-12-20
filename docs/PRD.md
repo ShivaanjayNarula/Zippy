@@ -98,7 +98,7 @@ Users want something that works in any modern browser, needs no account, and kee
 
 ### 6.4 General
 - FR-16. Landing page with a tagline, a link to `/share`, and a GitHub link.
-- FR-17. Warn on load that the backend may cold-start (Render free tier).
+- FR-17. The landing page wakes the signaling server (Render free tier cold starts). `/share` shows "Waking up the server…" only if the socket hasn't connected within 2 s (FR-37).
 - FR-18. Dark theme by default, with a toggle.
 
 ### 6.5 Planned requirements (improvement plan)
@@ -153,7 +153,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | Performance | Throughput on a LAN | 4.9–6.7 MB/s between two local browsers (baseline v0.1). After 1.1 (binary frames): 16–18 MB/s ([Benchmarks.md](./Benchmarks.md#after-11)) | ≥ 3× the v0.1 baseline (≥ 20 MB/s at 100 MB), measured in 4.5 B |
 | Capacity | Large files | ⚠️ Limited by receiver RAM (whole file in memory). JSON overhead removed in 1.1 | ✅ Multi-GB with bounded receiver memory (1.2, 1.3; Chrome measured, Firefox open in [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21)) |
 | Integrity | Received file equals sent file | Unchecked | ✅ SHA-256 verified (1.4) |
-| Availability | Signaling server reachable within 5 s | ⚠️ Free-tier cold starts can take longer | ✅ `/health` for uptime checks and Render health checks (2.7); the landing page wakes the server early (5.7) |
+| Availability | Signaling server reachable within 5 s | ⚠️ Free-tier cold starts can take longer; ✅ `/health` for uptime checks and Render health checks (2.7); ✅ the landing page wakes the server early (5.7) | ✅ Kept |
 | Compatibility | Latest Chrome, Edge, Firefox, Safari (desktop + mobile) | Assumed; not tested | Chromium and Firefox covered by E2E (4.2); Safari tested manually |
 | Accessibility | Keyboard reachable, labelled controls | ✅ Enter handler fixed (B3); every control on `/share` has an accessible name, labels are unique, connection status is a live region (4.6) | ✅ Kept |
 | Quality | Automated checks on every change | ⚠️ CI runs lint, type-check, build, client unit tests (Vitest, 4.1 A), the E2E smoke test and the guards (knip, jscpd, doc links; 4.3 B) on every PR; no server tests yet | ✅ CI: lint, type-check, unit (4.1), E2E (4.2), unused/duplicate code and doc-link guards (4.3 B) |
