@@ -9,6 +9,10 @@ const kb = (b) => `${(b / 1000).toFixed(1)} KB`;
 const rows = ["/", "/share"].map((route) => {
   const bytes = stats.find((r) => r.route === route)?.firstLoadUncompressedJsBytes;
   if (bytes === undefined) throw new Error(`No stats for ${route}`);
+  if (route === "/share" && budget[route] === undefined) {
+    console.error("bundle-budget.json has no /share entry. Add one.");
+    process.exit(1);
+  }
   return { route, bytes, budget: budget[route] };
 });
 

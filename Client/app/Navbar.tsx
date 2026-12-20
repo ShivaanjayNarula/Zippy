@@ -7,20 +7,24 @@ import rwhite from "@/assets/rwhite.png";
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import { useLowMotion } from "@/lib/useLowMotion";
+
+const staticTitle = (
+  <div className="flex justify-center text-2xl text-center sm:text-2xl font-bold tracking-tighter md:text-2xl md:leading-[4rem]">
+    Zippy
+  </div>
+);
 
 const LettersPullUp = dynamic(
   () => import("@/components/ui/pullUp").then((m) => m.LettersPullUp),
   {
     ssr: false,
-    loading: () => (
-      <div className="flex justify-center text-2xl text-center sm:text-2xl font-bold tracking-tighter md:text-2xl md:leading-[4rem]">
-        Zippy
-      </div>
-    ),
+    loading: () => staticTitle,
   },
 );
 
 const Navbar = () => {
+  const lowMotion = useLowMotion();
   return (
     <div className="flex justify-center">
       <div className="flex font-extrabold text-[24px] px-3 py-1 m-2 rounded-lg w-full items-center justify-between">
@@ -37,7 +41,7 @@ const Navbar = () => {
           />
           <Link href="/" className="ml-2 z-10">
             {/* z1ppie */}
-            <LettersPullUp text="Zippy" />
+            {lowMotion ? staticTitle : <LettersPullUp text="Zippy" />}
           </Link>
         </div>
         <div className="flex gap-x-2 z-10">

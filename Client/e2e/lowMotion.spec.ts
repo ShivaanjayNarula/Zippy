@@ -26,6 +26,14 @@ for (const path of ["/", "/share"]) {
   });
 }
 
+test("the navbar title is static text under reduced motion", async ({ page }) => {
+  await page.goto("/");
+  const link = page.locator('a[href="/"]').filter({ hasText: "Zippy" }).first();
+  await expect(link).toBeVisible();
+  await expect(link.locator("div div")).toHaveCount(0); // LettersPullUp renders one div per letter
+  await expect(page.getByRole("link", { name: "Zippy", exact: true }).first()).toBeVisible();
+});
+
 test("the share dialog shows the lazy QR code", async ({ page }) => {
   const share = new SharePage(page);
   await share.open();

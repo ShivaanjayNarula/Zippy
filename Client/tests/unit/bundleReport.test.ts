@@ -44,6 +44,12 @@ describe("bundle-report", () => {
     expect(r.code).toBe(1);
     expect(r.err).toContain("over budget");
   });
+  it("errors clearly when the budget has no /share entry", () => {
+    const r = run(800, { "/": 1000 } as never);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("bundle-budget.json");
+    expect(r.err).toContain("/share");
+  });
   it("errors clearly when the stats file is missing", () => {
     const r = run(null, undefined, false);
     expect(r.code).not.toBe(0);
