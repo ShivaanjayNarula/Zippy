@@ -329,7 +329,7 @@ const ShareCard = () => {
       }
       if (incoming.aborted) return;
       incoming.written += length;
-      downloadProgress.set((incoming.written / incoming.size) * 100);
+      downloadProgress.set(incoming.written, incoming.size);
       if (incoming.written < incoming.size && incoming.written - incoming.lastAck >= ACK_BYTES && !connection.peer.destroyed) {
         incoming.lastAck = incoming.written;
         connection.send({ type: "ack", fileId: incoming.fileId, bytes: incoming.written });
@@ -368,7 +368,7 @@ const ShareCard = () => {
       }
       if (incoming.aborted) return;
       incomingRef.current = null;
-      downloadProgress.set(100);
+      downloadProgress.set(incoming.size, incoming.size);
       setincomingView((view) => (view ? { ...view, phase: "done" } : view));
       if (!connection.peer.destroyed) {
         connection.send({ type: "ack", fileId, bytes: incoming.size });
@@ -543,7 +543,7 @@ const ShareCard = () => {
           await connection.sendData(bytes);
           if (peer.destroyed) return;
           offset += bytes.length;
-          uploadProgress.set((offset / file.size) * 100);
+          uploadProgress.set(offset, file.size);
         }
         if (!isRejected()) {
           connection.send({ type: "file-end", fileId, sha256: await hasher.digest() });
@@ -553,7 +553,7 @@ const ShareCard = () => {
         if (isRejected()) {
           toast.error(`${partnerId} stopped the transfer`);
         } else if (outgoing.verified) {
-          uploadProgress.set(100);
+          uploadProgress.set(file.size, file.size);
           setsentVerified(true);
           toast.success("Sended file successfully");
         } else {
