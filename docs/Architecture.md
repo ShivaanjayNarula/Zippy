@@ -303,7 +303,7 @@ What changes compared with §1:
 | Identity | Client-chosen 10-char token, trusted blindly | Done in 2.4: bound to `socket.id`, takeovers need the page's secret. Later server-issued `ZIP-XXXX` codes | 2.4 ✅, 3.4 |
 | Server | ~90 lines of JS, startup log only | Done in 2.1–2.7: TypeScript, validated inputs, error events, rate limits, pino, `/health`, graceful shutdown | 2.1–2.7 |
 | Transfers | One file, no control | Queue of files/folders, pause/resume/cancel, resume after drop | 3.1, 3.2 |
-| Consent and trust | Accept only; a second request can replace a live connection; no way to detect a swapped connection; page can be framed | Done in 2.8: `frame-ancestors 'none'`, so no page can be framed. Decline and busy; a safety code (≥ 64 bits) from DTLS fingerprints that detects a swapped connection | 2.8 ✅, 3.9, 3.8 |
+| Consent and trust | Accept only; a second request can replace a live connection; no way to detect a swapped connection; page can be framed | Done in 2.8: `frame-ancestors 'none'`, so no page can be framed. Done in 3.9: Decline, and busy while connected, calling or prompting. Still to do: a safety code (≥ 64 bits) from DTLS fingerprints that detects a swapped connection | 2.8 ✅, 3.9 ✅, 3.8 |
 | Peer library | simple-peer behind one `createPeer` (from 1.0) | simple-peer (kept: the 1.2 gate did not call for a native module) | 1.0, 1.6 |
 
 ### 9.2 Transfer pipeline
