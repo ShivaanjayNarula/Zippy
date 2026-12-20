@@ -1,6 +1,6 @@
 export const FRAME_SIZE = 16 * 1024;
 export const MAX_DATA_BYTES = FRAME_SIZE - 1;
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 export const ACK_BYTES = 1024 * 1024;
 export const MAX_UNACKED_BYTES = 8 * 1024 * 1024;
 
@@ -11,7 +11,17 @@ const FRAME_DATA = 0x02;
 type ControlMessage =
   | { v: number; type: "hello"; features: string[] }
   | { v: number; type: "chat"; text: string }
-  | { v: number; type: "file-offer"; fileId: string; name: string; size: number; mime: string }
+  | {
+      v: number;
+      type: "file-offer";
+      fileId: string;
+      name: string;
+      size: number;
+      mime: string;
+      batchId?: string;
+      batchCount?: number;
+      batchBytes?: number;
+    }
   | { v: number; type: "file-accept"; fileId: string; offset: number }
   | { v: number; type: "file-reject"; fileId: string }
   | { v: number; type: "file-end"; fileId: string; sha256: string }
@@ -51,6 +61,18 @@ function isByteCount(value: unknown): boolean {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
+// Batch fields come together or not at all.
+function hasValidBatch(m: Record<string, unknown>): boolean {
+  if (m.batchId === undefined && m.batchCount === undefined && m.batchBytes === undefined) return true;
+  return (
+    typeof m.batchId === "string" &&
+    m.batchId.length > 0 &&
+    isByteCount(m.batchCount) &&
+    (m.batchCount as number) >= 1 &&
+    isByteCount(m.batchBytes)
+  );
+}
+
 function isControlMessage(value: unknown): value is ControlMessage {
   if (typeof value !== "object" || value === null) return false;
   const m = value as Record<string, unknown>;
@@ -67,7 +89,8 @@ function isControlMessage(value: unknown): value is ControlMessage {
         typeof m.mime === "string" &&
         typeof m.size === "number" &&
         Number.isSafeInteger(m.size) &&
-        m.size >= 0
+        m.size >= 0 &&
+        hasValidBatch(m)
       );
     case "file-accept":
       return typeof m.fileId === "string" && isByteCount(m.offset);

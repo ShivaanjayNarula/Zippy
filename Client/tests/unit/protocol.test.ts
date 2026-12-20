@@ -70,8 +70,34 @@ describe("protocol", () => {
     }
   });
 
-  it("is protocol version 4 (sha256 in file-end, file-verified)", () => {
-    expect(PROTOCOL_VERSION).toBe(4);
+  it("is protocol version 5 (batch fields on file-offer)", () => {
+    expect(PROTOCOL_VERSION).toBe(5);
+  });
+
+  it("file-offer batch fields come all together or not at all, with valid types", () => {
+    const encode = (offer: object) =>
+      Uint8Array.of(0x01, ...new TextEncoder().encode(JSON.stringify({ v: 5, type: "file-offer", ...offer })));
+    const ok = { fileId: "a", name: "n", size: 1, mime: "" };
+    const batch = { batchId: "b", batchCount: 3, batchBytes: 30 };
+    expect(decodeFrame(encode({ ...ok, ...batch }))).not.toBeNull();
+    expect(decodeFrame(encode({ ...ok, batchId: "b", batchCount: 1, batchBytes: 0 }))).not.toBeNull();
+    const bad = [
+      { batchId: "b" },
+      { batchCount: 3 },
+      { batchBytes: 30 },
+      { batchId: "b", batchCount: 3 },
+      { batchId: "b", batchBytes: 30 },
+      { batchCount: 3, batchBytes: 30 },
+      { ...batch, batchId: "" },
+      { ...batch, batchId: 5 },
+      { ...batch, batchCount: 0 },
+      { ...batch, batchCount: 1.5 },
+      { ...batch, batchCount: "3" },
+      { ...batch, batchBytes: -1 },
+      { ...batch, batchBytes: "30" },
+      { ...batch, batchBytes: Number.MAX_SAFE_INTEGER + 1 },
+    ];
+    for (const b of bad) expect(decodeFrame(encode({ ...ok, ...b }))).toBeNull();
   });
 
   it("rejects invalid file-accept, file-reject and ack fields", () => {

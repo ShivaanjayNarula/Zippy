@@ -83,6 +83,57 @@ export class SharePage {
     await this.page.locator('input[type="file"]').setInputFiles(path);
   }
 
+  /** Sender side: pick several files at once (the hidden input is `multiple`). */
+  async chooseFiles(paths: string[]) {
+    await this.page.locator('input[type="file"]').setInputFiles(paths);
+  }
+
+  /** Sender side: press the upload button for a batch of 2+ files. */
+  async startBatchUpload() {
+    await this.page.getByRole("button", { name: "Send files" }).click();
+  }
+
+  /** Receiver side: the batch card with "N files" and Accept all / Decline. */
+  async waitForBatchOffer(count: number) {
+    await expect(this.page.getByRole("button", { name: "Accept all files" })).toBeVisible({ timeout: 30_000 });
+    await expect(this.page.getByText(new RegExp(`^${count} files · `))).toBeVisible();
+  }
+
+  /** Receiver side: one click for the whole batch (opens the folder picker). */
+  async acceptAllFiles() {
+    await this.page.getByRole("button", { name: "Accept all files" }).click();
+  }
+
+  async declineAllFiles() {
+    await this.page.getByRole("button", { name: "Decline files" }).click();
+  }
+
+  /** Receiver side: the batch summary line, e.g. "51 received, verified ✓". */
+  async waitForBatchSummary(text: string | RegExp, timeout = 120_000) {
+    await expect(this.page.getByText(text)).toBeVisible({ timeout });
+  }
+
+  /** Receiver side: wait for "Receiving i of N: name" to show. */
+  async waitForBatchReceiving() {
+    await expect(this.page.getByText(/^Receiving \d+ of \d+:/)).toBeVisible({ timeout: 60_000 });
+  }
+
+  /** Sender side: statuses shown in the "Files to send" list, in order. */
+  async batchStatuses(): Promise<string[]> {
+    return this.page.getByRole("list", { name: "Files to send" }).getByRole("listitem").locator("span:last-child").allInnerTexts();
+  }
+
+  /** Sender side: Playwright-free drop of in-page File objects onto the card. */
+  async dropFiles(files: { name: string; content: string }[]) {
+    await this.page.getByText("Upload files", { exact: true }).evaluate((target, list) => {
+      const dt = new DataTransfer();
+      for (const f of list) dt.items.add(new File([f.content], f.name, { type: "text/plain" }));
+      for (const type of ["dragenter", "dragover", "drop"]) {
+        target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+      }
+    }, files);
+  }
+
   /** Sender side: press the upload button for the chosen file. */
   async startUpload(options?: { clickCount?: number }) {
     await this.page.getByRole("button", { name: "Send file" }).click(options);
