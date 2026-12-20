@@ -27,14 +27,19 @@ async function midTransfer(browser: Browser, baseURL: string) {
 
 const BIG_MB = 100;
 
-/** Closes the page with beforeunload handlers running; resolves to the dialog type, or null if the page just closed. */
+/** Closes the page with beforeunload handlers running; resolves to the dialog type, or null if none appeared. */
 async function closeAndWatch(share: SharePage): Promise<string | null> {
-  const outcome = Promise.race([
-    share.page.waitForEvent("dialog", { timeout: 10_000 }).then((d) => d.type()),
-    share.page.waitForEvent("close", { timeout: 10_000 }).then(() => null),
-  ]);
-  await share.page.close({ runBeforeUnload: true });
-  return outcome;
+  const { page } = share;
+  let type: string | null = null;
+  // A listener stops Playwright auto-dismissing, so a left-pending dialog keeps the page open; accept it so the page really closes.
+  page.once("dialog", (d) => {
+    type = d.type();
+    void d.accept();
+  });
+  const closed = page.waitForEvent("close", { timeout: 10_000 });
+  await page.close({ runBeforeUnload: true });
+  await closed;
+  return type;
 }
 
 test("sender: closing mid-transfer raises beforeunload", { tag: "@firefox" }, async ({ browser, baseURL }) => {
