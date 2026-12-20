@@ -462,15 +462,15 @@
     "semantic_hash": ""
   },
   "Client/app/TransferProgress.tsx": {
-    "mtime": 1797777151.524302,
-    "seen": 1797777165.3261418,
-    "ast_hash": "f7fb1034a93e5927cea2c63ceb8a4435",
+    "mtime": 1797779772.2130566,
+    "seen": 1797779785.0370271,
+    "ast_hash": "bec7e33233780f368cdcb3516df26346",
     "semantic_hash": ""
   },
   "Client/lib/transfer/progress.ts": {
-    "mtime": 1797777777.3649442,
-    "seen": 1797777788.230561,
-    "ast_hash": "14aaea2076e1474d2079a041d09f7acd",
+    "mtime": 1797779771.439614,
+    "seen": 1797779785.0370839,
+    "ast_hash": "1764a664e00eb88d1633fabb5a92c53f",
     "semantic_hash": ""
   },
   "Client/lib/transfer/protocol.ts": {
