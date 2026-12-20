@@ -113,6 +113,10 @@ RootLayout (ThemeProvider, Navbar, AppToaster: react-hot-toast outlet + cold-sta
 
 `ShareCard` opens a sink from `openSink()` in `lib/transfer/sink.ts` when the receiver accepts an offer. The sink is chosen in this order: the File System Access save picker (`showSaveFilePicker`, Chromium), a same-origin service-worker download (`public/zippy-download-sw.js`, scope `/zippy-download/`), then an in-memory Blob for files up to 500 MB. Writes go to the sink in order. The receiver acks only after a write lands, and the sender waits when it is too far ahead. The main thread decodes each frame with `decodeFrame` in `lib/transfer/protocol.ts` and passes file bytes to the sink. Progress is counted from bytes written and published through the throttled store in `lib/transfer/progress.ts`, which the `TransferProgress` component reads. The service-worker path talks to its worker over a `MessageChannel`; see [Events.md](./Events.md#4-service-worker-messages-download-sink).
 
+### Lazy effects and low motion (5.6)
+
+The landing effects (`SparklesCore`, `BackgroundBeams`, `TypewriterEffectSmooth`), the `/share` star backgrounds, the navbar `LettersPullUp` and the QR code are loaded with `next/dynamic` and `ssr: false`, so they are not in the first-load JS of pages that do not use them. `/share` imports no landing effects. `Client/lib/useLowMotion.ts` decides when effects are skipped: `prefers-reduced-motion`, Save-Data, `deviceMemory` at most 4, or `hardwareConcurrency` at most 4. The server snapshot is `true`, so the server render and hydration both use the static fallback. Measured sizes are in [Benchmarks.md](./Benchmarks.md#bundle-size-56).
+
 ## 4. Backend (Server)
 
 **Stack:** Node.js 24 (`node:24-alpine` in Docker), TypeScript (strict, `tsc` to `dist/`), Express 4, Socket.io 4.8, `cors`, `dotenv`. `createServer()` in [server.ts](../Server/src/server.ts) builds the HTTP server, Socket.io and the handlers without listening; [index.ts](../Server/src/index.ts) reads `PORT` and listens. Event names and payload types come from [shared/protocol.ts](../shared/protocol.ts).

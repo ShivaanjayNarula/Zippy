@@ -158,7 +158,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | Accessibility | Keyboard reachable, labelled controls | ✅ Enter handler fixed (B3); every control on `/share` has an accessible name, labels are unique, connection status is a live region (4.6) | ✅ Kept |
 | Quality | Automated checks on every change | ⚠️ CI runs lint, type-check, build, client unit tests (Vitest, 4.1 A), the E2E smoke test and the guards (knip, jscpd, doc links; 4.3 B) on every PR; no server tests yet | ✅ CI: lint, type-check, unit (4.1), E2E (4.2), unused/duplicate code and doc-link guards (4.3 B) |
 | Maintainability | No duplicated logic; no unused code or dependencies | ✅ One peer module (1.0); unused files, deps and the second toast system removed (5.5); `knip` + `jscpd` in CI (4.3 B) | ✅ Kept; new duplication or dead code fails CI |
-| Performance | Small first-load JS on `/share`; no per-chunk React re-renders | ⚠️ Landing-page effects loaded eagerly; progress state on the whole card | ✅ Throttled progress store (1.1), lazy effects and a bundle report on every PR (5.6) |
+| Performance | Small first-load JS on `/share`; no per-chunk React re-renders | ✅ Lazy landing and /share effects, skipped under low motion, bundle budget in CI (5.6); progress kept out of card state (1.1) | ✅ Throttled progress store (1.1), lazy effects and a bundle report on every PR (5.6) |
 
 ## 9. UX flow
 
