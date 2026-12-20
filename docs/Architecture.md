@@ -111,7 +111,7 @@ RootLayout (ThemeProvider, Navbar, AppToaster: react-hot-toast outlet)
 
 ### Save sink
 
-`ShareCard` opens a sink from `openSink()` in `lib/transfer/sink.ts` when the receiver accepts an offer. The sink is chosen in this order: the File System Access save picker (`showSaveFilePicker`, Chromium), a same-origin service-worker download (`public/zippy-download-sw.js`, scope `/zippy-download/`), then an in-memory Blob for files up to 500 MB. Writes go to the sink in order. The receiver acks only after a write lands, and the sender waits when it is too far ahead. The main thread decodes each frame with `decodeFrame` in `lib/transfer/protocol.ts` and passes file bytes to the sink. Progress is counted from bytes written and published through the throttled store in `lib/transfer/progress.ts`, which the `TransferProgress` component reads. The service-worker path talks to its worker over a `MessageChannel`; see [Events.md](./Events.md#4-service-worker-messages-download-sink).
+`ShareCard` opens a sink from `openSink()` in `lib/transfer/sink.ts` when the receiver accepts an offer. The sink is chosen in this order: the File System Access save picker (`showSaveFilePicker`, Chromium), a same-origin service-worker download (`public/zippy-download-sw.js`, scope `/zippy-download/`), then an in-memory Blob for files up to 500 MB. Writes go to the sink in order. The receiver acks only after a write lands, and the sender waits when it is too far ahead. The main thread decodes each frame with `decodeFrame` in `lib/transfer/protocol.ts` and passes file bytes to the sink. Progress is counted from bytes written and published through the throttled store in `lib/transfer/progress.ts`, which the `TransferProgress` component reads. The store also gives a smoothed speed and ETA (3.5): `set(doneBytes, totalBytes)` takes bytes in, and each published snapshot is `{ percent, bytesPerSec, etaSec }`, computed once per publish, not per chunk. The service-worker path talks to its worker over a `MessageChannel`; see [Events.md](./Events.md#4-service-worker-messages-download-sink).
 
 ### Lazy effects and low motion (5.6)
 
@@ -344,7 +344,7 @@ Zippy/
 │   │   ├── FileUploadButton.tsx  was FUButton.tsx
 │   │   ├── FileDownload.tsx      was FD.tsx
 │   │   └── truncate.ts           was f.ts
-│   ├── lib/transfer/             peer.ts (1.0), protocol.ts frame codec + constants (1.1), progress.ts throttled store (1.1), sink.ts save sinks (1.3), hasher.ts and hashWorker.ts SHA-256 (1.4); later speed/ETA (Phase 1, 3)
+│   ├── lib/transfer/             peer.ts (1.0), protocol.ts frame codec + constants (1.1), progress.ts throttled store with speed and ETA (1.1, 3.5), sink.ts save sinks (1.3), hasher.ts and hashWorker.ts SHA-256 (1.4)
 │   ├── tests/ and e2e/           Vitest unit tests, Playwright E2E + benchmark harness (4.1, 4.2, 4.5)
 │   └── public/                   PWA manifest, icons (3.6), download service worker zippy-download-sw.js (1.3)
 ├── Server/
