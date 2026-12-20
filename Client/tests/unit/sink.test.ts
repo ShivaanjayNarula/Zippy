@@ -229,6 +229,25 @@ describe("directory sink (batch)", () => {
     expect(dir.getFileHandle).toHaveBeenLastCalledWith(".._x_y.txt", { create: true });
   });
 
+  it.each(["", ".", ".."])("maps the name %j to 'file'", async (name) => {
+    stubBrowser();
+    const { dir } = fakeDir();
+    await openSink({ name, size: 1, mime: "" }, { dir });
+    expect(dir.getFileHandle).toHaveBeenLastCalledWith("file", { create: true });
+  });
+
+  it("treats a non-NotFound lookup error (a same-named folder) as taken", async () => {
+    stubBrowser();
+    const { dir } = fakeDir();
+    const get = dir.getFileHandle.getMockImplementation()!;
+    dir.getFileHandle.mockImplementation(async (name: string, options?: { create?: boolean }) => {
+      if (name === "a.txt" && !options?.create) throw new DOMException("folder", "TypeMismatchError");
+      return get(name, options);
+    });
+    await openSink({ name: "a.txt", size: 1, mime: "" }, { dir });
+    expect(dir.getFileHandle).toHaveBeenLastCalledWith("a (1).txt", { create: true });
+  });
+
   it("abort removes the entry from the folder and discards the data", async () => {
     stubBrowser();
     const { dir, files } = fakeDir();

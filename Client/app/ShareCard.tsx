@@ -27,7 +27,7 @@ import {
 } from "@/lib/transfer/protocol";
 import { createHasher, type Hasher } from "@/lib/transfer/hasher";
 import { openSink, pickDirectory, SinkError, type Sink } from "@/lib/transfer/sink";
-import { isAcceptedBatchOffer, runQueue, type FileStatus, type IncomingBatch, type SendOutcome } from "@/lib/transfer/batch";
+import { batchOfferAction, runQueue, type FileStatus, type IncomingBatch, type SendOutcome } from "@/lib/transfer/batch";
 import { downloadProgress, uploadProgress } from "@/lib/transfer/progress";
 import FileUpload from "./FileUpload";
 import FileUploadBtn from "./FileUploadButton";
@@ -267,7 +267,12 @@ const ShareCard = () => {
         connection.peer.destroy();
       }
     } else if (message.type === "file-offer") {
-      const autoAccept = isAcceptedBatchOffer(batchRef.current, message.batchId);
+      const action = batchOfferAction(batchRef.current, message.batchId, message.size);
+      if (action === "reject") {
+        connection.send({ type: "file-reject", fileId: message.fileId });
+        return;
+      }
+      const autoAccept = action === "accept";
       abortIncoming();
       offerRef.current = {
         fileId: message.fileId,
@@ -277,6 +282,11 @@ const ShareCard = () => {
       };
       downloadProgress.reset();
       if (autoAccept) {
+        const batch = batchRef.current;
+        if (batch) {
+          batch.offers++;
+          batch.offered += message.size;
+        }
         void acceptOffer();
         return;
       }
@@ -289,6 +299,8 @@ const ShareCard = () => {
           dir: null,
           done: 0,
           failed: 0,
+          offers: 1,
+          offered: message.size,
         };
         setbatchView({ count: message.batchCount, bytes: message.batchBytes, phase: "offered", name: message.name, done: 0, failed: 0 });
       } else {

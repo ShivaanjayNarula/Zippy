@@ -133,7 +133,8 @@ export async function stubDirectoryPicker(context: BrowserContext, mode: DirPick
     w.__zippyDirPicks = 0;
     const kept = new Set<string>();
     w.__zippyDirKept = kept;
-    w.showDirectoryPicker = async () => {
+    w.showDirectoryPicker = async (options?: { mode?: string }) => {
+      if (options?.mode !== "readwrite") throw new TypeError("showDirectoryPicker must be called with { mode: 'readwrite' }");
       if (initial === "cancel") throw new DOMException("The user aborted a request.", "AbortError");
       const n = (w.__zippyDirPicks as number)++;
       if (initial === "save") {

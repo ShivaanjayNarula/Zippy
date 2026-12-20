@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAcceptedBatchOffer, runQueue, type FileStatus, type IncomingBatch, type SendOutcome } from "@/lib/transfer/batch";
+import { batchOfferAction, runQueue, type FileStatus, type IncomingBatch, type SendOutcome } from "@/lib/transfer/batch";
 
 const batch = (over: Partial<IncomingBatch> = {}): IncomingBatch => ({
   batchId: "b1",
@@ -9,16 +9,35 @@ const batch = (over: Partial<IncomingBatch> = {}): IncomingBatch => ({
   dir: null,
   done: 0,
   failed: 0,
+  offers: 1,
+  offered: 10,
   ...over,
 });
 
-describe("isAcceptedBatchOffer", () => {
-  it("is true only for an accepted batch and its own id", () => {
-    expect(isAcceptedBatchOffer(batch(), "b1")).toBe(true);
-    expect(isAcceptedBatchOffer(batch(), "b2")).toBe(false);
-    expect(isAcceptedBatchOffer(batch(), undefined)).toBe(false);
-    expect(isAcceptedBatchOffer(batch({ accepted: false }), "b1")).toBe(false);
-    expect(isAcceptedBatchOffer(null, "b1")).toBe(false);
+describe("batchOfferAction", () => {
+  it("accepts only for an accepted batch and its own id; anything else is new", () => {
+    expect(batchOfferAction(batch(), "b1", 10)).toBe("accept");
+    expect(batchOfferAction(batch(), "b2", 10)).toBe("new");
+    expect(batchOfferAction(batch(), undefined, 10)).toBe("new");
+    expect(batchOfferAction(batch({ accepted: false }), "b1", 10)).toBe("new");
+    expect(batchOfferAction(null, "b1", 10)).toBe("new");
+  });
+
+  it("rejects more files than the announced count", () => {
+    expect(batchOfferAction(batch({ offers: 3, offered: 20 }), "b1", 1)).toBe("reject");
+  });
+
+  it("rejects more bytes than the announced total", () => {
+    expect(batchOfferAction(batch({ offers: 2, offered: 20 }), "b1", 11)).toBe("reject");
+    expect(batchOfferAction(batch({ offers: 2, offered: 20 }), "b1", 10)).toBe("accept");
+  });
+
+  it("rejects after the batch is done", () => {
+    expect(batchOfferAction(batch({ done: 2, failed: 1, offers: 2, offered: 5 }), "b1", 1)).toBe("reject");
+  });
+
+  it("treats another batchId as a new offer even when the batch is full", () => {
+    expect(batchOfferAction(batch({ done: 3, offers: 3, offered: 30 }), "b2", 1)).toBe("new");
   });
 });
 

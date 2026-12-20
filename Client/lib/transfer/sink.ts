@@ -36,7 +36,7 @@ export type DirectoryHandle = {
   getFileHandle(name: string, options?: { create?: boolean }): Promise<SaveHandle>;
   removeEntry(name: string): Promise<void>;
 };
-type DirectoryPicker = () => Promise<DirectoryHandle>;
+type DirectoryPicker = (options: { mode: "readwrite" }) => Promise<DirectoryHandle>;
 
 // Must run inside the click handler: the picker needs transient user activation.
 // Returns null when the browser has no directory picker; throws SinkError("cancelled") when dismissed.
@@ -44,7 +44,7 @@ export async function pickDirectory(): Promise<DirectoryHandle | null> {
   const picker = (window as unknown as { showDirectoryPicker?: DirectoryPicker }).showDirectoryPicker;
   if (!picker) return null;
   try {
-    return await picker.call(window);
+    return await picker.call(window, { mode: "readwrite" });
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw new SinkError("cancelled");
     return null;
@@ -63,11 +63,12 @@ async function uniqueName(name: string, exists: (candidate: string) => Promise<b
 }
 
 async function openDirectorySink(dir: DirectoryHandle, { name }: SinkTarget): Promise<Sink> {
-  const safe = name.replace(/[\\/]/g, "_") || "file";
+  const cleaned = name.replace(/[\\/]/g, "_");
+  const safe = cleaned === "" || cleaned === "." || cleaned === ".." ? "file" : cleaned;
   const free = await uniqueName(safe, (candidate) =>
     dir.getFileHandle(candidate).then(
       () => true,
-      () => false,
+      (err) => !(err instanceof DOMException && err.name === "NotFoundError"),
     ),
   );
   const handle = await dir.getFileHandle(free, { create: true });

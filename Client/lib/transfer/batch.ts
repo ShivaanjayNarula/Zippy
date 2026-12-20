@@ -11,11 +11,20 @@ export type IncomingBatch = {
   dir: DirectoryHandle | null;
   done: number;
   failed: number;
+  offers: number;
+  offered: number;
 };
 
-// Only an accepted batch auto-accepts, and only offers that carry its own id.
-export function isAcceptedBatchOffer(batch: IncomingBatch | null, batchId: string | undefined): boolean {
-  return !!batch && batch.accepted && batchId !== undefined && batch.batchId === batchId;
+// An accepted batch auto-accepts only offers with its own id that stay inside what the user agreed to
+// (file count and total bytes) and only until it is finished; any other offer with its id is refused.
+export function batchOfferAction(
+  batch: IncomingBatch | null,
+  batchId: string | undefined,
+  size: number,
+): "new" | "accept" | "reject" {
+  if (!batch || !batch.accepted || batchId === undefined || batch.batchId !== batchId) return "new";
+  const finished = batch.done + batch.failed >= batch.count;
+  return !finished && batch.offers < batch.count && batch.offered + size <= batch.bytes ? "accept" : "reject";
 }
 
 // One file in flight at a time. A declined first file ends the batch (the receiver said no);
