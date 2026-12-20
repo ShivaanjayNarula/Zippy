@@ -203,6 +203,7 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 | Click copy icon | `ShareCard` | Copy own token; toast "Token copied", or "Couldn't copy the token" on failure |
 | Click share icon | `ShareLink` | Open dialog with link and QR code |
 | Click link icon in dialog | `ShareLink` | Copy share URL; toast "Link copied", or "Couldn't copy the link" on failure |
+| Click "Share via…" in dialog (only if `navigator.share` exists) | `ShareLink` | Native share sheet with the share URL; cancel does nothing; other errors copy the URL (toast "Link copied") |
 | Type in "Peer's Token" | `ShareCard` | `setpartnerId` |
 | Click **Connect** | `ShareCard` | Own token → toast "That's your own token" (no call); otherwise validate length is 10, then `callUser()` (`startPeer(true)`) |
 | Click "Click here to connect to …" | `ShareCard` footer | `acceptUser()` (`startPeer(false)`) |

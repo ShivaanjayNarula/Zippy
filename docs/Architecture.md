@@ -199,7 +199,7 @@ The wire format is done ([1.1](./ROADMAP.md#11-send-raw-bytes-not-json)): frame 
 
 | Part | Host | Evidence in repo |
 |---|---|---|
-| Client | Vercel | Live at `https://zippy-iota.vercel.app`. Share links use it ([ShareLink.tsx](../Client/app/ShareLink.tsx#L19), [B15](./ROADMAP.md#bugs-found-in-code-review)); [ROADMAP 3.3](./ROADMAP.md#33-qr-code-and-share-link-fixes) builds them from `window.location.origin` |
+| Client | Vercel | Live at `https://zippy-iota.vercel.app`. Share links use the page's origin since [ROADMAP 3.3](./ROADMAP.md#33-qr-code-and-share-link-fixes) (`buildShareUrl` in [ShareLink.tsx](../Client/app/ShareLink.tsx#L26)); before that they used the live domain ([B15](./ROADMAP.md#bugs-found-in-code-review)) |
 | Server | Render.com free plan, Docker | Waking toast in [SocketProvider.tsx](../Client/app/SocketProvider.tsx#L28); landing page wake-up in [page.tsx](../Client/app/page.tsx#L66-L71); [Dockerfile](../Server/Dockerfile) exposes 8000 |
 | STUN/TURN | Server: `stun:stun.l.google.com:19302` plus TURN from env (`TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`), handed out by `ice-servers`. Client: no ICE config in the bundle; one `createPeer()` for both sides ([peer.ts](../Client/lib/transfer/peer.ts#L12-L13)) | [config.ts](../Server/src/config.ts#L1-L21) |
 

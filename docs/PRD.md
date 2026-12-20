@@ -116,7 +116,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | FR-25 | Signaling errors (unknown peer, bad input, rate limit) reach the user within 1 s; a request the callee ignores times out after ~30 s | — | ✅ 2.4; rate limit ✅ 2.5 |
 | FR-26 | Several files or a folder can be queued; each has its own progress and verification | FR-8 | 3.1 |
 | FR-27 | Pause, resume and cancel from either side; resume from the last confirmed byte after a dropped connection while both tabs stay open | — | 3.2 |
-| FR-28 | Share link and QR code use the current site's origin and the room code | FR-2 link | 3.3 |
+| FR-28 | Share link and QR code use the current site's origin and the room code | FR-2 link | ✅ 3.3 (origin; room code is 3.4) |
 | FR-29 | Server issues short room codes `ZIP-XXXX`, unique among live sessions, with a TTL | FR-1, FR-4 | 3.4 |
 | FR-30 | Progress shows transfer speed and time remaining | FR-10 | 3.5 |
 | FR-31 | Installable as a PWA (optional) | — | 3.6 |
@@ -184,7 +184,7 @@ Landing "/" ──"Start sharing files"──► /share
 |---|---|---|
 | R1 | Public TURN relays may stop working | Cross-network transfers would then fail. Decide whether to pay for TURN (Twilio, Metered, self-hosted coturn) |
 | R2 | Large files crash low-memory mobile browsers | Mitigated in 1.3: files stream to disk; the in-memory fallback is capped at 500 MB |
-| R3 | Share links hard-coded `zippy-two.vercel.app`, which is no longer active (the live client is `zippy-iota.vercel.app`) | Fixed in B15 ([#93](https://github.com/ShivaanjayNarula/Zippy/issues/93)): links use `zippy-iota.vercel.app`. CORS part done in 2.3: `CORS_ORIGINS` lists the allowed origins. 3.3 builds links from `window.location.origin` |
+| R3 | Share links hard-coded `zippy-two.vercel.app`, which is no longer active (the live client is `zippy-iota.vercel.app`) | Fixed in B15 ([#93](https://github.com/ShivaanjayNarula/Zippy/issues/93)): links use `zippy-iota.vercel.app`. CORS part done in 2.3: `CORS_ORIGINS` lists the allowed origins. ✅ 3.3 builds links from `window.location.origin` |
 | Q1 | Should tokens persist across reloads? | Better for repeat pairs, but tokens become linkable |
 | Q2 | Is "same network only" the intended positioning, or a TURN workaround? | Affects marketing copy and infrastructure spend |
 | Q3 | Should a receiver be able to auto-accept from a known peer? | Convenience vs consent |
