@@ -133,4 +133,19 @@ describe("progress store", () => {
     expect(store.getSnapshot().percent).toBe(100);
     expect(store.getSnapshot().etaSec).toBe(0);
   });
+
+  it.each([0.3e6, 10e6])("first speed after a 16 KB first chunk is within 20%% of %d B/s", (rate) => {
+    const store = createProgressStore();
+    store.set(16384, 1e9);
+    let done = 16384;
+    let first: number | null = null;
+    for (let t = 0; t < 4000 && first === null; t += 100) {
+      done += rate / 10;
+      store.set(done, 1e9);
+      vi.advanceTimersByTime(100);
+      first = store.getSnapshot().bytesPerSec;
+    }
+    expect(first).not.toBeNull();
+    expect(Math.abs(first! - rate) / rate).toBeLessThan(0.2);
+  });
 });

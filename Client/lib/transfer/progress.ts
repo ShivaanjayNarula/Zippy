@@ -37,7 +37,7 @@ export function createProgressStore(): ProgressStore {
     const now = Date.now();
     const percent = total > 0 ? (done / total) * 100 : 100;
     const dt = now - lastTime;
-    if (dt > 0 && done !== lastDone) {
+    if (dt > 0 && done !== lastDone && now - startTime >= WARMUP_MS) {
       const instant = ((done - lastDone) / dt) * 1000;
       rate = rate === null ? instant : rate + (1 - Math.exp(-dt / EMA_TAU_MS)) * (instant - rate);
       lastTime = now;
@@ -66,7 +66,10 @@ export function createProgressStore(): ProgressStore {
     },
     getSnapshot: () => snapshot,
     set(doneBytes, totalBytes) {
-      if (!startTime) startTime = lastTime = Date.now();
+      if (!startTime) {
+        startTime = lastTime = Date.now();
+        lastDone = doneBytes;
+      }
       done = doneBytes;
       total = totalBytes;
       if (scheduled) return;

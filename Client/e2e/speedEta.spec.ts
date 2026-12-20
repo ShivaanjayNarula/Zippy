@@ -24,8 +24,12 @@ test("shows speed and time left on both sides during a transfer and hides them w
   const download = b.page.getByRole("progressbar", { name: "Download progress" });
   await expect(upload).toHaveAttribute("aria-valuenow", /.+/);
   await expect(download).toHaveAttribute("aria-valuenow", /.+/);
+  const wrapperHeight = (bar: typeof upload) => bar.locator("..").evaluate((el) => el.getBoundingClientRect().height);
+  const heightBefore = await wrapperHeight(upload);
   await expect(a.page.getByText(STATS)).toBeVisible({ timeout: 60_000 });
   await expect(b.page.getByText(STATS)).toBeVisible({ timeout: 60_000 });
+
+  expect(await wrapperHeight(upload)).toBe(heightBefore);
 
   await b.waitUntilReceived(file.name, 120_000);
   await expect(a.page.getByText(/MB\/s/)).toHaveCount(0);

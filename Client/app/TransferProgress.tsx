@@ -2,9 +2,11 @@ import React, { useSyncExternalStore } from "react";
 import { Progress } from "@/components/ui/progress";
 import type { ProgressStore } from "@/lib/transfer/progress";
 
-const formatEta = (sec: number) => {
+export const formatEta = (sec: number) => {
   const total = Math.ceil(sec);
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const s = pad(total % 60);
+  return total >= 3600 ? `${Math.floor(total / 3600)}:${pad(Math.floor(total / 60) % 60)}:${s}` : `${Math.floor(total / 60)}:${s}`;
 };
 
 const TransferProgress = ({ store, label }: { store: ProgressStore; label: string }) => {
@@ -13,11 +15,9 @@ const TransferProgress = ({ store, label }: { store: ProgressStore; label: strin
   return (
     <>
       <Progress aria-label={label} value={percent} className="h-1" />
-      {showStats && (
-        <p className="mt-1 text-xs text-muted-foreground">
-          {bytesPerSec === null || etaSec === null ? "…" : `${(bytesPerSec / 1e6).toFixed(1)} MB/s · ${formatEta(etaSec)} left`}
-        </p>
-      )}
+      <p className="mt-1 h-4 text-xs text-muted-foreground">
+        {showStats && (bytesPerSec === null || etaSec === null ? "…" : `${(bytesPerSec / 1e6).toFixed(1)} MB/s · ${formatEta(etaSec)} left`)}
+      </p>
     </>
   );
 };
