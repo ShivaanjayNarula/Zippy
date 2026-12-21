@@ -21,7 +21,7 @@ export type TransferControlsProps = {
 
 const TransferControls = ({ pausedBy, partner, onAct }: TransferControlsProps) => (
   <div className="flex items-center justify-end gap-x-2">
-    {pausedBy ? <span className="text-xs text-muted-foreground">Paused by {pausedBy === "me" ? "you" : partner}</span> : null}
+    {pausedBy ? <span role="status" className="text-xs text-muted-foreground">Paused by {pausedBy === "me" ? "you" : partner}</span> : null}
     <Button
       type="button"
       variant="outline"

@@ -30,7 +30,7 @@ import { cleanPath, openSink, pickDirectory, SinkError, type Sink } from "@/lib/
 import { batchOfferAction, runQueue, type FileStatus, type IncomingBatch, type SendOutcome } from "@/lib/transfer/batch";
 import { downloadProgress, uploadProgress } from "@/lib/transfer/progress";
 import { filesFromDrop, pickedFromList, type PickedFile } from "@/lib/transfer/folder";
-import type { TransferAction } from "./TransferProgress";
+import type { TransferAction, TransferControlsProps } from "./TransferProgress";
 import FileUpload from "./FileUpload";
 import FileUploadBtn from "./FileUploadButton";
 import FileDownload, { type IncomingPhase } from "./FileDownload";
@@ -61,7 +61,7 @@ const ERROR_TOASTS: Record<ErrorCode, string> = {
 };
 const CONNECTION_LIMITED = "Too many connections from your network. Please try again later.";
 const CALL_TIMEOUT_MS = 30_000;
-type Pauser = "me" | "partner";
+type Pauser = TransferControlsProps["pausedBy"];
 type Side = "up" | "down";
 
 const ShareCard = () => {
@@ -97,8 +97,8 @@ const ShareCard = () => {
   } | null>(null);
   const [batchView, setbatchView] = useState<BatchView | null>(null);
   const batchRef = useRef<IncomingBatch | null>(null);
-  const [uploadPaused, setuploadPaused] = useState<Pauser | null>(null);
-  const [downloadPaused, setdownloadPaused] = useState<Pauser | null>(null);
+  const [uploadPaused, setuploadPaused] = useState<Pauser>(null);
+  const [downloadPaused, setdownloadPaused] = useState<Pauser>(null);
   const searchParams = useSearchParams();
   useKeepAlive(
     fileSending ||
@@ -145,7 +145,7 @@ const ShareCard = () => {
     incomingRef.current = null;
     offerRef.current = null;
     setincomingView(null);
-    setdownloadPaused(null);
+    setPause("down", null);
     if (!incoming) return;
     incoming.aborted = true;
     incoming.hasher.terminate();
@@ -157,7 +157,7 @@ const ShareCard = () => {
     setbatchView(null);
   };
 
-  const setPause = (side: Side, by: Pauser | null) => {
+  const setPause = (side: Side, by: Pauser) => {
     if (side === "up") {
       setuploadPaused(by);
       uploadProgress.setPaused(by !== null);
@@ -172,13 +172,15 @@ const ShareCard = () => {
     }
   };
 
+  const downFileId = () => incomingRef.current?.fileId ?? offerRef.current?.fileId;
+
   const sideOf = (fileId: string): Side | null =>
-    outgoingRef.current?.fileId === fileId ? "up" : (incomingRef.current?.fileId ?? offerRef.current?.fileId) === fileId ? "down" : null;
+    outgoingRef.current?.fileId === fileId ? "up" : downFileId() === fileId ? "down" : null;
 
   const cancelTransfer = (side: Side, byMe: boolean) => {
     const connection = peerRef.current;
     const outgoing = outgoingRef.current;
-    const fileId = side === "up" ? outgoing?.fileId : (incomingRef.current?.fileId ?? offerRef.current?.fileId);
+    const fileId = side === "up" ? outgoing?.fileId : downFileId();
     if (!connection || !fileId) return;
     if (byMe && !connection.peer.destroyed) connection.send({ type: "cancel", fileId });
     if (side === "up") {
@@ -545,7 +547,7 @@ const ShareCard = () => {
         connection.send({ type: "file-verified", fileId, ok: true });
       }
       incoming.hasher.terminate();
-      setdownloadPaused(null);
+      setPause("down", null);
       toast.success("File received successfully");
     });
   };
@@ -716,8 +718,8 @@ const ShareCard = () => {
     let hasher: Hasher | undefined;
     try {
       hasher = createHasher();
-      await waitFor(() => outgoing.state !== "offered");
-      if (peer.destroyed) return "aborted";
+      await waitFor(() => outgoing.state !== "offered" || outgoing.cancelled);
+      if (peer.destroyed || outgoing.cancelled) return "aborted";
       setawaitingAccept(false);
       if (isRejected()) {
         toast.error(`${partnerId} declined the file`);

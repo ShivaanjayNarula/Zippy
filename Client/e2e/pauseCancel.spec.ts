@@ -2,14 +2,36 @@
 import { expect, test, type Browser } from "@playwright/test";
 import { randomFile, sha256OfStream, smallFiles, type TestFile } from "../tests/support/files";
 import { pair, SharePage } from "../tests/support/sharePage";
-import { clearSavedFiles, filesOnDisk, savedFiles, sha256OfSavedFile, stubDirectoryPicker, stubSavePicker, type PickerMode } from "../tests/support/savePicker";
+import { clearSavedFiles, dirFiles, filesOnDisk, savedFiles, sha256OfSavedFile, stubDirectoryPicker, stubSavePicker, type PickerMode } from "../tests/support/savePicker";
 
-async function peers(browser: Browser, baseURL: string, picker: PickerMode, dir = false) {
+async function peers(browser: Browser, baseURL: string, picker: PickerMode, dir = false, stallFile?: string) {
   const contexts = await Promise.all(
     (["save", picker] as const).map(async (mode, i) => {
       const context = await browser.newContext({ baseURL, acceptDownloads: true });
       await stubSavePicker(context, mode);
       if (dir && i === 1) await stubDirectoryPicker(context);
+      if (stallFile && i === 1) {
+        // Holds the receiver's sink open for `stallFile` (window.__release() lets it go), so a cancel lands while the offer is being accepted.
+        await context.addInitScript((name) => {
+          const w = window as unknown as Record<string, unknown>;
+          let release!: () => void;
+          const gate = new Promise<void>((r) => (release = r));
+          w.__release = release;
+          const pick = w.showDirectoryPicker as (o: unknown) => Promise<FileSystemDirectoryHandle>;
+          w.showDirectoryPicker = async (o: unknown) => {
+            const dirHandle = await pick(o);
+            const get = dirHandle.getFileHandle.bind(dirHandle);
+            dirHandle.getFileHandle = async (n: string, opts?: FileSystemGetFileOptions) => {
+              if (n === name && opts?.create) {
+                w.__stalled = true;
+                await gate;
+              }
+              return get(n, opts);
+            };
+            return dirHandle;
+          };
+        }, stallFile);
+      }
       return context;
     }),
   );
@@ -60,6 +82,7 @@ for (const [side, mode, tag] of [["sender", "save", []], ["receiver", "save", []
     await startMidTransfer(a, b, file);
     await pauseRole(pauser).click();
     await expect(pauser.page.getByText("Paused by you")).toBeVisible();
+    await expect(pauser.page.getByRole("status").filter({ hasText: "Paused by you" })).toBeVisible();
     await expect(other.page.getByText(`Paused by ${await pauser.token()}`)).toBeVisible();
     await expect(resumeRole(other)).toBeVisible();
     const frozen = await expectFrozen(b.page);
@@ -130,5 +153,25 @@ test("cancel mid-batch stops the rest and offers nothing more", async ({ browser
   await expect(b.page.getByText(/^Receiving \d+ of \d+:/)).toHaveCount(0);
   await expect(a.page.getByRole("button", { name: "Send files" })).toBeEnabled();
   expect(new Set(await a.batchStatuses())).toEqual(new Set(["failed"]));
+  await close();
+});
+
+test("receiver cancels between batch files: sender does not hang, no decline toast, no partial file", async ({ browser, baseURL }) => {
+  test.setTimeout(60_000);
+  const files = await smallFiles(2);
+  const { a, b, close } = await peers(browser, baseURL!, "save", true, files[1].name);
+  await a.chooseFiles(files.map((f) => f.path));
+  await a.startBatchUpload();
+  await b.waitForBatchOffer(2);
+  await b.acceptAllFiles();
+  await b.page.waitForFunction(() => (window as unknown as { __stalled?: boolean }).__stalled === true);
+  await cancelRole(b).click();
+  await a.expectToast(`${await b.token()} cancelled the transfer`);
+  await b.page.evaluate(() => (window as unknown as { __release: () => void }).__release());
+  await expect(a.page.getByRole("button", { name: "Send files" })).toBeEnabled();
+  await expect(a.page.getByText(/Waiting for .* to accept/)).toHaveCount(0);
+  await expect(a.page.getByText(/declined the file/)).toHaveCount(0);
+  await expect(b.page.getByRole("button", { name: "Cancel transfer" })).toHaveCount(0);
+  await expect.poll(() => dirFiles(b.page)).toEqual([files[0].name]);
   await close();
 });
