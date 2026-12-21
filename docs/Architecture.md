@@ -36,7 +36,7 @@ flowchart LR
 |---|---|
 | Identity | The browser makes a `nanoid(10)` token ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L40-L42)); the server issues the room code `ZIP-XXXX` that users see (3.4) |
 | Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L53-L181)) |
-| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L703) sender, [#L266](../Client/app/ShareCard.tsx#L266) receiver) |
+| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L714) sender, [#L266](../Client/app/ShareCard.tsx#L268) receiver) |
 | File saving | Streamed to disk through `lib/transfer/sink.ts`: save picker (File System Access), else a same-origin service-worker download, else an in-memory Blob up to 500 MB ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)) |
 | Chat | Same WebRTC data channel, sent through the same `peer.write` queue as file chunks ([Chat.tsx](../Client/app/Chat.tsx)) |
 | Persistence | None. See [Database.md](./Database.md) |
@@ -65,6 +65,7 @@ Zippy/
 │   │   └── Navbar, Footer, ThemeButton, ThemeProvider
 │   ├── components/ui/          shadcn/ui primitives, Aceternity-style visual effects, LoadingDots
 │   ├── lib/utils.ts            cn() class-name helper
+│   ├── lib/safetyCode.ts       safetyCode(): six words from SHA-256 of the two DTLS fingerprints (3.8); lib/wordlist.ts is the BIP-39 list, loaded after connect
 │   ├── lib/transfer/peer.ts    createPeer(): one simple-peer wrapper (ICE config from `ice-servers`, one data listener, subscribers); used by ShareCard and Chat (1.0)
 │   ├── tests/unit/             Vitest unit tests (ROADMAP 4.1 A), run with `npm test`; config in vitest.config.ts
 │   ├── tests/support/          Playwright helpers shared by the benchmark and E2E tests
@@ -116,6 +117,10 @@ RootLayout (ThemeProvider, Navbar, AppToaster: react-hot-toast outlet)
 ### Lazy effects and low motion (5.6)
 
 The landing effects (`SparklesCore`, `BackgroundBeams`, `TypewriterEffectSmooth`), the `/share` star backgrounds, the navbar `LettersPullUp` and the QR code are loaded with `next/dynamic` and `ssr: false`, so they are not in the first-load JS of pages that do not use them. `/share` imports no landing effects. `Client/lib/useLowMotion.ts` decides when effects are skipped: `prefers-reduced-motion`, Save-Data, `deviceMemory` at most 4, or `hardwareConcurrency` at most 4. The server snapshot is `true`, so the server render and hydration both use the static fallback. Measured sizes are in [Benchmarks.md](./Benchmarks.md#bundle-size-56).
+
+### Safety code (3.8)
+
+`ShareCard` calls `safetyCode()` in `lib/safetyCode.ts` from `onPeerConnected`. It reads the local and remote SDP through `sdps()` in `lib/transfer/peer.ts`, which reads simple-peer's private `_pc` (one typed cast, pinned version). The code is six words from the BIP-39 list (`lib/wordlist.ts`, loaded with `import()`), shown under "Connection Status" while connected, and cleared on close or a new connection. No socket event or data channel message is involved. The rules are in [ADR-023](./Technical_Decisions.md#adr-023-safety-code-from-dtls-fingerprints).
 
 ### Keep-alive during transfers (3.7)
 
@@ -211,7 +216,7 @@ The wire format is done ([1.1](./ROADMAP.md#11-send-raw-bytes-not-json)): frame 
 |---|---|---|
 | Client | Vercel | Live at `https://zippy-iota.vercel.app`. Share links use the page's origin since [ROADMAP 3.3](./ROADMAP.md#33-qr-code-and-share-link-fixes) (`buildShareUrl` in [ShareLink.tsx](../Client/app/ShareLink.tsx#L26)); before that they used the live domain ([B15](./ROADMAP.md#bugs-found-in-code-review)) |
 | Server | Render.com free plan, Docker | Waking toast in [SocketProvider.tsx](../Client/app/SocketProvider.tsx#L28); landing page wake-up in [page.tsx](../Client/app/page.tsx#L66-L71); [Dockerfile](../Server/Dockerfile) exposes 8000 |
-| STUN/TURN | Server: `stun:stun.l.google.com:19302` plus TURN from env (`TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`), handed out by `ice-servers`. Client: no ICE config in the bundle; one `createPeer()` for both sides ([peer.ts](../Client/lib/transfer/peer.ts#L12-L13)) | [config.ts](../Server/src/config.ts#L1-L21) |
+| STUN/TURN | Server: `stun:stun.l.google.com:19302` plus TURN from env (`TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`), handed out by `ice-servers`. Client: no ICE config in the bundle; one `createPeer()` for both sides ([peer.ts](../Client/lib/transfer/peer.ts#L13-L14)) | [config.ts](../Server/src/config.ts#L1-L21) |
 
 Render's free plan sleeps idle services, so the first socket connection after idle can take several seconds. The landing page sends one request to wake the server while the visitor reads it, and `/share` shows "Waking up the server…" only if the socket hasn't connected within 2 s ([ROADMAP 5.7](./ROADMAP.md#57-wake-the-server-early)). Render checks `/health` (Health Check Path, set after the 2.7 merge) and sends `SIGTERM` to the old instance on each deploy; traffic moves only once the new instance answers.
 
@@ -313,7 +318,7 @@ What changes compared with §1:
 | Identity | Client-chosen 10-char token, trusted blindly | Done in 2.4: bound to `socket.id`, takeovers need the page's secret. Done in 3.4: server-issued `ZIP-XXXX` codes are what users see | 2.4 ✅, 3.4 ✅ |
 | Server | ~90 lines of JS, startup log only | Done in 2.1–2.7: TypeScript, validated inputs, error events, rate limits, pino, `/health`, graceful shutdown | 2.1–2.7 |
 | Transfers | One file, no control | Queue of files/folders, pause/resume/cancel, resume after drop | 3.1, 3.2 |
-| Consent and trust | Accept only; a second request can replace a live connection; no way to detect a swapped connection; page can be framed | Done in 2.8: `frame-ancestors 'none'`, so no page can be framed. Done in 3.9: Decline, and busy while connected, calling or prompting. Still to do: a safety code (≥ 64 bits) from DTLS fingerprints that detects a swapped connection | 2.8 ✅, 3.9 ✅, 3.8 |
+| Consent and trust | Accept only; a second request can replace a live connection; no way to detect a swapped connection; page can be framed | Done in 2.8: `frame-ancestors 'none'`, so no page can be framed. Done in 3.9: Decline, and busy while connected, calling or prompting. Done in 3.8: a safety code (six BIP-39 words, 66 bits) from the DTLS fingerprints, shown on both sides once connected, so users can detect a swapped connection by comparing it | 2.8 ✅, 3.9 ✅, 3.8 ✅ |
 | Peer library | simple-peer behind one `createPeer` (from 1.0) | simple-peer (kept: the 1.2 gate did not call for a native module) | 1.0, 1.6 |
 
 ### 9.2 Transfer pipeline

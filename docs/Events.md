@@ -23,15 +23,15 @@ Payload types are in [API.md](./API.md).
 
 | Event | Direction | Emitted in | Handled in | Used by client? |
 |---|---|---|---|---|
-| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:196](../Client/app/ShareCard.tsx#L196) | ✅ |
-| `details` | C → S | [ShareCard.tsx:153](../Client/app/ShareCard.tsx#L153) | [server.ts:121](../Server/src/server.ts#L121) | ✅ |
-| `registered` (3.4) | S → C | [server.ts:174](../Server/src/server.ts#L174) | [ShareCard.tsx:376](../Client/app/ShareCard.tsx#L376) | ✅ 3.4 |
-| `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:383](../Client/app/ShareCard.tsx#L383) | [server.ts:76](../Server/src/server.ts#L76) | ✅ |
-| `signal` | C → S | [ShareCard.tsx:415](../Client/app/ShareCard.tsx#L415) | [server.ts:151](../Server/src/server.ts#L151) | ✅ |
-| `signal` | S → C | [server.ts:153](../Server/src/server.ts#L153) | [ShareCard.tsx:158](../Client/app/ShareCard.tsx#L158) | ✅ |
-| `decline` | C → S | [ShareCard.tsx:164](../Client/app/ShareCard.tsx#L164) (`busy`), [ShareCard.tsx:474](../Client/app/ShareCard.tsx#L474) (`declined`) | [server.ts:157](../Server/src/server.ts#L157) | ✅ 3.9 |
-| `declined` | S → C | [server.ts:159](../Server/src/server.ts#L159) | [ShareCard.tsx:198](../Client/app/ShareCard.tsx#L198) | ✅ 3.9 |
-| `error` | S → C | [server.ts:66](../Server/src/server.ts#L66), [server.ts:88](../Server/src/server.ts#L88) | [ShareCard.tsx:188](../Client/app/ShareCard.tsx#L188) | ✅ |
+| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:196](../Client/app/ShareCard.tsx#L198) | ✅ |
+| `details` | C → S | [ShareCard.tsx:153](../Client/app/ShareCard.tsx#L155) | [server.ts:121](../Server/src/server.ts#L121) | ✅ |
+| `registered` (3.4) | S → C | [server.ts:174](../Server/src/server.ts#L174) | [ShareCard.tsx:376](../Client/app/ShareCard.tsx#L378) | ✅ 3.4 |
+| `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:383](../Client/app/ShareCard.tsx#L385) | [server.ts:76](../Server/src/server.ts#L76) | ✅ |
+| `signal` | C → S | [ShareCard.tsx:415](../Client/app/ShareCard.tsx#L417) | [server.ts:151](../Server/src/server.ts#L151) | ✅ |
+| `signal` | S → C | [server.ts:153](../Server/src/server.ts#L153) | [ShareCard.tsx:158](../Client/app/ShareCard.tsx#L160) | ✅ |
+| `decline` | C → S | [ShareCard.tsx:164](../Client/app/ShareCard.tsx#L166) (`busy`), [ShareCard.tsx:474](../Client/app/ShareCard.tsx#L485) (`declined`) | [server.ts:157](../Server/src/server.ts#L157) | ✅ 3.9 |
+| `declined` | S → C | [server.ts:159](../Server/src/server.ts#L159) | [ShareCard.tsx:198](../Client/app/ShareCard.tsx#L200) | ✅ 3.9 |
+| `error` | S → C | [server.ts:66](../Server/src/server.ts#L66), [server.ts:88](../Server/src/server.ts#L88) | [ShareCard.tsx:188](../Client/app/ShareCard.tsx#L190) | ✅ |
 | `send-signal` | C → S (old name) | not sent by the current client | [server.ts:157](../Server/src/server.ts#L157) | Relay only, one release |
 | `signaling` | S → C (old name) | [server.ts:159](../Server/src/server.ts#L159) | not listened to | Relay only, one release |
 | `accept-signal` | C → S (old name) | not sent by the current client | [server.ts:162](../Server/src/server.ts#L162) | Relay only, one release |
@@ -102,7 +102,7 @@ Both peers are created by `createPeer()` in `lib/transfer/peer.ts` with `trickle
 
 | Event | Caller (`callUser()`, `startPeer(true)`) | Callee (`acceptUser()`, `startPeer(false)`) |
 |---|---|---|
-| `signal` | Emit `signal` `{to, data}` with the offer, then with each candidate ([ShareCard.tsx#L401](../Client/app/ShareCard.tsx#L401)) | Emit `signal` `{to, data}` with the answer, then with each candidate ([ShareCard.tsx#L401](../Client/app/ShareCard.tsx#L401)); on each one hide the accept button and show Terminate ([ShareCard.tsx#L402-L405](../Client/app/ShareCard.tsx#L402-L405)) |
+| `signal` | Emit `signal` `{to, data}` with the offer, then with each candidate ([ShareCard.tsx#L403](../Client/app/ShareCard.tsx#L403)) | Emit `signal` `{to, data}` with the answer, then with each candidate ([ShareCard.tsx#L403](../Client/app/ShareCard.tsx#L403)); on each one hide the accept button and show Terminate ([ShareCard.tsx#L404-L407](../Client/app/ShareCard.tsx#L404-L407)) |
 | `data` | `createPeer` decodes each binary frame once (`decodeFrame`) and fans it out to subscribers: `ShareCard` handles `hello` and file frames, `Chat` takes `chat` | Same |
 | `close` | Intended end (3.2 B: a `cancel` within 2 s before the close, or Terminate): reset partner, connection, upload state and transfer; toast "<id> disconnected"; `setpeerState(undefined)`. A close during a transfer that is not an intended end is a drop: keep the transfer, toast "Connection to <id> lost", show "Connection lost with <id>" | Same. A `close` from a replaced peer is ignored |
 | `error` | `console.log(err)` | Same |

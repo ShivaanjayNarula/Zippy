@@ -69,7 +69,7 @@ Users want something that works in any modern browser, needs no account, and kee
 | US-19 | user | pair with a short code like `ZIP-7K4Q` | I can read it aloud or type it on a phone | ✅ Done ([3.4](./ROADMAP.md#34-short-room-codes)) |
 | US-20 | user | see speed and time remaining | I know how long to wait | ✅ Done ([3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining)) |
 | US-21 | phone user | install Zippy on my home screen | it feels like an app | ⏳ Planned, optional ([3.6](./ROADMAP.md#36-pwa-optional)) |
-| US-22 | privacy-conscious user | see a safety code that matches my peer's | I can detect someone sitting between us | ⏳ Planned ([3.8](./ROADMAP.md#38-safety-code)) |
+| US-22 | privacy-conscious user | see a safety code that matches my peer's | I can detect someone sitting between us | ✅ Done ([3.8](./ROADMAP.md#38-safety-code)) |
 | US-23 | phone user | keep my screen awake, and be warned before closing, during a transfer | a long transfer doesn't die halfway | ✅ 3.7 (Android 1 GB check pending user) ([3.7](./ROADMAP.md#37-keep-transfers-alive)) |
 | US-24 | receiver | decline a request, and have new callers told I'm busy while connected | nobody can take over my session | ✅ 3.9 (Decline button; busy while connected, calling or prompting) |
 
@@ -121,7 +121,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | FR-30 | Progress shows transfer speed and time remaining | FR-10 | ✅ 3.5 |
 | FR-31 | Installable as a PWA (optional) | — | 3.6 |
 | FR-32 | During a transfer the screen stays awake where supported, and leaving the page asks for confirmation | — | ✅ 3.7 (Android 1 GB check pending user) |
-| FR-33 | Both sides show the same safety code (≥ 64 bits, e.g. six words) derived from the connection's DTLS fingerprints | — | 3.8 |
+| FR-33 | Both sides show the same safety code (≥ 64 bits, e.g. six words) derived from the connection's DTLS fingerprints | — | ✅ 3.8 |
 | FR-34 | The callee can decline a request; a callee that is connected or already prompting declines new requests as busy; the caller is told within 1 s | FR-5 | ✅ 3.9 |
 | FR-35 | Pages send security headers; `/share` can't be framed | — | ✅ 2.8 |
 | FR-37 | The landing page wakes the signaling server; `/share` shows a "waking up" notice only when the socket is slow to connect | FR-17 | 5.7 |
@@ -148,7 +148,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | Security | Server must not allow token impersonation | ✅ Bound to `socket.id`; a takeover needs the page's secret (2.4) | ✅ Done (2.4) |
 | Security | Abuse limits on signaling | ✅ Rate limits per socket and per IP (2.5); ✅ CORS allowlist from `CORS_ORIGINS` (2.3) | ✅ Done (2.5) |
 | Security | No known critical/high advisories in production dependencies | ✅ Client: only `ws` left (Node-only path, no fix in range). Server: 2 moderate via `nodemon` until 2.7. Dependabot on (5.4 A) |
-| Security | The user can check that nobody intercepted the connection; consent can't be clickjacked | ⚠️ Partial: `frame-ancestors 'none'` (2.8); no safety code yet | ✅ Safety code (3.8) |
+| Security | The user can check that nobody intercepted the connection; consent can't be clickjacked | ✅ Safety code (3.8, six words from the DTLS fingerprints; users must compare it, R8) and `frame-ancestors 'none'` (2.8) | ✅ Done (2.8, 3.8) |
 | Performance | UI stays responsive during large transfers | ⚠️ Partial: reassembly runs in a worker; frame decoding runs on the main thread (no per-chunk React state since 1.1) | ✅ No per-chunk JSON; hashing in a worker |
 | Performance | Throughput on a LAN | 4.9–6.7 MB/s between two local browsers (baseline v0.1). After 1.1 (binary frames): 16–18 MB/s ([Benchmarks.md](./Benchmarks.md#after-11)) | ≥ 3× the v0.1 baseline (≥ 20 MB/s at 100 MB), measured in 4.5 B |
 | Capacity | Large files | ⚠️ Limited by receiver RAM (whole file in memory). JSON overhead removed in 1.1 | ✅ Multi-GB with bounded receiver memory (1.2, 1.3; Chrome measured, Firefox open in [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21)) |

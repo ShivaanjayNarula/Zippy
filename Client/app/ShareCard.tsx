@@ -40,6 +40,7 @@ import { copyText } from "./copyText";
 import { useSearchParams } from "next/navigation";
 import { useKeepAlive } from "@/lib/useKeepAlive";
 import { isCode, normalizeCode } from "@/lib/shareCode";
+import { safetyCode } from "@/lib/safetyCode";
 import { LoadingDots } from "@/components/ui/dots";
 import { EyeCatchingButton_v1 } from "@/components/ui/shimmerButton";
 import type Peer from "simple-peer";
@@ -74,6 +75,7 @@ const ShareCard = () => {
   const [isLoading, setisLoading] = useState(false);
   const [isCopied, setisCopied] = useState(false);
   const [currentConnection, setcurrentConnection] = useState(false);
+  const [safety, setSafety] = useState<string | null>(null);
   const peerRef = useRef<PeerConnection | undefined>(undefined);
   const sendingRef = useRef(false);
   // Callee: the offering caller's offer; candidates queue until Accept, then go to its connection.
@@ -414,6 +416,15 @@ const ShareCard = () => {
     userEnded.current = false;
     setcurrentConnection(true);
     userDetails.setpeerState(connection);
+    setSafety(null);
+    const { local, remote } = connection.sdps();
+    safetyCode(local, remote)
+      .then((code) => {
+        if (peerRef.current === connection) setSafety(code ?? "");
+      })
+      .catch(() => {
+        if (peerRef.current === connection) setSafety("");
+      });
     connection.send({ type: "hello", features: [] });
     const cancelled = pendingCancel.current;
     if (cancelled?.partner === partnerId) {
@@ -749,6 +760,7 @@ const ShareCard = () => {
       partnerEnding.current = false;
       setawaitingAccept(false);
       setcurrentConnection(false);
+      setSafety(null);
       setterminateCall(false);
       userDetails.setpeerState(undefined);
       outgoing?.wake?.();
@@ -1135,6 +1147,19 @@ const ShareCard = () => {
                   <p role="status" className="text-xs text-muted-foreground">
                     {lost.caller ? `Connection lost. Reconnect to ${lost.partner} to resume.` : `Connection lost. Waiting for ${lost.partner} to reconnect.`}
                   </p>
+                ) : null}
+                {currentConnection && safety !== null ? (
+                  <div className="flex flex-col gap-y-1">
+                    <Label id="safety-code-label">Safety code</Label>
+                    <div role="status" aria-labelledby="safety-code-label" className="border rounded-md px-3 py-2 text-sm font-mono">
+                      {safety || "Safety code unavailable"}
+                    </div>
+                    {safety ? (
+                      <p className="text-xs text-muted-foreground">
+                        Before sending anything private, check that your peer sees the same words (by phone or in person). If they differ, disconnect.
+                      </p>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
 
