@@ -24,14 +24,14 @@
     "semantic_hash": ""
   },
   "Client/app/FileDownload.tsx": {
-    "mtime": 1797850447.707728,
-    "seen": 1797850462.840678,
+    "mtime": 1797859105.446606,
+    "seen": 1797859587.063522,
     "ast_hash": "a5685e9f2320cbbd1716f4850420dc76",
     "semantic_hash": ""
   },
   "Client/app/FileUpload.tsx": {
-    "mtime": 1797850447.7078931,
-    "seen": 1797850462.840679,
+    "mtime": 1797859105.4474795,
+    "seen": 1797859587.063523,
     "ast_hash": "e12387c4520bb7abdbdf8aa5b4b810e4",
     "semantic_hash": ""
   },
@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "Client/app/ShareCard.tsx": {
-    "mtime": 1797856404.3044353,
-    "seen": 1797856418.720027,
-    "ast_hash": "ac93519906580800a831791b7ab62e55",
+    "mtime": 1797868954.0286424,
+    "seen": 1797868963.576201,
+    "ast_hash": "e06b643d6c569d89ab0707479fad43fe",
     "semantic_hash": ""
   },
   "Client/app/ShareLink.tsx": {
@@ -306,9 +306,9 @@
     "semantic_hash": "568fe33228692e85543530ce376f695f"
   },
   "CLAUDE.md": {
-    "mtime": 1797846348.2465618,
-    "seen": 1797850423.862496,
-    "ast_hash": "5d11c922884241d6ecab3a702bc60995",
+    "mtime": 1797859105.4450293,
+    "seen": 1797859587.063658,
+    "ast_hash": "76e5be8a296e3c5d07bc40afc53a34f8",
     "semantic_hash": ""
   },
   "Client/README.md": {
@@ -336,15 +336,15 @@
     "semantic_hash": ""
   },
   "docs/API.md": {
-    "mtime": 1797846348.2532299,
-    "seen": 1797850423.862518,
-    "ast_hash": "abea50d29dbb062fc29c19b529ff9643",
+    "mtime": 1797859105.4557061,
+    "seen": 1797859587.06368,
+    "ast_hash": "2cdf0ffd7a17cfe5cfd2d6f2e0a91434",
     "semantic_hash": ""
   },
   "docs/Architecture.md": {
-    "mtime": 1797846348.253662,
-    "seen": 1797850423.862519,
-    "ast_hash": "234386aaf5389bbb5428b60cc17b8199",
+    "mtime": 1797859105.4561849,
+    "seen": 1797859587.06368,
+    "ast_hash": "0390b88a836deef6d9fa9638895bbc1d",
     "semantic_hash": ""
   },
   "docs/Benchmarks.md": {
@@ -360,21 +360,21 @@
     "semantic_hash": ""
   },
   "docs/Events.md": {
-    "mtime": 1797846348.2539387,
-    "seen": 1797850423.8625228,
-    "ast_hash": "c18e01069cc2a56963f8c32cd79a080e",
+    "mtime": 1797859105.456652,
+    "seen": 1797859587.063684,
+    "ast_hash": "ff074a3ec48c1e90c93260ad6f4b0f44",
     "semantic_hash": ""
   },
   "docs/PRD.md": {
-    "mtime": 1797846348.2542276,
-    "seen": 1797850423.8625238,
-    "ast_hash": "42c8481dec3eae667ef59c691c8bd0c6",
+    "mtime": 1797859105.4569373,
+    "seen": 1797859587.0636852,
+    "ast_hash": "32ea74dcf5db009bf7c0cd05a8cd07d3",
     "semantic_hash": ""
   },
   "docs/ROADMAP.md": {
-    "mtime": 1797846348.2547634,
-    "seen": 1797850423.862525,
-    "ast_hash": "3629c2db9829362db63ab3e65d908bb1",
+    "mtime": 1797859105.4577413,
+    "seen": 1797859587.063686,
+    "ast_hash": "1b1fb8bd7d111c71c11be55724c90264",
     "semantic_hash": ""
   },
   "docs/Technical_Decisions.md": {
@@ -462,32 +462,32 @@
     "semantic_hash": ""
   },
   "Client/app/TransferProgress.tsx": {
-    "mtime": 1797856392.0811727,
-    "seen": 1797856401.626326,
+    "mtime": 1797859105.4496691,
+    "seen": 1797859587.0635352,
     "ast_hash": "6ab1ff0bc7cbd8b37e479fabe78dfd5b",
     "semantic_hash": ""
   },
   "Client/lib/transfer/progress.ts": {
-    "mtime": 1797850447.7084298,
-    "seen": 1797850462.840754,
+    "mtime": 1797859105.452009,
+    "seen": 1797859587.0636,
     "ast_hash": "fbb403566ab74e86e7ddae17ee5f5c72",
     "semantic_hash": ""
   },
   "Client/lib/transfer/protocol.ts": {
-    "mtime": 1797850447.7086656,
-    "seen": 1797850462.840755,
+    "mtime": 1797859105.4526494,
+    "seen": 1797859587.0636008,
     "ast_hash": "6682a09518ff2b8a7e7beb1f308b6118",
     "semantic_hash": ""
   },
   "Client/tests/unit/progress.test.ts": {
-    "mtime": 1797850575.4286232,
-    "seen": 1797856401.6264331,
+    "mtime": 1797859105.454476,
+    "seen": 1797859587.0636292,
     "ast_hash": "3ca72b974b7ea12f996feda7d0733e87",
     "semantic_hash": ""
   },
   "Client/tests/unit/protocol.test.ts": {
-    "mtime": 1797850563.697409,
-    "seen": 1797856401.626434,
+    "mtime": 1797859105.4552453,
+    "seen": 1797859587.06363,
     "ast_hash": "3a38fd52aa7d26c7c3c6d12b4e70352d",
     "semantic_hash": ""
   },
@@ -780,9 +780,9 @@
     "semantic_hash": ""
   },
   "Client/bundle-budget.json": {
-    "mtime": 1797853849.6475816,
-    "seen": 1797856401.626352,
-    "ast_hash": "19ef16f395ba4924c55ffc78488b7e77",
+    "mtime": 1797862103.010584,
+    "seen": 1797868963.576234,
+    "ast_hash": "85df50921fb7663864971820579aabb6",
     "semantic_hash": ""
   },
   "Client/lib/useLowMotion.ts": {
@@ -864,15 +864,15 @@
     "semantic_hash": ""
   },
   "Client/app/BatchDownload.tsx": {
-    "mtime": 1797850447.7075691,
-    "seen": 1797850462.840676,
+    "mtime": 1797859105.4458623,
+    "seen": 1797859587.063519,
     "ast_hash": "9d5e8e44fcad4e1c467502863d3460ea",
     "semantic_hash": ""
   },
   "Client/lib/transfer/batch.ts": {
-    "mtime": 1797809080.1508913,
-    "seen": 1797820658.2344892,
-    "ast_hash": "ee7bda4a1cf5281be0e60b49019efa69",
+    "mtime": 1797859533.2008162,
+    "seen": 1797859587.063594,
+    "ast_hash": "fb9a285bb7c7a2b6e0e0f2ae6e8e06fc",
     "semantic_hash": ""
   },
   "Client/e2e/batch.spec.ts": {
@@ -882,9 +882,9 @@
     "semantic_hash": ""
   },
   "Client/tests/unit/batch.test.ts": {
-    "mtime": 1797850552.544574,
-    "seen": 1797856401.626425,
-    "ast_hash": "1d9ff7fa9a23c32565a0132f26ad71cc",
+    "mtime": 1797859642.6885478,
+    "seen": 1797861920.5978801,
+    "ast_hash": "89894746daee3fd44cddee93a7b94efb",
     "semantic_hash": ""
   },
   "Client/lib/transfer/folder.ts": {
@@ -900,9 +900,21 @@
     "semantic_hash": ""
   },
   "Client/e2e/pauseCancel.spec.ts": {
-    "mtime": 1797855424.556496,
-    "seen": 1797856401.6263769,
-    "ast_hash": "da958938d287deca4a7bfedcb8c53f95",
+    "mtime": 1797859105.4515026,
+    "seen": 1797859587.063586,
+    "ast_hash": "3fe3f7f10918a49ed7046d0d9e5e000d",
+    "semantic_hash": ""
+  },
+  "Client/e2e/resume.spec.ts": {
+    "mtime": 1797860401.2324147,
+    "seen": 1797861920.597843,
+    "ast_hash": "c22ba9713fa422a63c7fad733df2f14f",
+    "semantic_hash": ""
+  },
+  "Client/tests/support/dropConnection.ts": {
+    "mtime": 1797859708.5661404,
+    "seen": 1797861920.5978749,
+    "ast_hash": "244a61c3a63d917d90f9f28de731ebab",
     "semantic_hash": ""
   },
   "Client/package-lock.json": {
