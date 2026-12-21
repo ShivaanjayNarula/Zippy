@@ -24,7 +24,7 @@ Defined in [Server/src/server.ts](../Server/src/server.ts#L54-L58). All four are
 | `uniqueId: string` (10-char nanoid token) | `socketId: string` | `"V1StGXR8_Z"` → `"x8WIv7-mJelg7on_ALbx"` |
 
 - **Written:** on `details`
-- **Read:** on `signal` (and the old names), to route offers and answers
+- **Read:** on `signal` (and the old names), to route offers and answers; a room code `to` is first resolved to its token by `codes` (3.4)
 - **Deleted:** on `disconnect` (via `userIdMap` lookup), only if the token still maps to the disconnecting socket; and on `details`, when the same socket registers a new token, its old token is deleted first if it still maps to that socket
 
 ### `userIdMap`: socket → token (reverse index)
@@ -56,6 +56,23 @@ Defined in [Server/src/server.ts](../Server/src/server.ts#L54-L58). All four are
 - **Read:** on `connection`, to refuse the 51st socket with `RATE_LIMITED`
 - **Deleted:** on `disconnect`, −1; the entry is removed when it reaches 0. Never logged. The key is best effort: the header can be faked (see [API.md §2](./API.md#rate-limits-25))
 
+### Room codes: `codes` (3.4)
+
+Built by `createCodes()` in [codes.ts](../Server/src/codes.ts) and held in one instance per server. Two maps and a counter:
+
+| Structure | Key → value | Example |
+|---|---|---|
+| `byCode` | `ZIP-XXXX` → `{ token, secret?, timer? }` | `"ZIP-7K4Q"` → `{ token: "V1StGXR8_Z", secret: "…" }` |
+| `byToken` | `uniqueId` → code | `"V1StGXR8_Z"` → `"ZIP-7K4Q"` |
+| `expired` (counter) | number of entries whose page has left (those with a `timer`) | `3` |
+
+- **Written:** on `details`, `issue()` picks four random Crockford base32 characters with `crypto.randomInt`, unique among `byCode` (up to 50 tries). A repeat `details` with the same secret keeps the code; a different secret or token drops the old one.
+- **Expired:** on `disconnect`, or when the socket registers another token, `release()` gives the entry a 10-minute timer (`CODE_EXPIRY_MS`, [config.ts](../Server/src/config.ts)). A lookup of an expired code gives `CODE_EXPIRED`. Reclaiming the code (same token and secret) before the timer cancels it. When the timer fires, both maps drop the entry. The timer is `unref()`'d.
+- **Cap:** at most `MAX_EXPIRED_CODES` (10 000, [config.ts](../Server/src/config.ts)) expired entries. At the cap a released code is dropped at once, with no tombstone, so a later lookup gives `PEER_NOT_FOUND`. The cost measured in review was about 575 bytes per entry, so the cap bounds the expired part to a few MB.
+- **Size:** live entries are at most the number of live sockets. Codes are never logged.
+- **Failed lookups:** `createFailureLimit` ([rateLimit.ts](../Server/src/rateLimit.ts)) keeps one window per client address, with 20 failed lookups (unknown or expired code) a minute (`CODE_LOOKUP_FAIL_LIMIT`, `CODE_LOOKUP_WINDOW_MS`). The key is the same address as `socketsPerIp`, so the same `X-Forwarded-For` caveat applies ([API.md §2](./API.md#rate-limits-25); follow-up [#119](https://github.com/ShivaanjayNarula/Zippy/issues/119)).
+- **Restarts:** the whole store is lost on a restart. Pages reconnect and get new codes ([ADR-019](./Technical_Decisions.md#adr-019-server-issued-short-room-codes)).
+
 ### Per-socket signaling bucket (not a map, 2.5)
 
 Each connection's closure holds a token bucket (`createTokenBucket` in [rateLimit.ts](../Server/src/rateLimit.ts)) and a drop counter, shared by `details`, `signal`, `send-signal` and `accept-signal`. It has no key and sits in no map, so `disconnect` frees it with the closure.
@@ -79,7 +96,7 @@ Leaving `/share` (client-side navigation) disconnects the socket on purpose, so 
 | Token is unique | Yes (2.4): a second registration is refused with `TOKEN_TAKEN` unless the owner's `secret` matches (the same page reconnecting) | Done in 2.4 |
 | Token belongs to the socket that registered it | Yes (2.4): the server uses `socket.id`; the payload's `socketId` is ignored | Done in 2.4 |
 | Both maps stay consistent | Yes ([2.2](./ROADMAP.md#22-fix-the-userroommap-leak)): `disconnect` deletes the token only if it still points to the disconnecting socket (B11), and `details` from a socket that already had another token deletes that old token first. A forged `socketId` can no longer leave a `userIdMap` entry (2.4) | Done in 2.4 |
-| Size bound / TTL | No. Bounded only by live connections | Room codes get a TTL ([3.4](./ROADMAP.md#34-short-room-codes)); connections per IP are rate-limited ([2.5](./ROADMAP.md#25-rate-limiting)) |
+| Size bound / TTL | Live connections, plus expired room codes: 10 minutes each and at most 10 000 ([3.4](./ROADMAP.md#34-short-room-codes)). Connections per IP are rate-limited ([2.5](./ROADMAP.md#25-rate-limiting)) |
 
 ---
 
@@ -90,6 +107,7 @@ All browser state is in React component memory and disappears on refresh.
 | Data | Owner | Lifetime |
 |---|---|---|
 | Own token (`userId`) | `SocketProvider` context, `useMemo(() => nanoid(10))` | Until the page reloads or `/share` is left. Reloading or coming back gives a new token |
+| Own room code (3.4) | `ShareCard` `useState`, set from `registered` (the token if no code arrives within 5 s) | Until the page reloads or `/share` is left |
 | Partner token, connection flags | `ShareCard` `useState` | Page |
 | Active peer | `SocketProvider.peerState` and `ShareCard.peerRef`, both a `PeerConnection` from `lib/transfer/peer.ts` | Until `close`, or until a newer peer replaces it |
 | Selected file (`FileList`) | `ShareCard.fileUpload` | Until a new file is picked or the peer closes |
@@ -173,14 +191,9 @@ The browser would keep `device.id` in `localStorage` and receive its token from 
 
 ### 5a. Server
 
-| Structure | Key → value | Written | Deleted | Item |
-|---|---|---|---|---|
-| `codeToSocket` | `ZIP-XXXX` → `{ socketId, expiresAt }` | `register` | `disconnect`, or TTL sweep (e.g. every 60 s) | [3.4](./ROADMAP.md#34-short-room-codes) |
-| `socketToCode` | `socket.id` → code | `register` | `disconnect` | 3.4 |
+Done. All server state is current (§1): the 2.4 maps (`uniqueIdMap`, `userIdMap`, `secretMap`), the 2.5 state (`socketsPerIp`, the per-socket bucket) and the 3.4 room codes (`codes`). The secret is stored as is, not hashed, and compared in constant time (2.4 decision Q7).
 
-The 2.4 maps (`uniqueIdMap`, `userIdMap`, `secretMap`) and the 2.5 state (`socketsPerIp`, the per-socket bucket) are current (§1). The secret is stored as is, not hashed, and compared in constant time (2.4 decision Q7).
-
-Rule for every map: whatever `connection`/`register` adds, `disconnect` removes, and a test in [4.1](./ROADMAP.md#41-unit-and-integration-tests-vitest) checks that all maps are empty after every client disconnects.
+Rule for every map: whatever `connection`/`details` adds, `disconnect` removes, and a test in [4.1](./ROADMAP.md#41-unit-and-integration-tests-vitest) checks that all maps are empty after every client disconnects.
 
 Each structure is still per process, so the single-instance limit in §3 still applies. If Zippy ever runs more than one instance, these maps move to Redis as in §4a.
 

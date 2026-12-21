@@ -12,7 +12,7 @@ Last updated: 2026-12-20.
 | [001](#adr-001-webrtc-data-channels-for-file-transfer) | WebRTC data channels for file transfer | Accepted |
 | [002](#adr-002-simple-peer-as-the-webrtc-wrapper) | `simple-peer` as the WebRTC wrapper | Accepted (watch); may be replaced by [022](#adr-022-native-rtcpeerconnection-instead-of-simple-peer) |
 | [003](#adr-003-socketio-for-signaling) | Socket.io for signaling | Accepted |
-| [004](#adr-004-client-generated-nanoid-tokens-as-identity) | Client-generated nanoid tokens as identity | To be replaced by [019](#adr-019-server-issued-short-room-codes) + [018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs) |
+| [004](#adr-004-client-generated-nanoid-tokens-as-identity) | Client-generated nanoid tokens as identity | Partly superseded by [019](#adr-019-server-issued-short-room-codes) (3.4): the token stays internal, the code is shown |
 | [005](#adr-005-json-encoded-chunks-on-the-data-channel) | JSON-encoded chunks on the data channel | To be replaced by [013](#adr-013-binary-frames-with-a-typed-control-envelope) |
 | [006](#adr-006-non-trickle-ice) | Non-trickle ICE | Superseded by [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) (1.5) |
 | [007](#adr-007-web-worker-for-chunk-reassembly) | Web Worker for chunk reassembly | Superseded by [015](#adr-015-stream-received-files-to-disk) (1.3) |
@@ -27,7 +27,7 @@ Last updated: 2026-12-20.
 | [016](#adr-016-incremental-sha-256-integrity-check) | Incremental SHA-256 integrity check | **Proposed** (1.4) |
 | [017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) | ICE configuration from the server, and trickle ICE | Accepted (1.5) |
 | [018](#adr-018-server-hardening-typescript-validation-rate-limits-structured-logs) | Server hardening: TypeScript, validation, rate limits, structured logs | Accepted (2.1–2.7) |
-| [019](#adr-019-server-issued-short-room-codes) | Server-issued short room codes | **Proposed** (3.4) |
+| [019](#adr-019-server-issued-short-room-codes) | Server-issued short room codes | Accepted (3.4) |
 | [020](#adr-020-testing-and-ci-stack) | Testing and CI stack | Partly accepted (4.3 part 1, 4.1 A); rest **Proposed** (4.1 B, 4.3 B) |
 | [021](#adr-021-runtime-and-framework-versions) | Runtime and framework versions | Accepted (5.4 B) |
 | [022](#adr-022-native-rtcpeerconnection-instead-of-simple-peer) | Native `RTCPeerConnection` instead of simple-peer | **Proposed**, gated (1.6) |
@@ -83,6 +83,8 @@ Last updated: 2026-12-20.
 ### ADR-004: Client-generated nanoid tokens as identity
 
 **Context.** Users need a short handle to find each other, with no accounts.
+
+**Update (3.4).** Partly superseded by [ADR-019](#adr-019-server-issued-short-room-codes). Users now see the server-issued code, not the token. The token stays the server's internal identity (the 2.4 reclaim and the 3.2 resume), and old tabs still pair by it.
 
 **Decision.** Each browser generates `nanoid(10)` on page load ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L40-L42)) and registers it with `details`. The client checks only that a token is 10 characters long.
 
@@ -381,7 +383,7 @@ Last updated: 2026-12-20.
 
 ### ADR-019: Server-issued short room codes
 
-**Status.** Proposed · [ROADMAP 3.4](./ROADMAP.md#34-short-room-codes) · replaces most of [ADR-004](#adr-004-client-generated-nanoid-tokens-as-identity)
+**Status.** Accepted (3.4) · [ROADMAP 3.4](./ROADMAP.md#34-short-room-codes) · partly supersedes [ADR-004](#adr-004-client-generated-nanoid-tokens-as-identity) (the token stays internal)
 
 **Context.** 10-character random tokens are hard to read aloud or type on a phone.
 
@@ -395,6 +397,15 @@ Last updated: 2026-12-20.
 - ➕ Easy to say and type; no client-chosen identities.
 - ➖ The server becomes the source of identity (one round-trip before a code shows).
 - ➖ Short codes are guessable by design; abuse protection depends on rate limits and consent.
+
+**Outcome (3.4).** Accepted, with these decisions, which refine the proposal above:
+- **Format:** `ZIP-` plus 4 Crockford base32 characters (32⁴ ≈ 1.05 M codes), drawn with `crypto.randomInt` and redrawn on a clash. Typed input is normalised by `normalizeCode` (any case, optional prefix, spaces and dashes ignored, O read as 0, I and L as 1).
+- **Identity:** the token and its per-page secret stay inside the server, because the 2.4 reclaim and the 3.2 resume need them. `details` keeps its name and the server answers `registered {code}`; there is no separate `register` event. The planned `expiresAt` was dropped.
+- **Lifetime:** a code lives while its page is connected and survives a socket reconnect with the same secret. When the page leaves, the code expires 10 minutes later: a lookup gives `CODE_EXPIRED`. At most 10 000 expired codes are kept; past that cap a released code is dropped at once, and a lookup gives `PEER_NOT_FOUND`.
+- **Pairing by form:** `to` accepts a code or a token. The relayed `from` mirrors the form of the sender's `to`, so an old tab that dialled a token still matches its partner.
+- **Limits:** 20 failed code lookups per address a minute give `RATE_LIMITED`. The address is the first `X-Forwarded-For` entry when `TRUST_PROXY=1`, which a client can fake, so this limit is best effort; the fix is follow-up [#119](https://github.com/ShivaanjayNarula/Zippy/issues/119). Explicit accept is unchanged.
+- **Known limit:** a server restart issues new codes, so a resume across a restart needs the new code. A later fix could send the last code on `details` and let the server reissue it when it is free.
+- **Rollout:** server first. A pre-3.4 tab keeps pairing by token and shows its token; a new caller reaches a pre-3.4 callee only by its token.
 
 ---
 

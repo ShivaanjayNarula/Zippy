@@ -58,7 +58,7 @@ Make sure you have the following installed:
 ## Usage
   > Note that both the peers should be on the same network to communicate.
 - Navigate to the home page and click on "Start sharing" to begin.
-- Enter the peer's token to connect and start sharing files.
+- Enter the peer's code (or token) to connect and start sharing files.
 - Use the chat feature to communicate with your peers during the file transfer.
 
 ## Technologies Used
