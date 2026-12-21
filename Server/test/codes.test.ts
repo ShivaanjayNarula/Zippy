@@ -85,6 +85,29 @@ describe("codes module", () => {
   });
 });
 
+describe("expired-code cap", () => {
+  it("at the cap a released code is dropped at once, and the count recovers after expiry and reclaim", () => {
+    vi.useFakeTimers();
+    const cap = 3;
+    const codes = createCodes(CODE_EXPIRY_MS, cap);
+    const issued = Array.from({ length: 6 }, (_, i) => codes.issue(`t${i}`, `s${i}`)!);
+    for (let i = 0; i < 6; i++) codes.release(`t${i}`);
+    for (let i = 0; i < cap; i++) expect(codes.lookup(issued[i])).toEqual({ token: `t${i}`, expired: true });
+    for (let i = cap; i < 6; i++) expect(codes.lookup(issued[i])).toBeUndefined();
+    const stored = () => issued.filter((c) => codes.lookup(c)).length;
+    expect(stored()).toBe(cap);
+    vi.advanceTimersByTime(CODE_EXPIRY_MS);
+    expect(stored()).toBe(0);
+    const again = Array.from({ length: 5 }, (_, i) => codes.issue(`u${i}`, `s${i}`)!);
+    again.forEach((_, i) => codes.release(`u${i}`));
+    expect(again.filter((c) => codes.lookup(c)).length).toBe(cap);
+    expect(codes.issue("u0", "s0")).toBe(again[0]); // reclaim frees a slot
+    codes.release("u0");
+    expect(codes.lookup(again[0])).toEqual({ token: "u0", expired: true });
+    expect(again.filter((c) => codes.lookup(c)).length).toBe(cap);
+  });
+});
+
 describe("room codes over the socket", () => {
   it("details is answered with registered {code} in ZIP-XXXX form, unique per live page", async () => {
     await setup();

@@ -700,19 +700,19 @@ const ShareCard = () => {
     });
   };
 
-  const startPeer = async (initiator: boolean, pending?: PendingOffer): Promise<PeerConnection | undefined> => {
+  const startPeer = async (initiator: boolean, pending?: PendingOffer, partner = partnerId): Promise<PeerConnection | undefined> => {
     const iceServers = await userDetails.socket
       .timeout(5000)
       .emitWithAck("ice-servers")
       .then((response) => response.iceServers as IceServer[] | undefined)
       .catch(() => undefined);
     if (unmounted.current || (pending && pendingSignals.current !== pending)) return undefined;
-    if (initiator && calledId.current !== partnerId) return undefined;
+    if (initiator && calledId.current !== partner) return undefined;
     const connection = createPeer({ initiator, iceServers });
     const previous = peerRef.current;
     peerRef.current = connection;
     if (previous) {
-      if (suspendedRef.current?.partner !== partnerId) {
+      if (suspendedRef.current?.partner !== partner) {
         if (suspendedRef.current) dropSuspended();
         else {
           abortIncoming();
@@ -725,7 +725,7 @@ const ShareCard = () => {
     const { peer } = connection;
 
     peer.on("signal", (data) => {
-      userDetails.socket.emit("signal", { to: partnerId, data });
+      userDetails.socket.emit("signal", { to: partner, data });
       if (!initiator) {
         setacceptCaller(false);
         setterminateCall(true);
@@ -753,12 +753,12 @@ const ShareCard = () => {
       userDetails.setpeerState(undefined);
       outgoing?.wake?.();
       if (keep) {
-        setSuspended({ partner: partnerId, caller: initiator });
-        toast.error(`Connection to ${partnerId} lost`);
+        setSuspended({ partner: partner, caller: initiator });
+        toast.error(`Connection to ${partner} lost`);
         return;
       }
       wipeTransfer();
-      toast.error(`${partnerId} disconnected`);
+      toast.error(`${partner} disconnected`);
       setpartnerId("");
     });
 
@@ -769,14 +769,14 @@ const ShareCard = () => {
     return connection;
   };
 
-  const callUser = () => {
-    calledId.current = partnerId;
+  const callUser = (partner: string) => {
+    calledId.current = partner;
     clearTimeout(callTimer.current);
     callTimer.current = setTimeout(() => {
-      toast.error(`${partnerId} didn't answer`);
+      toast.error(`${partner} didn't answer`);
       giveUpCall();
     }, CALL_TIMEOUT_MS);
-    void startPeer(true);
+    void startPeer(true, undefined, partner);
   };
 
   const acceptUser = async () => {
@@ -801,12 +801,14 @@ const ShareCard = () => {
   };
 
   const handleConnectionMaking = () => {
+    const normalized = normalizeCode(partnerId);
+    if (normalized !== partnerId) setpartnerId(normalized);
     setisLoading(true);
-    if (partnerId === userDetails.userId || partnerId === myCode) {
+    if (normalized === userDetails.userId || normalized === myCode) {
       setisLoading(false);
       toast.error("That's your own code");
-    } else if (isCode(partnerId) || partnerId.length == 10) {
-      callUser();
+    } else if (isCode(normalized) || normalized.length == 10) {
+      callUser(normalized);
     } else {
       setisLoading(false);
       toast.error("Invalid code entered.");
@@ -1042,7 +1044,7 @@ const ShareCard = () => {
               <div className="flex flex-col gap-y-1">
                 <Label id="my-code-label">Your code</Label>
                 <div className="flex flex-row justify-left items-center space-x-2">
-                  <div aria-labelledby="my-code-label" className="flex border rounded-md px-3 py-2 text-xl font-mono tracking-widest h-10 w-full bg-muted">
+                  <div role="status" aria-labelledby="my-code-label" className="flex border rounded-md px-3 py-2 text-xl font-mono tracking-widest h-10 w-full bg-muted">
                     {showContent && myCode ? myCode : <LoadingDots />}
                   </div>
                   <Button
@@ -1069,7 +1071,8 @@ const ShareCard = () => {
                   <Input
                     id="peer-code"
                     placeholder="Input Peer's code"
-                    onChange={(e) => setpartnerId(normalizeCode(e.target.value))}
+                    onChange={(e) => setpartnerId(e.target.value)}
+                    onBlur={() => setpartnerId(normalizeCode(partnerId))}
                     disabled={terminateCall}
                     value={partnerId}
                   />

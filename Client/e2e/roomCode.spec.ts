@@ -61,3 +61,40 @@ test("an unknown code shows 'No one is using this code.' @firefox", async ({ bro
   await a.share.expectToast("No one is using this code", 5_000);
   await a.close();
 });
+
+async function pairByTyping(browser: Browser, baseURL: string, form: (code: string) => string, submit: "click" | "enter") {
+  const [a, b] = await Promise.all([peer(browser, baseURL), peer(browser, baseURL)]);
+  const [aCode, bCode] = await Promise.all([a.share.token(), b.share.token()]);
+  await expect(a.share.page.getByRole("status", { name: "Your code" })).toHaveText(aCode);
+  const typed = form(bCode);
+  const field = a.share.page.getByLabel("Peer's code");
+  await field.pressSequentially(typed);
+  await expect(field).toHaveValue(typed);
+  if (submit === "enter") await field.press("Enter");
+  else await a.share.page.getByRole("button", { name: "Connect", exact: true }).click();
+  await b.share.acceptIncoming();
+  await Promise.all([a.share.waitUntilConnected(bCode), b.share.waitUntilConnected(aCode)]);
+  await Promise.all([a.close(), b.close()]);
+}
+
+test("typing a prefixed code key by key is not mangled, and connects @firefox", async ({ browser, baseURL }) => {
+  await pairByTyping(browser, baseURL!, (c) => c, "click");
+});
+
+test("typing a lowercase code without the prefix key by key connects @firefox", async ({ browser, baseURL }) => {
+  await pairByTyping(browser, baseURL!, (c) => c.replace("-", "").toLowerCase(), "click");
+});
+
+test("a 10-character token typed key by key is kept as typed @firefox", async ({ browser, baseURL }) => {
+  const a = await peer(browser, baseURL!);
+  const field = a.share.page.getByLabel("Peer's code");
+  await field.pressSequentially("zip7k4q123");
+  await expect(field).toHaveValue("zip7k4q123");
+  await field.blur();
+  await expect(field).toHaveValue("zip7k4q123");
+  await a.close();
+});
+
+test("a lowercase code and one Enter connects @firefox", async ({ browser, baseURL }) => {
+  await pairByTyping(browser, baseURL!, (c) => c.replace("-", "").toLowerCase(), "enter");
+});
