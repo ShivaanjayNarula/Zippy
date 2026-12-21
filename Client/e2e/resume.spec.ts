@@ -1,0 +1,204 @@
+/** Resume after a dropped connection (ROADMAP 3.2 part B). */
+import { expect, test, type Browser } from "@playwright/test";
+import { randomFile, sha256OfStream, smallFiles, type TestFile } from "../tests/support/files";
+import { dropConnection, installConnectionDrop, sentControl } from "../tests/support/dropConnection";
+import { pair, SharePage } from "../tests/support/sharePage";
+import { clearSavedFiles, dirFiles, filesOnDisk, savedFiles, sha256OfSavedFile, stubDirectoryPicker, stubSavePicker, type PickerMode } from "../tests/support/savePicker";
+
+async function page(browser: Browser, baseURL: string, picker: PickerMode, dir = false) {
+  const context = await browser.newContext({ baseURL, acceptDownloads: true });
+  await stubSavePicker(context, picker);
+  if (dir) await stubDirectoryPicker(context);
+  await installConnectionDrop(context);
+  const share = new SharePage(await context.newPage());
+  await share.open();
+  return { share, close: () => context.close() };
+}
+
+/** a calls b (so a is the caller and gets the Reconnect button); b receives with `picker`. */
+async function peers(browser: Browser, baseURL: string, picker: PickerMode = "save", dir = false) {
+  const [a, b] = await Promise.all([page(browser, baseURL, "save"), page(browser, baseURL, picker, dir)]);
+  await pair(a.share, b.share);
+  return { a: a.share, b: b.share, close: () => Promise.all([a.close(), b.close()]) };
+}
+
+const percent = async (p: SharePage["page"]) => Number((await p.getByRole("progressbar", { name: "Download progress" }).last().getAttribute("aria-valuenow")) ?? 0);
+
+async function acceptedAndMidFile(a: SharePage, b: SharePage, file: TestFile) {
+  await a.chooseFile(file.path);
+  await a.startUpload();
+  await b.waitForOffer(file.name);
+  await b.acceptFile();
+  await expect.poll(() => percent(b.page), { timeout: 20_000, intervals: [50] }).toBeGreaterThanOrEqual(3);
+  expect(await percent(b.page)).toBeLessThan(95);
+}
+
+/** The receiver cuts the connection; both sides must show the lost state with the partner kept. */
+async function dropAndExpectLost(a: SharePage, b: SharePage) {
+  const [aToken, bToken] = await Promise.all([a.token(), b.token()]);
+  await dropConnection(b.page);
+  await expect(a.page.getByText(`Connection lost. Reconnect to ${bToken} to resume.`)).toBeVisible({ timeout: 30_000 });
+  await expect(b.page.getByText(`Connection lost. Waiting for ${aToken} to reconnect.`)).toBeVisible({ timeout: 30_000 });
+  return { aToken, bToken };
+}
+
+async function reconnect(a: SharePage, b: SharePage, aToken: string, bToken: string) {
+  await a.page.getByRole("button", { name: "Reconnect" }).click();
+  await b.acceptIncoming();
+  await Promise.all([a.waitUntilConnected(bToken), b.waitUntilConnected(aToken)]);
+}
+
+/** Paired peers, one 30 MB file sent and cut mid-way by the receiver. */
+async function droppedMidFile(browser: Browser, baseURL: string, picker: PickerMode = "save") {
+  const peer = await peers(browser, baseURL, picker);
+  const file = await randomFile(30);
+  const download = picker === "none" ? peer.b.page.waitForEvent("download") : null;
+  await acceptedAndMidFile(peer.a, peer.b, file);
+  return { ...peer, file, download, ...(await dropAndExpectLost(peer.a, peer.b)) };
+}
+
+async function expectResumedOffset(b: SharePage) {
+  await expect.poll(async () => (await sentControl(b.page, "file-accept")).length, { timeout: 30_000 }).toBe(2);
+  const accepts = await sentControl(b.page, "file-accept");
+  expect(accepts[0].offset).toBe(0);
+  expect(accepts[1].offset).toBeGreaterThan(0);
+}
+
+test("drop mid-file, Reconnect and Accept: resumes from a non-zero offset and the file verifies (save picker)", async ({ browser, baseURL }) => {
+  const { a, b, file, aToken, bToken, close } = await droppedMidFile(browser, baseURL!);
+  await reconnect(a, b, aToken, bToken);
+  await b.waitUntilReceived(file.name);
+  await expectResumedOffset(b);
+  expect(await sha256OfSavedFile(b.page, file.name)).toEqual({ sha256: file.sha256, bytes: file.bytes });
+  await clearSavedFiles(b.page);
+  await close();
+});
+
+test("drop mid-file on the service-worker path: the same download resumes and verifies", { tag: ["@firefox"] }, async ({ browser, baseURL }) => {
+  const { a, b, file, download, aToken, bToken, close } = await droppedMidFile(browser, baseURL!, "none");
+  await reconnect(a, b, aToken, bToken);
+  await b.waitUntilReceived(file.name);
+  await expectResumedOffset(b);
+  expect(await sha256OfStream(await (await download!).createReadStream())).toBe(file.sha256);
+  await close();
+});
+
+test("drop mid-file in a batch to a folder: resumes, the rest of the batch continues, all verified", async ({ browser, baseURL }) => {
+  const { a, b, close } = await peers(browser, baseURL!, "save", true);
+  const big = await randomFile(30);
+  const small = await smallFiles(2);
+  await a.chooseFiles([big.path, ...small.map((f) => f.path)]);
+  await a.startBatchUpload();
+  await b.waitForBatchOffer(3);
+  await b.acceptAllFiles();
+  await b.waitForBatchReceiving();
+  await expect.poll(() => percent(b.page), { timeout: 20_000, intervals: [50] }).toBeGreaterThanOrEqual(3);
+  expect(await percent(b.page)).toBeLessThan(95);
+  const { aToken, bToken } = await dropAndExpectLost(a, b);
+  await reconnect(a, b, aToken, bToken);
+  await b.waitForBatchSummary("3 received, verified ✓");
+  expect((await dirFiles(b.page)).sort()).toEqual([big.name, ...small.map((f) => f.name)].sort());
+  expect(await sha256OfSavedFile(b.page, big.name, "batch-0")).toEqual({ sha256: big.sha256, bytes: big.bytes });
+  expect(new Set(await a.batchStatuses())).toEqual(new Set(["sent · verified ✓"]));
+  const accepts = await sentControl(b.page, "file-accept");
+  expect(accepts.some((m) => (m.offset ?? 0) > 0)).toBe(true);
+  await clearSavedFiles(b.page);
+  await close();
+});
+
+for (const side of ["sender", "receiver"] as const) {
+  test(`${side} cancels while disconnected: the other side drops the file after the reconnect`, async ({ browser, baseURL }) => {
+    const { a, b, aToken, bToken, close } = await droppedMidFile(browser, baseURL!);
+    const [canceller, other] = side === "sender" ? [a, b] : [b, a];
+    await canceller.page.getByRole("button", { name: "Cancel transfer" }).click();
+    await canceller.expectToast("You cancelled the transfer");
+    if (side === "sender") {
+      await a.connectTo(bToken);
+      await b.acceptIncoming();
+    } else {
+      await a.page.getByRole("button", { name: "Reconnect" }).click();
+      await b.acceptIncoming();
+    }
+    await Promise.all([a.waitUntilConnected(bToken), b.waitUntilConnected(aToken)]);
+    await expect.poll(() => savedFiles(b.page)).toEqual([expect.objectContaining({ aborted: true, removed: true, closed: false })]);
+    expect(await filesOnDisk(b.page)).toEqual([]);
+    await expect(other.page.getByRole("button", { name: "Cancel transfer" })).toHaveCount(0);
+    await expect(a.page.getByRole("button", { name: "Cancel transfer" })).toHaveCount(0);
+    await expect(a.page.getByRole("button", { name: "Send file" })).toBeEnabled();
+    await a.terminate();
+    await Promise.all([a.waitUntilDisconnected(), b.waitUntilDisconnected()]);
+    for (const side of [a, b]) {
+      await expect(side.page.getByText(/Connection lost/)).toHaveCount(0);
+      await expect(side.page.getByRole("button", { name: "Reconnect" })).toHaveCount(0);
+    }
+    await close();
+  });
+}
+
+test("the caller connects to someone else: the suspended transfer is dropped", async ({ browser, baseURL }) => {
+  const { a, close } = await droppedMidFile(browser, baseURL!);
+  const c = await page(browser, baseURL!, "save");
+  const cToken = await c.share.token();
+  await a.connectTo(cToken);
+  await c.share.acceptIncoming();
+  await a.waitUntilConnected(cToken);
+  await expect(a.page.getByRole("button", { name: "Reconnect" })).toHaveCount(0);
+  await expect(a.page.getByRole("list", { name: "Files to send" })).toHaveCount(0);
+  await expect(a.page.getByText(/Connection lost/)).toHaveCount(0);
+  await Promise.all([close(), c.close()]);
+});
+
+test("the receiver is called by someone else: its partial file is removed", async ({ browser, baseURL }) => {
+  const { b, bToken, close } = await droppedMidFile(browser, baseURL!);
+  const c = await page(browser, baseURL!, "save");
+  await c.share.connectTo(bToken);
+  await b.acceptIncoming();
+  await b.waitUntilConnected(await c.share.token());
+  await expect.poll(() => savedFiles(b.page)).toEqual([expect.objectContaining({ aborted: true, removed: true })]);
+  expect(await filesOnDisk(b.page)).toEqual([]);
+  await expect(b.page.getByText(/Connection lost/)).toHaveCount(0);
+  await Promise.all([close(), c.close()]);
+});
+
+test("the sender leaves by in-app navigation mid-transfer: the partner is told, not left suspended", async ({ browser, baseURL }) => {
+  const { a, b, close } = await peers(browser, baseURL!);
+  const aToken = await a.token();
+  await acceptedAndMidFile(a, b, await randomFile(30));
+  await a.goHome();
+  await b.expectToast(`${aToken} disconnected`);
+  await b.waitUntilDisconnected();
+  await expect(b.page.getByText(/Connection lost/)).toHaveCount(0);
+  await expect(b.page.getByRole("button", { name: "Reconnect" })).toHaveCount(0);
+  await close();
+});
+
+test("the drop hits right after the receiver verified a file, before the sender saw it: the batch completes, each file once", async ({ browser, baseURL }) => {
+  const { a, b, close } = await peers(browser, baseURL!, "save", true);
+  await b.page.evaluate(() => {
+    const send = RTCDataChannel.prototype.send;
+    let swallowed = false;
+    RTCDataChannel.prototype.send = function (this: RTCDataChannel, data: string | Blob | ArrayBuffer | ArrayBufferView) {
+      const view = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : null;
+      if (!swallowed && view?.[0] === 0x01 && new TextDecoder().decode(view.subarray(1)).includes('"file-verified"')) {
+        swallowed = true;
+        const w = window as unknown as { __zippyPcs: RTCPeerConnection[] };
+        setTimeout(() => w.__zippyPcs.forEach((pc) => pc.close()), 0);
+        return;
+      }
+      return send.call(this, data as never);
+    };
+  });
+  const files = await smallFiles(3);
+  await a.chooseFiles(files.map((f) => f.path));
+  await a.startBatchUpload();
+  await b.waitForBatchOffer(3);
+  await b.acceptAllFiles();
+  const [aToken, bToken] = await Promise.all([a.token(), b.token()]);
+  await expect(a.page.getByText(`Connection lost. Reconnect to ${bToken} to resume.`)).toBeVisible({ timeout: 30_000 });
+  await reconnect(a, b, aToken, bToken);
+  await b.waitForBatchSummary("3 received, verified ✓");
+  expect((await dirFiles(b.page)).sort()).toEqual(files.map((f) => f.name).sort());
+  expect(new Set(await a.batchStatuses())).toEqual(new Set(["sent · verified ✓"]));
+  await clearSavedFiles(b.page);
+  await close();
+});

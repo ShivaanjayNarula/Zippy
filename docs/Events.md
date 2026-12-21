@@ -103,7 +103,7 @@ Both peers are created by `createPeer()` in `lib/transfer/peer.ts` with `trickle
 |---|---|---|
 | `signal` | Emit `signal` `{to, data}` with the offer, then with each candidate ([ShareCard.tsx#L401](../Client/app/ShareCard.tsx#L401)) | Emit `signal` `{to, data}` with the answer, then with each candidate ([ShareCard.tsx#L401](../Client/app/ShareCard.tsx#L401)); on each one hide the accept button and show Terminate ([ShareCard.tsx#L402-L405](../Client/app/ShareCard.tsx#L402-L405)) |
 | `data` | `createPeer` decodes each binary frame once (`decodeFrame`) and fans it out to subscribers: `ShareCard` handles `hello` and file frames, `Chat` takes `chat` | Same |
-| `close` | Reset partner, connection, upload state; toast "<id> disconnected"; `setpeerState(undefined)` | Same. A `close` from a replaced peer is ignored |
+| `close` | Intended end (3.2 B: a `cancel` within 2 s before the close, or Terminate): reset partner, connection, upload state and transfer; toast "<id> disconnected"; `setpeerState(undefined)`. A close during a transfer that is not an intended end is a drop: keep the transfer, toast "Connection to <id> lost", show "Connection lost with <id>" | Same. A `close` from a replaced peer is ignored |
 | `error` | `console.log(err)` | Same |
 | `connect` | `onPeerConnected`: stop spinner, status "Connected to …", publish peer via `setpeerState`, toast success | Same |
 
@@ -214,7 +214,8 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 | Type in "Peer's Token" | `ShareCard` | `setpartnerId` |
 | Click **Connect** | `ShareCard` | Own token → toast "That's your own token" (no call); otherwise validate length is 10, then `callUser()` (`startPeer(true)`) |
 | Click "Click here to connect to …" | `ShareCard` footer | `acceptUser()` (`startPeer(false)`) |
-| Click **Terminate** | `ShareCard` | `peerRef.current.destroy()` → `close` on both sides |
+| Click **Terminate** | `ShareCard` | Sends `cancel {fileId}` (3.2 B), waits up to 500 ms for it to leave, then `peerRef.current.destroy()` → `close` on both sides |
+| Click **Reconnect** (`aria-label` "Reconnect", 3.2 B) | `ShareCard` | Only the original caller sees it, while a transfer is suspended: "Reconnect to <partner>" calls the same token (`callUser()`); the callee sees "Connection lost. Waiting for <partner> to reconnect." instead |
 | Click **Select files** | `FileUploadButton` | Opens hidden `<input type="file" multiple>` (3.1 A) |
 | Files chosen | `FileUploadButton` | `setfileUpload(e.target.files)`: adds to the queue |
 | Click **Select folder** | `FileUploadButton` | Opens hidden `<input type="file" webkitdirectory>` (3.1 B); the files keep their folder path |
@@ -249,7 +250,9 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 | <id> declined | error | Caller: server `declined` with `reason: "declined"`; the call stops at once (3.9). The callee shows no toast |
 | <id> is busy | error | Caller: server `declined` with `reason: "busy"`; the call stops at once (3.9). The callee shows no toast for an automatic busy |
 | Successful connection with <id> | success | Both sides: peer `connect` (data channel open) |
-| <id> disconnected | error | Peer `close` |
+| <id> disconnected | error | Peer `close` with no drop to keep: an intended end (Terminate, a `cancel` before the close) or no transfer in progress |
+| Connection to <id> lost | error | Peer `close` that is a drop mid-transfer (3.2 B): the transfer is kept and the card shows "Connection lost with <id>" |
+| Could not resume the transfer | error | Sender: the receiver's `offset` is past the file size (3.2 B); the sender stops |
 | The other side runs a different version of Zippy. Please reload the page. | error | `hello` with `v` ≠ 6; connection ended |
 | You cancelled the transfer | success | Either side's Cancel button (3.2 A); the file and the rest of the batch stop |
 | <id> cancelled the transfer | error | Peer's `cancel` (3.2 A) |
@@ -285,17 +288,19 @@ Progress on both sides comes from bytes counted (sender) and bytes written (rece
 
 ### 6.3 Pause, cancel and resume after a dropped connection ([ROADMAP 3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection))
 
-Pause, resume and cancel are done (3.2 A). The rows for a dropped connection stay planned (3.2 B).
+Pause, resume, cancel and resume after a dropped connection are done (3.2 A and B). The rules are in [API.md §3](./API.md#3-webrtc-data-channel-protocol).
 
 | Event | Sender | Receiver |
 |---|---|---|
 | `pause` (either side, 3.2 A, done) | Holds before the next chunk; no bytes are read or sent | Keeps the file open; the card shows "Paused by <partner>" |
 | `resume` (either side, 3.2 A, done) | Continues from the current offset | Clears the paused state |
 | `cancel` (either side, 3.2 A, done) | Stops the current file and the rest of the batch; the queued files are marked failed | Aborts the writable and removes the partial file; the batch card is cleared |
-| Peer `close` mid-transfer (3.2 B, planned) | Keeps the `File` and last acked offset | Keeps the open writable and bytes written |
-| Re-paired with the same peer (3.2 B, planned) | Re-sends `file-offer` with the same `fileId` | Replies `file-accept {fileId, offset: <bytes written>}` |
+| Peer `close` mid-transfer, a drop (3.2 B, done) | Keeps the `File`, the queue and the last acked offset; card "Connection lost with <partner>", toast "Connection to <partner> lost" | Keeps the open writable and bytes written; same card and toast |
+| Reconnect to the same peer (3.2 B, done) | Original caller only: "Reconnect to <partner>" calls the same token; re-sends `file-offer` with the same `fileId`, waits for `file-accept`, re-hashes 0..offset ("Resuming…"), then sends from `offset` | Callee: "Connection lost. Waiting for <partner> to reconnect."; auto-accepts only if token, `fileId`, `name` and `size` match, and replies `file-accept {fileId, offset: <bytes written>}` |
+| Cancel while disconnected (3.2 B, done) | Stops the queue at once; sends `cancel {fileId}` after the next connect to the same peer | Removes the partial file at once; the partner drops its suspended file on that `cancel` |
+| Connect to someone else (3.2 B, done) | Drops the suspended transfer | Drops it and removes the partial file |
 
-Resume only works while both tabs stay open.
+Resume works only while both tabs stay open. The sender's `File` and the receiver's open file live in page memory.
 
 ### 6.4 New and changed UI events
 

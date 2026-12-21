@@ -175,3 +175,20 @@ test("receiver cancels between batch files: sender does not hang, no decline toa
   await expect.poll(() => dirFiles(b.page)).toEqual([files[0].name]);
   await close();
 });
+
+test("terminate right after a batch file: partner sees a disconnect, not a lost connection", async ({ browser, baseURL }) => {
+  test.setTimeout(60_000);
+  const files = await smallFiles(3);
+  const { a, b, close } = await peers(browser, baseURL!, "save", true);
+  await a.chooseFiles(files.map((f) => f.path));
+  await a.startBatchUpload();
+  await b.waitForBatchOffer(3);
+  await b.acceptAllFiles();
+  await expect.poll(async () => (await a.batchStatuses())[0], { intervals: [10] }).toMatch(/sent/);
+  await a.terminate();
+  await b.expectToast(`${await a.token()} disconnected`);
+  await b.waitUntilDisconnected();
+  await expect(b.page.getByText(/Connection lost/)).toHaveCount(0);
+  await expect(b.page.getByRole("button", { name: "Cancel transfer" })).toHaveCount(0);
+  await close();
+});

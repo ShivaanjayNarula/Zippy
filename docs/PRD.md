@@ -65,7 +65,7 @@ Users want something that works in any modern browser, needs no account, and kee
 | US-15 | receiver | send and receive multi-GB files without the tab crashing | big videos and archives work | ⏳ In progress: [1.1](./ROADMAP.md#11-send-raw-bytes-not-json), [1.2](./ROADMAP.md#12-backpressure) and [1.3](./ROADMAP.md#13-stream-received-files-to-disk) done; a real-Firefox multi-GB check is open in [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21) |
 | US-16 | receiver | see that the file arrived intact ("verified ✓") | I can trust the copy | ✅ 1.4 ("Received · verified ✓" on the receiver, "Sent · verified ✓" on the sender; a damaged file is deleted and both sides are told) |
 | US-17 | receiver | accept or decline each incoming file, and choose where it's saved | I stay in control of my disk | ✅ 1.3 (accept or decline each file; the save picker chooses the location in Chromium, the browser's download folder elsewhere) |
-| US-18 | user | have a transfer continue after a brief network drop | I don't restart a 2 GB file at 90% | ⏳ Planned ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) |
+| US-18 | user | have a transfer continue after a brief network drop | I don't restart a 2 GB file at 90% | ✅ 3.2 B ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) |
 | US-19 | user | pair with a short code like `ZIP-7K4Q` | I can read it aloud or type it on a phone | ⏳ Planned ([3.4](./ROADMAP.md#34-short-room-codes)) |
 | US-20 | user | see speed and time remaining | I know how long to wait | ✅ Done ([3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining)) |
 | US-21 | phone user | install Zippy on my home screen | it feels like an app | ⏳ Planned, optional ([3.6](./ROADMAP.md#36-pwa-optional)) |
@@ -115,7 +115,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | FR-24 | Peers use STUN, plus TURN as a fallback with credentials from the server; both sides use the same config | — | ✅ 1.5 (static TURN credentials from env; short-lived with 4.4) |
 | FR-25 | Signaling errors (unknown peer, bad input, rate limit) reach the user within 1 s; a request the callee ignores times out after ~30 s | — | ✅ 2.4; rate limit ✅ 2.5 |
 | FR-26 | Several files or a folder can be queued; each has its own progress and verification | FR-8 | ✅ 3.1 A and B |
-| FR-27 | Pause, resume and cancel from either side; resume from the last confirmed byte after a dropped connection while both tabs stay open | — | 3.2 A done; resume after a drop (3.2 B) planned |
+| FR-27 | Pause, resume and cancel from either side; resume from the last confirmed byte after a dropped connection while both tabs stay open | — | 3.2 A and B done |
 | FR-28 | Share link and QR code use the current site's origin and the room code | FR-2 link | ✅ 3.3 (origin; room code is 3.4) |
 | FR-29 | Server issues short room codes `ZIP-XXXX`, unique among live sessions, with a TTL | FR-1, FR-4 | 3.4 |
 | FR-30 | Progress shows transfer speed and time remaining | FR-10 | ✅ 3.5 |
