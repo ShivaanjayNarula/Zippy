@@ -595,7 +595,7 @@ const ShareCard = () => {
   };
 
   const selectFiles = (picked: PickedFile[]) => {
-    if (fileSending || picked.length === 0) return;
+    if (sendingRef.current || picked.length === 0) return;
     setFiles(picked.map((p) => p.file));
     setFolders(picked.map((p) => p.relativePath));
     setStatuses([]);
