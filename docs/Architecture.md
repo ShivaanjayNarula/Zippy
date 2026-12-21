@@ -36,7 +36,7 @@ flowchart LR
 |---|---|
 | Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L40-L42)) |
 | Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L53-L181)) |
-| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L478) sender, [#L217](../Client/app/ShareCard.tsx#L217) receiver) |
+| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L703) sender, [#L266](../Client/app/ShareCard.tsx#L266) receiver) |
 | File saving | Streamed to disk through `lib/transfer/sink.ts`: save picker (File System Access), else a same-origin service-worker download, else an in-memory Blob up to 500 MB ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)) |
 | Chat | Same WebRTC data channel, sent through the same `peer.write` queue as file chunks ([Chat.tsx](../Client/app/Chat.tsx)) |
 | Persistence | None. See [Database.md](./Database.md) |
@@ -197,7 +197,7 @@ What this design implies:
 - The sender also waits for acks: it pauses while more than 8 MiB is unacknowledged, so a slow disk slows the sender too.
 - The receiver hashes the bytes as they arrive and compares its digest with the sender's `sha256` after the last write ([1.4](./ROADMAP.md#14-sha-256-integrity-check), done). A mismatch deletes the file and is reported on both sides; the sender's success toast waits for `file-verified`.
 
-Several files (3.1 A, done) are a queue of single-file transfers in the same pipeline. `runQueue` in `lib/transfer/batch.ts` sends one file at a time, waits for its `file-verified` (or `file-reject`) and then offers the next one. Each file has its own `fileId`, hash and progress. The offers carry a `batchId`, `batchCount` and `batchBytes`, so the receiver shows one card ("Accept all" / "Decline") in `app/BatchDownload.tsx`; later offers of that batch are accepted inside the agreed count and bytes only. The ack window and the one-file-in-flight memory bound are unchanged. Folders (3.1 B) will add relative paths.
+Several files (3.1 A, done) are a queue of single-file transfers in the same pipeline. `runQueue` in `lib/transfer/batch.ts` sends one file at a time, waits for its `file-verified` (or `file-reject`) and then offers the next one. Each file has its own `fileId`, hash and progress. The offers carry a `batchId`, `batchCount` and `batchBytes`, so the receiver shows one card ("Accept all" / "Decline") in `app/BatchDownload.tsx`; later offers of that batch are accepted inside the agreed count and bytes only. The ack window and the one-file-in-flight memory bound are unchanged. Folders (3.1 B, done): a dropped or picked folder is walked into `File` objects with their folder path (`lib/transfer/folder.ts`; no bytes are read during the walk). The batch offer carries that path as `relativePath`, and the Chromium sink writes the file into matching subfolders of the picked folder ([API.md §3](./API.md#3-webrtc-data-channel-protocol)).
 
 The wire format is done ([1.1](./ROADMAP.md#11-send-raw-bytes-not-json)): frame overhead is one byte per 16 383 bytes, and progress counts bytes. The rest of the target pipeline is in [§9.2](#92-transfer-pipeline).
 

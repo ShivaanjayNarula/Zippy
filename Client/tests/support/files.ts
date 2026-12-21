@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { Readable } from "node:stream";
 
 const DIR = join(tmpdir(), "zippy-test-files");
@@ -54,4 +54,18 @@ export async function smallFiles(count: number): Promise<TestFile[]> {
     const data = readFileSync(path);
     return { path, name, bytes: data.length, sha256: createHash("sha256").update(data).digest("hex") };
   });
+}
+
+/** A nested folder on disk: top-level file, a subfolder with two files, one more level below. Cached like smallFiles. */
+export async function nestedFolder(): Promise<{ path: string; files: (TestFile & { rel: string })[] }> {
+  const root = join(DIR, "nested", "zippy-folder");
+  const layout = ["top.bin", "sub/one.bin", "sub/two.bin", "sub/deep/three.bin"];
+  const files = layout.map((rel, i) => {
+    const path = join(root, rel);
+    mkdirSync(dirname(path), { recursive: true });
+    if (!existsSync(path)) writeFileSync(path, randomBytes(2048 + i * 4099));
+    const data = readFileSync(path);
+    return { path, name: rel.split("/").pop()!, rel, bytes: data.length, sha256: createHash("sha256").update(data).digest("hex") };
+  });
+  return { path: root, files };
 }

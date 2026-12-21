@@ -70,6 +70,16 @@ describe("protocol", () => {
     }
   });
 
+  it("file-offer relativePath is optional and must be a string", () => {
+    const encode = (offer: object) =>
+      Uint8Array.of(0x01, ...new TextEncoder().encode(JSON.stringify({ v: 5, type: "file-offer", ...offer })));
+    const ok = { fileId: "a", name: "n", size: 1, mime: "", batchId: "b", batchCount: 2, batchBytes: 2 };
+    expect(decodeFrame(encode(ok))).not.toBeNull();
+    expect(decodeFrame(encode({ ...ok, relativePath: "photos/2024" }))).not.toBeNull();
+    expect(decodeFrame(encode({ ...ok, relativePath: "" }))).not.toBeNull();
+    for (const relativePath of [5, null, ["a"], {}]) expect(decodeFrame(encode({ ...ok, relativePath }))).toBeNull();
+  });
+
   it("is protocol version 5 (batch fields on file-offer)", () => {
     expect(PROTOCOL_VERSION).toBe(5);
   });

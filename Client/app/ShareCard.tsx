@@ -26,9 +26,10 @@ import {
   type Frame,
 } from "@/lib/transfer/protocol";
 import { createHasher, type Hasher } from "@/lib/transfer/hasher";
-import { openSink, pickDirectory, SinkError, type Sink } from "@/lib/transfer/sink";
+import { cleanPath, openSink, pickDirectory, SinkError, type Sink } from "@/lib/transfer/sink";
 import { batchOfferAction, runQueue, type FileStatus, type IncomingBatch, type SendOutcome } from "@/lib/transfer/batch";
 import { downloadProgress, uploadProgress } from "@/lib/transfer/progress";
+import { filesFromDrop, pickedFromList, type PickedFile } from "@/lib/transfer/folder";
 import FileUpload from "./FileUpload";
 import FileUploadBtn from "./FileUploadButton";
 import FileDownload, { type IncomingPhase } from "./FileDownload";
@@ -79,8 +80,10 @@ const ShareCard = () => {
   const [acceptCaller, setacceptCaller] = useState(false);
   const [terminateCall, setterminateCall] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
+  const [folders, setFolders] = useState<string[]>([]);
   const [statuses, setStatuses] = useState<FileStatus[]>([]);
   const fileInputRef = useRef<any>(null);
+  const folderInputRef = useRef<any>(null);
   const [fileSending, setfileSending] = useState(false);
   const [awaitingAccept, setawaitingAccept] = useState(false);
   const [sentVerified, setsentVerified] = useState(false);
@@ -110,7 +113,7 @@ const ShareCard = () => {
     return () => clearTimeout(timer);
   }, []);
 
-  const offerRef = useRef<{ fileId: string; name: string; size: number; mime: string } | null>(null);
+  const offerRef = useRef<{ fileId: string; name: string; size: number; mime: string; relativePath?: string } | null>(null);
   const incomingRef = useRef<{
     fileId: string;
     size: number;
@@ -255,6 +258,11 @@ const ShareCard = () => {
     toast.success(`Successful connection with ${partnerId}`);
   };
 
+  const shownName = ({ name, relativePath }: { name: string; relativePath?: string }) => {
+    const folder = cleanPath(relativePath).join("/");
+    return folder ? `${folder}/${name}` : name;
+  };
+
   const handleFrame = (connection: PeerConnection, frame: Frame) => {
     if (frame.kind === "data") {
       receiveData(connection, frame.bytes);
@@ -279,6 +287,7 @@ const ShareCard = () => {
         name: message.name,
         size: message.size,
         mime: message.mime,
+        relativePath: message.relativePath,
       };
       downloadProgress.reset();
       if (autoAccept) {
@@ -302,7 +311,7 @@ const ShareCard = () => {
           offers: 1,
           offered: message.size,
         };
-        setbatchView({ count: message.batchCount, bytes: message.batchBytes, phase: "offered", name: message.name, done: 0, failed: 0 });
+        setbatchView({ count: message.batchCount, bytes: message.batchBytes, phase: "offered", name: shownName(message), done: 0, failed: 0 });
       } else {
         clearBatch();
       }
@@ -341,7 +350,7 @@ const ShareCard = () => {
     if (!offer || !connection) return;
     const batch = batchRef.current?.accepted ? batchRef.current : null;
     setincomingView({ name: offer.name, size: offer.size, phase: "opening" });
-    setbatchView((v) => v && { ...v, name: offer.name });
+    setbatchView((v) => v && { ...v, name: shownName(offer) });
     let sink: Sink;
     try {
       sink = await openSink(offer, batch ? { dir: batch.dir } : undefined);
@@ -523,6 +532,7 @@ const ShareCard = () => {
       setcurrentConnection(false);
       toast.error(`${partnerId} disconnected`);
       setFiles([]);
+      setFolders([]);
       setStatuses([]);
       setterminateCall(false);
       setpartnerId("");
@@ -584,25 +594,28 @@ const ShareCard = () => {
     fileInputRef.current.click();
   };
 
-  const selectFiles = (list: FileList | null) => {
-    if (fileSending || !list || list.length === 0) return;
-    setFiles(Array.from(list));
+  const selectFiles = (picked: PickedFile[]) => {
+    if (sendingRef.current || picked.length === 0) return;
+    setFiles(picked.map((p) => p.file));
+    setFolders(picked.map((p) => p.relativePath));
     setStatuses([]);
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => selectFiles(e.target.files);
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) selectFiles(pickedFromList(e.target.files));
+  };
 
   const isFileDrag = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
 
   const handleDrop = (e: React.DragEvent) => {
     if (!isFileDrag(e)) return;
     e.preventDefault();
-    if (currentConnection) selectFiles(e.dataTransfer.files);
+    if (currentConnection) void filesFromDrop(e.dataTransfer.items).then(selectFiles).catch(() => toast.error("Could not read the dropped folder"));
   };
 
   type BatchOffer = { batchId: string; batchCount: number; batchBytes: number };
 
-  const sendFile = async (connection: PeerConnection, file: File, batch?: BatchOffer): Promise<SendOutcome> => {
+  const sendFile = async (connection: PeerConnection, file: File, relativePath: string, batch?: BatchOffer): Promise<SendOutcome> => {
     const { peer } = connection;
     const fileId = nanoid();
     let offset = 0;
@@ -633,6 +646,7 @@ const ShareCard = () => {
       name: file.name,
       size: file.size,
       mime: file.type,
+      ...(batch && relativePath ? { relativePath } : {}),
       ...batch,
     });
 
@@ -691,13 +705,14 @@ const ShareCard = () => {
     if (!connection || !currentConnection || sendingRef.current || files.length === 0) return;
     sendingRef.current = true;
     const queue = files;
+    const queueFolders = folders;
     const batch = queue.length > 1 ? { batchId: nanoid(), batchCount: queue.length, batchBytes: queue.reduce((sum, f) => sum + f.size, 0) } : undefined;
     setsentVerified(false);
     setfileSending(true);
     setStatuses(queue.map(() => "queued"));
     const results = await runQueue(
       queue.length,
-      (i) => sendFile(connection, queue[i], batch),
+      (i) => sendFile(connection, queue[i], queueFolders[i] ?? "", batch),
       (i, status) => setStatuses((prev) => prev.map((p, j) => (j === i ? status : p))),
     );
     if (peerRef.current !== connection) return;
@@ -815,11 +830,13 @@ const ShareCard = () => {
                   <Label className=" font-semibold text-[16px]">
                     Upload files
                   </Label>
-                  <p className="text-xs text-muted-foreground">Select files, or drop them here once connected.</p>
+                  <p className="text-xs text-muted-foreground">Select files or a folder, or drop them here once connected.</p>
                 </div>
-                <div>
+                <div className="flex flex-wrap gap-2">
                   <FileUploadBtn
                     inputRef={fileInputRef}
+                    folderInputRef={folderInputRef}
+                    folderBtn={() => folderInputRef.current.click()}
                     uploadBtn={handleFileUploadBtn}
                     handleFileChange={handleFileChange}
                     disabled={fileSending}
@@ -829,7 +846,7 @@ const ShareCard = () => {
                 {files.length > 0 ? (
                   <FileUpload
                     fileName={files.length > 1 ? `${files.length} files` : files[0].name}
-                    items={files.length > 1 ? files.map((f, i) => ({ name: f.name, status: statuses[i] ?? "queued" })) : undefined}
+                    items={files.length > 1 ? files.map((f, i) => ({ name: folders[i] ? `${folders[i]}/${f.name}` : f.name, status: statuses[i] ?? "queued" })) : undefined}
                     handleClick={() => void handleWebRTCUpload()}
                     disabled={!currentConnection || fileSending}
                     showProgress={fileSending && !awaitingAccept}

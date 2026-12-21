@@ -184,6 +184,23 @@ export async function dirFiles(page: Page, dir = "batch-0"): Promise<string[]> {
   }, dir);
 }
 
+/** Every file under a folder the stub picked (save mode), as "sub/dir/name" paths relative to it. */
+export async function dirTree(page: Page, dir = "batch-0"): Promise<string[]> {
+  return page.evaluate(async (d) => {
+    type Dir = { entries(): AsyncIterable<[string, { kind: string }]> };
+    const walk = async (handle: Dir, prefix: string): Promise<string[]> => {
+      const out: string[] = [];
+      for await (const [name, entry] of handle.entries()) {
+        if (entry.kind === "directory") out.push(...(await walk(entry as unknown as Dir, `${prefix}${name}/`)));
+        else out.push(`${prefix}${name}`);
+      }
+      return out;
+    };
+    const root = await navigator.storage.getDirectory();
+    return (await walk((await root.getDirectoryHandle(d)) as unknown as Dir, "")).sort();
+  }, dir);
+}
+
 export async function setPickerMode(page: Page, mode: "save" | "cancel") {
   await page.evaluate((m) => ((window as unknown as Record<string, unknown>).__zippyPickerMode = m), mode);
 }
@@ -212,7 +229,7 @@ export async function sha256OfSavedFile(page: Page, name: string, dir?: string):
         const root = await navigator.storage.getDirectory();
         let target = name;
         let where = root;
-        if (dir) where = await root.getDirectoryHandle(dir);
+        if (dir) for (const segment of dir.split("/")) where = await where.getDirectoryHandle(segment);
         else {
           for await (const key of (root as unknown as { keys(): AsyncIterable<string> }).keys()) {
             if (key.endsWith(`-${name}`)) target = key;

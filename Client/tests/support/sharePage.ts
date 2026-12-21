@@ -80,12 +80,17 @@ export class SharePage {
 
   /** Sender side: pick the file to send (separate from startUpload so timing can exclude it). */
   async chooseFile(path: string) {
-    await this.page.locator('input[type="file"]').setInputFiles(path);
+    await this.page.locator('input[type="file"][multiple]').setInputFiles(path);
   }
 
   /** Sender side: pick several files at once (the hidden input is `multiple`). */
   async chooseFiles(paths: string[]) {
-    await this.page.locator('input[type="file"]').setInputFiles(paths);
+    await this.page.locator('input[type="file"][multiple]').setInputFiles(paths);
+  }
+
+  /** Sender side: pick a folder (the hidden `webkitdirectory` input); paths are relative to its parent. */
+  async chooseFolder(path: string) {
+    await this.page.getByLabel("Folder input").setInputFiles(path);
   }
 
   /** Sender side: press the upload button for a batch of 2+ files. */

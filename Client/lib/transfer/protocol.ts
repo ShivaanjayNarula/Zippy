@@ -18,6 +18,7 @@ type ControlMessage =
       name: string;
       size: number;
       mime: string;
+      relativePath?: string;
       batchId?: string;
       batchCount?: number;
       batchBytes?: number;
@@ -90,6 +91,7 @@ function isControlMessage(value: unknown): value is ControlMessage {
         typeof m.size === "number" &&
         Number.isSafeInteger(m.size) &&
         m.size >= 0 &&
+        (m.relativePath === undefined || typeof m.relativePath === "string") &&
         hasValidBatch(m)
       );
     case "file-accept":
