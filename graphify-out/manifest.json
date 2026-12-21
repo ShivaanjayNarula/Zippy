@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "Client/app/ShareCard.tsx": {
-    "mtime": 1797868954.0286424,
-    "seen": 1797868963.576201,
-    "ast_hash": "e06b643d6c569d89ab0707479fad43fe",
+    "mtime": 1797871185.4258373,
+    "seen": 1797871194.93469,
+    "ast_hash": "b332077ca1b92ee3eb05fcd3040f6880",
     "semantic_hash": ""
   },
   "Client/app/ShareLink.tsx": {
@@ -570,15 +570,15 @@
     "semantic_hash": ""
   },
   "Client/lib/transfer/hashWorker.ts": {
-    "mtime": 1797363624.002624,
-    "seen": 1797515009.589282,
-    "ast_hash": "f2b8eead07a67e7b853e8cd86045a346",
+    "mtime": 1797871185.4268472,
+    "seen": 1797871194.934759,
+    "ast_hash": "a9b9147b85190fef5cc3ef738e5b262b",
     "semantic_hash": ""
   },
   "Client/lib/transfer/hasher.ts": {
-    "mtime": 1797363624.0028877,
-    "seen": 1797515009.589283,
-    "ast_hash": "0434df66f711d0f5f566c7a17e73e5ec",
+    "mtime": 1797871185.4275358,
+    "seen": 1797871194.9347599,
+    "ast_hash": "2c46096fd3faed719b5c1348615f15c4",
     "semantic_hash": ""
   },
   "Client/bench/results/after-1.4.json": {
@@ -780,9 +780,9 @@
     "semantic_hash": ""
   },
   "Client/bundle-budget.json": {
-    "mtime": 1797862103.010584,
-    "seen": 1797868963.576234,
-    "ast_hash": "85df50921fb7663864971820579aabb6",
+    "mtime": 1797869407.9203134,
+    "seen": 1797871194.934722,
+    "ast_hash": "432d575a36b9b00c054f2889b63a5c3b",
     "semantic_hash": ""
   },
   "Client/lib/useLowMotion.ts": {
@@ -900,9 +900,9 @@
     "semantic_hash": ""
   },
   "Client/e2e/pauseCancel.spec.ts": {
-    "mtime": 1797859105.4515026,
-    "seen": 1797859587.063586,
-    "ast_hash": "3fe3f7f10918a49ed7046d0d9e5e000d",
+    "mtime": 1797869002.148069,
+    "seen": 1797871194.934748,
+    "ast_hash": "db574a47580c1a8896da8d27d717e5d2",
     "semantic_hash": ""
   },
   "Client/e2e/resume.spec.ts": {
