@@ -3,6 +3,7 @@
 
 export const EVENTS = {
   details: "details",
+  registered: "registered",
   sendSignal: "send-signal",
   acceptSignal: "accept-signal",
   signal: "signal",
@@ -25,7 +26,7 @@ export interface IceServersResponse {
   ttl: number;
 }
 
-export type ErrorCode = "INVALID_PAYLOAD" | "PEER_NOT_FOUND" | "TOKEN_TAKEN" | "RATE_LIMITED";
+export type ErrorCode = "INVALID_PAYLOAD" | "PEER_NOT_FOUND" | "TOKEN_TAKEN" | "RATE_LIMITED" | "CODE_EXPIRED";
 
 export interface ErrorPayload {
   code: ErrorCode;
@@ -37,6 +38,10 @@ export interface DetailsPayload {
   socketId?: string; // ignored by the server since 2.4; old clients still send it
   uniqueId: string;
   secret?: string;
+}
+
+export interface RegisteredPayload {
+  code: string;
 }
 
 export interface SignalPayload {
@@ -86,6 +91,7 @@ export interface ClientToServerEvents {
 }
 
 export interface ServerToClientEvents {
+  [EVENTS.registered]: (data: RegisteredPayload) => void;
   [EVENTS.signal]: (data: IncomingSignalPayload) => void;
   [EVENTS.declined]: (data: DeclinedPayload) => void;
   [EVENTS.error]: (data: ErrorPayload) => void;

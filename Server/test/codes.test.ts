@@ -1,0 +1,190 @@
+import type { AddressInfo } from "node:net";
+import { pino } from "pino";
+import { io as connect, type Socket } from "socket.io-client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createCodes, isCode } from "../src/codes.js";
+import { CODE_EXPIRY_MS } from "../src/config.js";
+import { createServer } from "../src/server.js";
+
+const ORIGIN = "http://localhost:3000";
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const CODE = /^ZIP-[0-9A-HJKMNP-TV-Z]{4}$/;
+
+type Err = { code: string; message: string; event: string };
+type Sig = { from: string; data: unknown };
+
+let app: ReturnType<typeof createServer> | undefined;
+let url = "";
+let sockets: Socket[] = [];
+let raw: string[] = [];
+
+async function setup() {
+  raw = [];
+  const logger = pino({ level: "debug" }, { write: (l: string) => void raw.push(l) });
+  app = createServer({ corsOrigins: [ORIGIN], logger });
+  await new Promise<void>((r) => app!.httpServer.listen(0, r));
+  url = `http://localhost:${(app.httpServer.address() as AddressInfo).port}`;
+}
+
+/** Connects, registers with `details` and resolves with the socket and the issued code (undefined if none arrives). */
+async function user(token: string, secret?: string) {
+  const c = connect(url, { forceNew: true, reconnection: false, transports: ["websocket"], extraHeaders: { Origin: ORIGIN } });
+  sockets.push(c);
+  const errors: Err[] = [];
+  const signals: Sig[] = [];
+  c.on("error", (e: Err) => errors.push(e));
+  c.on("signal", (s: Sig) => signals.push(s));
+  await new Promise<void>((r) => c.on("connect", r));
+  const registered = new Promise<string | undefined>((r) => {
+    c.once("registered", (d: { code: string }) => r(d.code));
+    setTimeout(() => r(undefined), 300);
+  });
+  c.emit("details", { uniqueId: token, ...(secret === undefined ? {} : { secret }) });
+  return { c, errors, signals, code: await registered };
+}
+
+afterEach(async () => {
+  vi.useRealTimers();
+  sockets.forEach((c) => c.close());
+  sockets = [];
+  await app?.io.close();
+  app = undefined;
+});
+
+describe("codes module", () => {
+  it("isCode accepts only ZIP- plus 4 Crockford characters", () => {
+    expect(isCode("ZIP-7K4Q")).toBe(true);
+    for (const bad of ["zip-7k4q", "ZIP-7K4", "ZIP-7K4QQ", "ZIP-7K4I", "ZIP-7K4O", "ZIP-7K4L", "ZIP-7K4U", "7K4Q", "abcDEF1234"]) expect(isCode(bad)).toBe(false);
+  });
+
+  it("issues unique codes, and reuses an expired code only after 10 minutes", () => {
+    vi.useFakeTimers();
+    const codes = createCodes(CODE_EXPIRY_MS);
+    const seen = new Set<string>();
+    for (let i = 0; i < 500; i++) seen.add(codes.issue(`t${i}`, undefined)!);
+    expect(seen.size).toBe(500);
+    const code = codes.codeOf("t0")!;
+    codes.release("t0");
+    vi.advanceTimersByTime(CODE_EXPIRY_MS - 1);
+    expect(codes.lookup(code)).toEqual({ token: "t0", expired: true });
+    vi.advanceTimersByTime(1);
+    expect(codes.lookup(code)).toBeUndefined();
+    expect(codes.codeOf("t0")).toBeUndefined();
+  });
+
+  it("a code is issued again after the same token and secret return in time", () => {
+    vi.useFakeTimers();
+    const codes = createCodes(CODE_EXPIRY_MS);
+    const code = codes.issue("t", "s")!;
+    codes.release("t");
+    vi.advanceTimersByTime(CODE_EXPIRY_MS / 2);
+    expect(codes.issue("t", "s")).toBe(code);
+    expect(codes.lookup(code)?.expired).toBe(false);
+    vi.advanceTimersByTime(CODE_EXPIRY_MS * 2);
+    expect(codes.lookup(code)?.expired).toBe(false);
+  });
+});
+
+describe("room codes over the socket", () => {
+  it("details is answered with registered {code} in ZIP-XXXX form, unique per live page", async () => {
+    await setup();
+    const users = await Promise.all(["tok-aaaaaa1", "tok-aaaaaa2", "tok-aaaaaa3"].map((t) => user(t, `sec-${t}`)));
+    const codes = users.map((u) => u.code);
+    codes.forEach((c) => expect(c).toMatch(CODE));
+    expect(new Set(codes).size).toBe(3);
+  });
+
+  it("the same token and secret reconnecting keeps the code", async () => {
+    await setup();
+    const a1 = await user("tok-keep-0001", "secret-1");
+    a1.c.close();
+    await wait(100);
+    const a2 = await user("tok-keep-0001", "secret-1");
+    expect(a2.code).toBe(a1.code);
+  });
+
+  it("signal to a code routes, and from is the sender's code (code to code)", async () => {
+    await setup();
+    const a = await user("tok-aaaaaa-01", "sa");
+    const b = await user("tok-bbbbbb-02", "sb");
+    a.c.emit("signal", { to: b.code, data: { type: "offer" } });
+    await wait(100);
+    expect(b.signals).toEqual([{ from: a.code, data: { type: "offer" } }]);
+    b.c.emit("signal", { to: a.code, data: { type: "answer" } });
+    await wait(100);
+    expect(a.signals).toEqual([{ from: b.code, data: { type: "answer" } }]);
+  });
+
+  it("an old client pairing by tokens still works: from is the token", async () => {
+    await setup();
+    const a = await user("tok-oldaaa-01");
+    const b = await user("tok-oldbbb-02");
+    a.c.emit("signal", { to: "tok-oldbbb-02", data: { n: 1 } });
+    await wait(100);
+    expect(b.signals).toEqual([{ from: "tok-oldaaa-01", data: { n: 1 } }]);
+    b.c.emit("signal", { to: "tok-oldaaa-01", data: { n: 2 } });
+    await wait(100);
+    expect(a.signals).toEqual([{ from: "tok-oldbbb-02", data: { n: 2 } }]);
+  });
+
+  it("a code dialled by a client works for a mix: dialling a token, from stays a token", async () => {
+    await setup();
+    const a = await user("tok-mixaaa-01", "sa");
+    const b = await user("tok-mixbbb-02", "sb");
+    a.c.emit("signal", { to: "tok-mixbbb-02", data: {} });
+    await wait(100);
+    expect(b.signals[0].from).toBe("tok-mixaaa-01");
+  });
+
+  it("an unknown code gets PEER_NOT_FOUND", async () => {
+    await setup();
+    const a = await user("tok-unknown-01", "sa");
+    a.c.emit("signal", { to: "ZIP-0000", data: {} });
+    await wait(100);
+    expect(a.errors.map((e) => e.code)).toEqual(["PEER_NOT_FOUND"]);
+  });
+
+  it("a code whose page closed gets CODE_EXPIRED", async () => {
+    await setup();
+    const a = await user("tok-expire-a01", "sa");
+    const b = await user("tok-expire-b02", "sb");
+    b.c.close();
+    await wait(150);
+    a.c.emit("signal", { to: b.code, data: {} });
+    await wait(100);
+    expect(a.errors).toEqual([{ code: "CODE_EXPIRED", message: expect.any(String), event: "signal" }]);
+  });
+
+  it("20 failed code lookups per IP per minute, then RATE_LIMITED", async () => {
+    await setup();
+    const a = await user("tok-limit-a001", "sa");
+    for (let i = 0; i < 21; i++) {
+      a.c.emit("signal", { to: "ZIP-0000", data: {} });
+      if (i % 5 === 4) await wait(300); // stay inside the per-socket bucket
+    }
+    await wait(300);
+    const codes = a.errors.map((e) => e.code);
+    expect(codes.filter((c) => c === "PEER_NOT_FOUND")).toHaveLength(20);
+    expect(codes.filter((c) => c === "RATE_LIMITED")).toHaveLength(1);
+    const b = await user("tok-limit-b002", "sb");
+    a.c.emit("signal", { to: b.code, data: {} });
+    await wait(100);
+    expect(b.signals).toEqual([]);
+    expect(a.errors.at(-1)?.code).toBe("RATE_LIMITED");
+  });
+
+  it("nothing logs codes, tokens or secrets", async () => {
+    await setup();
+    const a = await user("tok-logaaa-private", "sec-private-AAA");
+    const b = await user("tok-logbbb-private", "sec-private-BBB");
+    a.c.emit("signal", { to: b.code, data: {} });
+    a.c.emit("signal", { to: "ZIP-0000", data: {} });
+    b.c.close();
+    await wait(150);
+    a.c.emit("decline", { to: b.code, reason: "declined" });
+    await wait(150);
+    const text = raw.join("");
+    expect(raw.length).toBeGreaterThan(0);
+    for (const s of [a.code!, b.code!, "ZIP-0000", "tok-logaaa-private", "tok-logbbb-private", "sec-private-AAA", "sec-private-BBB"]) expect(text).not.toContain(s);
+  });
+});

@@ -3,9 +3,10 @@ import http from "node:http";
 import { Server } from "socket.io";
 import cors from "cors";
 import { EVENTS } from "../../shared/protocol.js";
-import { MAX_CONSECUTIVE_DROPS, MAX_SOCKETS_PER_IP, SIGNAL_BUCKET_SIZE, SIGNAL_REFILL_PER_SECOND, STUN_SERVERS } from "./config.js";
+import { CODE_EXPIRY_MS, CODE_LOOKUP_FAIL_LIMIT, CODE_LOOKUP_WINDOW_MS, MAX_CONSECUTIVE_DROPS, MAX_SOCKETS_PER_IP, SIGNAL_BUCKET_SIZE, SIGNAL_REFILL_PER_SECOND, STUN_SERVERS } from "./config.js";
 import { logger as defaultLogger } from "./logger.js";
-import { createTokenBucket } from "./rateLimit.js";
+import { createCodes, isCode } from "./codes.js";
+import { createFailureLimit, createTokenBucket } from "./rateLimit.js";
 import { isId, isRecord, sameSecret } from "./validate.js";
 import type { Logger } from "pino";
 import type { ClientToServerEvents, DeclineReason, ErrorCode, IceServer, ServerToClientEvents } from "../../shared/protocol.js";
@@ -54,6 +55,9 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS, trustProx
   const userIdMap = new Map<string, string>(); // Maps socket IDs to unique IDs
   const uniqueIdMap = new Map<string, string>(); // Maps unique IDs to socket IDs
   const secretMap = new Map<string, string>(); // Maps unique IDs to the per-page secret (never logged)
+
+  const codes = createCodes(CODE_EXPIRY_MS);
+  const lookupFailures = createFailureLimit(CODE_LOOKUP_FAIL_LIMIT, CODE_LOOKUP_WINDOW_MS); // Failed code lookups per client address (never logged)
 
   const socketsPerIp = new Map<string, number>(); // Live sockets per client address; entry deleted at 0 (address never logged)
 
@@ -110,12 +114,31 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS, trustProx
         fail(event, "INVALID_PAYLOAD", "Invalid payload");
         return undefined;
       }
-      const target = uniqueIdMap.get(payload.to);
+      // `to` is a code or an old-style token; `from` mirrors that form so old tabs keep matching their partner.
+      const byCode = isCode(payload.to);
+      let targetToken = payload.to;
+      if (byCode) {
+        if (lookupFailures.blocked(ip)) {
+          fail(event, "RATE_LIMITED", "Too many code lookups");
+          return undefined;
+        }
+        const found = codes.lookup(payload.to);
+        if (found === undefined || found.expired) {
+          lookupFailures.fail(ip);
+          if (!silentOffline) {
+            if (found) fail(event, "CODE_EXPIRED", "This code has expired");
+            else fail(event, "PEER_NOT_FOUND", "No one is using this code");
+          }
+          return undefined;
+        }
+        targetToken = found.token;
+      }
+      const target = uniqueIdMap.get(targetToken);
       if (target === undefined || !io.sockets.sockets.has(target)) {
-        if (!silentOffline) fail(event, "PEER_NOT_FOUND", "No one is online with that token");
+        if (!silentOffline) fail(event, "PEER_NOT_FOUND", byCode ? "No one is using this code" : "No one is online with that token");
         return undefined;
       }
-      return { from, to: payload.to, target, data: payload[dataKey] };
+      return { from: (byCode && codes.codeOf(from)) || from, to: payload.to, target, data: payload[dataKey] };
     };
 
     socket.on(EVENTS.details, limited(EVENTS.details, (payload) => {
@@ -141,11 +164,14 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS, trustProx
       if (previousId !== undefined && uniqueIdMap.get(previousId) === socket.id) {
         uniqueIdMap.delete(previousId);
         secretMap.delete(previousId);
+        codes.release(previousId);
       }
       userIdMap.set(socket.id, uniqueId);
       uniqueIdMap.set(uniqueId, socket.id);
       if (secret === undefined) secretMap.delete(uniqueId);
       else secretMap.set(uniqueId, secret);
+      const code = codes.issue(uniqueId, secret);
+      if (code !== undefined) socket.emit(EVENTS.registered, { code });
     }));
 
     socket.on(EVENTS.signal, limited(EVENTS.signal, (payload) => {
@@ -182,6 +208,7 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS, trustProx
       if (associatedUniqueId !== undefined && uniqueIdMap.get(associatedUniqueId) === userSocketId) {
         uniqueIdMap.delete(associatedUniqueId);
         secretMap.delete(associatedUniqueId);
+        codes.release(associatedUniqueId);
       }
     });
   });

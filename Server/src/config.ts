@@ -24,3 +24,6 @@ export const SIGNAL_BUCKET_SIZE = 100;
 export const SIGNAL_REFILL_PER_SECOND = 20;
 export const MAX_CONSECUTIVE_DROPS = 50;
 export const MAX_SOCKETS_PER_IP = 50;
+export const CODE_EXPIRY_MS = 10 * 60_000;
+export const CODE_LOOKUP_FAIL_LIMIT = 20;
+export const CODE_LOOKUP_WINDOW_MS = 60_000;

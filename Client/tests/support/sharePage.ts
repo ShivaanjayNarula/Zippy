@@ -14,10 +14,10 @@ export class SharePage {
     await this.page.goto("/share");
   }
 
-  /** The 10-character token shown under "My Token", once the socket is registered. */
+  /** The room code (ZIP-XXXX, 3.4) shown under "Your code", once the socket is registered. Still named token() for the existing specs. */
   async token(): Promise<string> {
-    const box = this.page.getByLabel("My Token");
-    await expect(box).toHaveText(/^[A-Za-z0-9_-]{10}$/, { timeout: 30_000 });
+    const box = this.page.getByLabel("Your code");
+    await expect(box).toHaveText(/^ZIP-[0-9A-HJKMNP-TV-Z]{4}$/, { timeout: 30_000 });
     return (await box.innerText()).trim();
   }
 
@@ -27,9 +27,9 @@ export class SharePage {
     return this.page.getByLabel("Share link URL").inputValue();
   }
 
-  /** Caller side: enter the peer's token and press Connect. */
+  /** Caller side: enter the peer's code (or token) and press Connect. */
   async connectTo(peerToken: string) {
-    await this.page.getByLabel("Peer's Token").fill(peerToken);
+    await this.page.getByLabel("Peer's code").fill(peerToken);
     await this.page.getByRole("button", { name: "Connect", exact: true }).click();
   }
 
