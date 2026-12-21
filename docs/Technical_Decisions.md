@@ -309,6 +309,8 @@ Last updated: 2026-12-20.
 
 **Outcome (3.1 A).** A batch of files asks for one folder, not one save dialog per file. Chromium: one `showDirectoryPicker({ mode: "readwrite" })` per batch (read-only access would prompt again without a user click and fail); each file is created in that folder, and a name already there gets " (1)", " (2)" and so on. Other browsers: one service-worker download per file, started without a click. Firefox may ask once to allow multiple downloads; that prompt can outlast the service-worker sink's 60 s stall timeout, so that file fails (known limit). A memory-only browser keeps the in-memory sink per file (≤ 500 MB each). The batch rules (first decline ends the batch, auto-accept within `batchCount` and `batchBytes`) are in [API.md §3](./API.md#3-webrtc-data-channel-protocol).
 
+**Outcome (3.1 B).** Folders reuse the same sinks. The Chromium directory sink walks the folder path from `relativePath` into subfolders of the picked folder, creating them as needed (no new picker). Other browsers save flat, as before. The path is untrusted and is cleaned in `cleanPath()`; the decision and the rules are in [API.md §3](./API.md#3-webrtc-data-channel-protocol). Protocol stays v5: the field is optional.
+
 ---
 
 ### ADR-016: Incremental SHA-256 integrity check

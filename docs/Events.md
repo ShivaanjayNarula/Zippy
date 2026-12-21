@@ -164,7 +164,7 @@ sequenceDiagram
 |---|---|---|
 | `0x02` data | Ignored unless an accepted file is open and the bytes fit within `size`; written to the sink in order | Download bar advances (throttled store) |
 | `hello` | `v` ≠ 5 → toast, connection destroyed | Mismatch toast |
-| `file-offer` | Records the offer; no sink yet. With batch fields (3.1 A): the first offer of a batch shows the batch card; a later offer of the accepted batch is accepted at once if it is within `batchCount` and `batchBytes` and the batch is not finished, otherwise `file-reject` is sent | Accept / Decline card with the name and size (the batch card for a batch's first file: "Accept all" / "Decline"); auto-accepted files show no card |
+| `file-offer` | Records the offer; no sink yet. With batch fields (3.1 A): the first offer of a batch shows the batch card; a later offer of the accepted batch is accepted at once if it is within `batchCount` and `batchBytes` and the batch is not finished, otherwise `file-reject` is sent. With `relativePath` (3.1 B, batch offers only): the subfolders are walked or created in the picked folder, and the card shows the cleaned path. Clean rules and the first-file limit are in [API.md §3](./API.md#3-webrtc-data-channel-protocol) | Accept / Decline card with the name and size (the batch card for a batch's first file: "Accept all" / "Decline"); auto-accepted files show no card |
 | `file-end` | Ignored unless `fileId` matches the open file. Short by bytes: incomplete toast. Otherwise the digest is compared with `sha256`: equal closes the sink and sends the final `ack` and `file-verified {ok: true}`; different aborts the sink and sends `file-verified {ok: false}` | "Received · verified ✓" and "File received successfully", or the damaged-file toast |
 | `chat` | Handled by `Chat` | Appends bubble on the left |
 
@@ -216,7 +216,8 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 | Click **Terminate** | `ShareCard` | `peerRef.current.destroy()` → `close` on both sides |
 | Click **Select files** | `FileUploadButton` | Opens hidden `<input type="file" multiple>` (3.1 A) |
 | Files chosen | `FileUploadButton` | `setfileUpload(e.target.files)`: adds to the queue |
-| Drop files on the card | `ShareCard` | Adds the files to the queue; ignored before connecting and while a batch is sending (3.1 A) |
+| Click **Select folder** | `FileUploadButton` | Opens hidden `<input type="file" webkitdirectory>` (3.1 B); the files keep their folder path |
+| Drop files on the card | `ShareCard` | Adds the files to the queue; folders are walked (`filesFromDrop` in `lib/transfer/folder.ts`, 3.1 B); ignored before connecting and while a batch is sending (3.1 A) |
 | Click upload icon | `FileUpload` | `handleWebRTCUpload()`; button disabled unless connected and idle |
 | Click **Accept** (`aria-label` "Accept file") | `FileDownload` → `ShareCard` | Opens the sink (save picker first); sends `file-accept`, or `file-reject` if the picker is cancelled |
 | Click **Decline** ("Decline file") | `FileDownload` → `ShareCard` | Sends `file-reject`; hides the offer |
@@ -297,7 +298,7 @@ Resume only works while both tabs stay open.
 |---|---|---|
 | Incoming `file-offer` | Show file name, size, Accept / Decline | 1.3 (done) |
 | Accept file | Open save picker (or service worker), send `file-accept` | 1.3 (done) |
-| Drop files on the card | Add to the send queue | 3.1 A (done). Folders: 3.1 B |
+| Drop files or folders on the card | Add to the send queue | 3.1 A and B (done) |
 | Pause / Resume / Cancel buttons | Send the control message | 3.2 |
 | `file-verified` / local hash check | Show "verified ✓" or an error | 1.4 (done) |
 | Socket `error` | Toast with a readable message per `code`; stop spinners | 2.4 |
