@@ -27,7 +27,7 @@ import {
 } from "@/lib/transfer/protocol";
 import { createHasher, type Hasher } from "@/lib/transfer/hasher";
 import { cleanPath, openSink, pickDirectory, SinkError, type Sink } from "@/lib/transfer/sink";
-import { batchOfferAction, runQueue, type FileStatus, type IncomingBatch, type SendOutcome } from "@/lib/transfer/batch";
+import { batchOfferAction, isBatchOpen, isResumeOffer, runQueue, type FileStatus, type IncomingBatch, type SendOutcome } from "@/lib/transfer/batch";
 import { downloadProgress, uploadProgress } from "@/lib/transfer/progress";
 import { filesFromDrop, pickedFromList, type PickedFile } from "@/lib/transfer/folder";
 import type { TransferAction, TransferControlsProps } from "./TransferProgress";
@@ -61,6 +61,7 @@ const ERROR_TOASTS: Record<ErrorCode, string> = {
 };
 const CONNECTION_LIMITED = "Too many connections from your network. Please try again later.";
 const CALL_TIMEOUT_MS = 30_000;
+const REHASH_BYTES = 1024 * 1024;
 type Pauser = TransferControlsProps["pausedBy"];
 type Side = "up" | "down";
 
@@ -99,6 +100,17 @@ const ShareCard = () => {
   const batchRef = useRef<IncomingBatch | null>(null);
   const [uploadPaused, setuploadPaused] = useState<Pauser>(null);
   const [downloadPaused, setdownloadPaused] = useState<Pauser>(null);
+  // A dropped connection that kept its transfer: who to reconnect to and whether we made the original call (3.2 B).
+  const partnerEnding = useRef(false);
+  const partnerEndingTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const suspendedRef = useRef<{ partner: string; caller: boolean } | null>(null);
+  const [lost, setLost] = useState<{ partner: string; caller: boolean } | null>(null);
+  const [resuming, setresuming] = useState(false);
+  const lastSentId = useRef<string | null>(null);
+  const pendingCancel = useRef<{ fileId: string; partner: string } | null>(null);
+  const openConn = useRef<PeerConnection | undefined>(undefined);
+  const queueToken = useRef(0);
+  const userEnded = useRef(false);
   const searchParams = useSearchParams();
   useKeepAlive(
     fileSending ||
@@ -121,6 +133,7 @@ const ShareCard = () => {
   const offerRef = useRef<{ fileId: string; name: string; size: number; mime: string; relativePath?: string } | null>(null);
   const incomingRef = useRef<{
     fileId: string;
+    name: string;
     size: number;
     received: number;
     written: number;
@@ -134,6 +147,8 @@ const ShareCard = () => {
     fileId: string;
     state: "offered" | "sending" | "rejected";
     acked: number;
+    offset: number;
+    resumable: boolean;
     paused: boolean;
     cancelled: boolean;
     verified?: boolean;
@@ -157,6 +172,38 @@ const ShareCard = () => {
     setbatchView(null);
   };
 
+  const setSuspended = (value: { partner: string; caller: boolean } | null) => {
+    suspendedRef.current = value;
+    setLost(value);
+  };
+
+  // Drops every part of the transfer: partial file, batch, queue and file list.
+  const wipeTransfer = () => {
+    abortIncoming();
+    clearBatch();
+    downloadProgress.reset();
+    const outgoing = outgoingRef.current;
+    if (outgoing) {
+      outgoing.cancelled = true;
+      outgoing.wake?.();
+    }
+    queueToken.current++;
+    sendingRef.current = false;
+    setfileSending(false);
+    setawaitingAccept(false);
+    setresuming(false);
+    setsentVerified(false);
+    setFiles([]);
+    setFolders([]);
+    setStatuses([]);
+  };
+
+  const dropSuspended = () => {
+    setSuspended(null);
+    pendingCancel.current = null;
+    wipeTransfer();
+  };
+
   const setPause = (side: Side, by: Pauser) => {
     if (side === "up") {
       setuploadPaused(by);
@@ -174,6 +221,35 @@ const ShareCard = () => {
 
   const downFileId = () => incomingRef.current?.fileId ?? offerRef.current?.fileId;
 
+  // An intended end tells the partner first, so it wipes instead of suspending (only a real drop suspends).
+  const sendEndNotice = () => {
+    const connection = peerRef.current;
+    if (!connection || connection.peer.destroyed) return;
+    const inFlight = [outgoingRef.current?.fileId, downFileId()].filter(Boolean);
+    // Between batch files nothing is in flight: cancel the last offered id so the partner still sees an intended end.
+    const ids = inFlight.length ? inFlight : [lastSentId.current ?? batchRef.current?.lastOffer?.fileId];
+    for (const fileId of new Set(ids)) {
+      if (fileId) connection.send({ type: "cancel", fileId });
+    }
+  };
+
+  const terminating = useRef(false);
+  const terminate = () => {
+    if (terminating.current) return;
+    terminating.current = true;
+    userEnded.current = true;
+    sendEndNotice();
+    const peer = peerRef.current?.peer;
+    const started = Date.now();
+    const timer = setInterval(() => {
+      if (!peer || peer.destroyed || (peer.bufferSize === 0 || Date.now() - started > 500)) {
+        clearInterval(timer);
+        peer?.destroy();
+        terminating.current = false;
+      }
+    }, 25);
+  };
+
   const sideOf = (fileId: string): Side | null =>
     outgoingRef.current?.fileId === fileId ? "up" : downFileId() === fileId ? "down" : null;
 
@@ -183,6 +259,10 @@ const ShareCard = () => {
     const fileId = side === "up" ? outgoing?.fileId : downFileId();
     if (!connection || !fileId) return;
     if (byMe && !connection.peer.destroyed) connection.send({ type: "cancel", fileId });
+    else if (byMe) {
+      pendingCancel.current = { fileId, partner: partnerId };
+      setSuspended(null);
+    }
     if (side === "up") {
       if (outgoing) outgoing.cancelled = true;
     } else {
@@ -291,7 +371,11 @@ const ShareCard = () => {
       setpartnerId(String(searchParams.get("code")));
     }
 
+    window.addEventListener("pagehide", sendEndNotice);
+
     return () => {
+      window.removeEventListener("pagehide", sendEndNotice);
+      clearTimeout(partnerEndingTimer.current);
       userDetails.socket.off("connect", register);
       userDetails.socket.off("signal", onSignal);
       userDetails.socket.off("declined", onDeclined);
@@ -308,11 +392,18 @@ const ShareCard = () => {
     clearTimeout(callTimer.current);
     calledId.current = "";
     setisLoading(false);
-    sendingRef.current = false;
-    setfileSending(false);
+    if (!suspendedRef.current) {
+      sendingRef.current = false;
+      setfileSending(false);
+    }
+    openConn.current = connection;
+    userEnded.current = false;
     setcurrentConnection(true);
     userDetails.setpeerState(connection);
     connection.send({ type: "hello", features: [] });
+    const cancelled = pendingCancel.current;
+    if (cancelled?.partner === partnerId) connection.send({ type: "cancel", fileId: cancelled.fileId });
+    outgoingRef.current?.wake?.();
     toast.success(`Successful connection with ${partnerId}`);
   };
 
@@ -333,7 +424,18 @@ const ShareCard = () => {
         connection.peer.destroy();
       }
     } else if (message.type === "file-offer") {
-      const action = batchOfferAction(batchRef.current, message.batchId, message.size);
+      if (pendingCancel.current?.fileId === message.fileId) {
+        connection.send({ type: "file-reject", fileId: message.fileId });
+        return;
+      }
+      const held = incomingRef.current;
+      const resume = isResumeOffer(held, suspendedRef.current?.partner, partnerId, message);
+      if (suspendedRef.current) setSuspended(null);
+      if (held && resume) {
+        void resumeIncoming(connection, held);
+        return;
+      }
+      const action = batchOfferAction(batchRef.current, message.batchId, message.size, message.fileId);
       if (action === "reject") {
         connection.send({ type: "file-reject", fileId: message.fileId });
         return;
@@ -351,8 +453,11 @@ const ShareCard = () => {
       if (autoAccept) {
         const batch = batchRef.current;
         if (batch) {
-          batch.offers++;
-          batch.offered += message.size;
+          if (batch.lastOffer?.fileId !== message.fileId) {
+            batch.offers++;
+            batch.offered += message.size;
+          }
+          batch.lastOffer = { fileId: message.fileId, size: message.size };
         }
         void acceptOffer();
         return;
@@ -368,6 +473,7 @@ const ShareCard = () => {
           failed: 0,
           offers: 1,
           offered: message.size,
+          lastOffer: { fileId: message.fileId, size: message.size },
         };
         setbatchView({ count: message.batchCount, bytes: message.batchBytes, phase: "offered", name: shownName(message), done: 0, failed: 0 });
       } else {
@@ -378,6 +484,9 @@ const ShareCard = () => {
       const side = sideOf(message.fileId);
       if (side) setPause(side, message.type === "pause" ? "partner" : null);
     } else if (message.type === "cancel") {
+      partnerEnding.current = true;
+      clearTimeout(partnerEndingTimer.current);
+      partnerEndingTimer.current = setTimeout(() => (partnerEnding.current = false), 2000);
       const side = sideOf(message.fileId);
       if (side) cancelTransfer(side, false);
     } else if (message.type === "file-end") {
@@ -391,7 +500,11 @@ const ShareCard = () => {
       const outgoing = outgoingRef.current;
       if (!outgoing || outgoing.fileId !== message.fileId) return;
       if (message.type === "file-accept") {
-        if (outgoing.state === "offered") outgoing.state = "sending";
+        if (outgoing.state === "offered") {
+          outgoing.state = "sending";
+          outgoing.offset = message.offset;
+        }
+        if (suspendedRef.current) setSuspended(null);
       } else if (message.type === "file-reject") {
         outgoing.state = "rejected";
       } else {
@@ -406,6 +519,14 @@ const ShareCard = () => {
     noteFileEnd(false);
     toast.error(message);
     if (!connection.peer.destroyed) connection.send({ type: "file-reject", fileId });
+  };
+
+  // The partner re-offered the file we kept: the offset is what is on disk once pending writes settle.
+  const resumeIncoming = async (connection: PeerConnection, incoming: NonNullable<typeof incomingRef.current>) => {
+    await incoming.queue;
+    if (incoming.aborted || incomingRef.current !== incoming || connection.peer.destroyed) return;
+    incoming.lastAck = incoming.written;
+    connection.send({ type: "file-accept", fileId: incoming.fileId, offset: incoming.written });
   };
 
   const acceptOffer = async () => {
@@ -439,6 +560,7 @@ const ShareCard = () => {
     offerRef.current = null;
     incomingRef.current = {
       fileId: offer.fileId,
+      name: offer.name,
       size: offer.size,
       received: 0,
       written: 0,
@@ -564,8 +686,13 @@ const ShareCard = () => {
     const previous = peerRef.current;
     peerRef.current = connection;
     if (previous) {
-      abortIncoming();
-      clearBatch();
+      if (suspendedRef.current?.partner !== partnerId) {
+        if (suspendedRef.current) dropSuspended();
+        else {
+          abortIncoming();
+          clearBatch();
+        }
+      }
       outgoingRef.current?.wake?.();
       previous.peer.destroy();
     }
@@ -586,22 +713,27 @@ const ShareCard = () => {
     peer.on("close", () => {
       if (peerRef.current !== connection) return;
       if (pendingSignals.current?.connection === connection) pendingSignals.current = null;
-      abortIncoming();
-      clearBatch();
-      downloadProgress.reset();
+      const outgoing = outgoingRef.current;
+      const keep =
+        !userEnded.current &&
+        !partnerEnding.current &&
+        !unmounted.current &&
+        (!!incomingRef.current || isBatchOpen(batchRef.current) || !!(outgoing?.resumable && !outgoing.cancelled));
+      userEnded.current = false;
+      partnerEnding.current = false;
       setawaitingAccept(false);
-      sendingRef.current = false;
-      setfileSending(false);
-      setsentVerified(false);
-      outgoingRef.current?.wake?.();
       setcurrentConnection(false);
-      toast.error(`${partnerId} disconnected`);
-      setFiles([]);
-      setFolders([]);
-      setStatuses([]);
       setterminateCall(false);
-      setpartnerId("");
       userDetails.setpeerState(undefined);
+      outgoing?.wake?.();
+      if (keep) {
+        setSuspended({ partner: partnerId, caller: initiator });
+        toast.error(`Connection to ${partnerId} lost`);
+        return;
+      }
+      wipeTransfer();
+      toast.error(`${partnerId} disconnected`);
+      setpartnerId("");
     });
 
     peer.on("error", (err) => {
@@ -639,7 +771,7 @@ const ShareCard = () => {
     userDetails.socket.emit("decline", { to: pending.from, reason: "declined" });
     pendingSignals.current = null;
     setacceptCaller(false);
-    setpartnerId("");
+    setpartnerId(suspendedRef.current?.partner ?? "");
   };
 
   const handleConnectionMaking = () => {
@@ -680,18 +812,18 @@ const ShareCard = () => {
 
   type BatchOffer = { batchId: string; batchCount: number; batchBytes: number };
 
-  const sendFile = async (connection: PeerConnection, file: File, relativePath: string, batch?: BatchOffer): Promise<SendOutcome> => {
-    const { peer } = connection;
+  const sendFile = async (first: PeerConnection, file: File, relativePath: string, later: boolean, batch?: BatchOffer): Promise<SendOutcome> => {
+    let connection = first;
     const fileId = nanoid();
-    let offset = 0;
 
-    const outgoing: NonNullable<typeof outgoingRef.current> = { fileId, state: "offered", acked: 0, paused: false, cancelled: false };
+    const outgoing: NonNullable<typeof outgoingRef.current> = { fileId, state: "offered", acked: 0, offset: 0, resumable: later, paused: false, cancelled: false };
     outgoingRef.current = outgoing;
+    lastSentId.current = outgoing.fileId;
 
     const waitFor = (ready: () => boolean) =>
       new Promise<void>((resolve) => {
         const check = () => {
-          if (ready() || peer.destroyed) {
+          if (ready() || connection.peer.destroyed) {
             outgoing.wake = undefined;
             resolve();
           } else {
@@ -701,66 +833,122 @@ const ShareCard = () => {
         check();
       });
 
+    // Dropped connection: wait for a new open one (the user reconnects to the same partner) or a cancel.
+    const awaitReconnect = async () => {
+      await new Promise<void>((resolve) => {
+        const check = () => {
+          const open = openConn.current;
+          if (outgoing.cancelled || (open && open !== connection && !open.peer.destroyed)) {
+            outgoing.wake = undefined;
+            resolve();
+          } else {
+            outgoing.wake = check;
+          }
+        };
+        check();
+      });
+      if (outgoing.cancelled) return false;
+      connection = openConn.current!;
+      return true;
+    };
+
     const isRejected = () => outgoing.state === "rejected";
+
+    const attempt = async (): Promise<SendOutcome | "suspended"> => {
+      const { peer } = connection;
+      if (peer.destroyed) return "suspended";
+      outgoing.state = "offered";
+      connection.send({
+        type: "file-offer",
+        fileId,
+        name: file.name,
+        size: file.size,
+        mime: file.type,
+        ...(batch && relativePath ? { relativePath } : {}),
+        ...batch,
+      });
+
+      let hasher: Hasher | undefined;
+      try {
+        hasher = createHasher();
+        await waitFor(() => outgoing.state !== "offered" || outgoing.cancelled);
+        if (outgoing.cancelled) return "aborted";
+        if (peer.destroyed) return "suspended";
+        setawaitingAccept(false);
+        if (isRejected()) {
+          toast.error(`${partnerId} declined the file`);
+          return "declined";
+        }
+        outgoing.resumable = true;
+        let offset = outgoing.offset;
+        if (offset > file.size) {
+          toast.error("Could not resume the transfer");
+          return "failed";
+        }
+        if (offset > 0) {
+          outgoing.acked = offset;
+          setresuming(true);
+          try {
+            for (let at = 0; at < offset && !outgoing.cancelled && !peer.destroyed; at += REHASH_BYTES) {
+              hasher.update(new Uint8Array(await file.slice(at, Math.min(at + REHASH_BYTES, offset)).arrayBuffer()));
+            }
+          } finally {
+            setresuming(false);
+          }
+          if (outgoing.cancelled) return "aborted";
+          if (peer.destroyed) return "suspended";
+          uploadProgress.set(offset, file.size);
+        }
+        while (offset < file.size) {
+          await waitFor(() => (!outgoing.paused && offset - outgoing.acked <= MAX_UNACKED_BYTES) || isRejected() || outgoing.cancelled);
+          if (outgoing.cancelled) return "aborted";
+          if (peer.destroyed) return "suspended";
+          if (isRejected()) break;
+          const bytes = new Uint8Array(await file.slice(offset, offset + MAX_DATA_BYTES).arrayBuffer());
+          if (peer.destroyed) return "suspended";
+          hasher.update(bytes);
+          await connection.sendData(bytes);
+          if (peer.destroyed) return "suspended";
+          offset += bytes.length;
+          uploadProgress.set(offset, file.size);
+        }
+        if (!isRejected()) {
+          connection.send({ type: "file-end", fileId, sha256: await hasher.digest() });
+          await waitFor(() => outgoing.verified !== undefined || isRejected() || outgoing.cancelled);
+          if (outgoing.cancelled) return "aborted";
+          if (peer.destroyed) return "suspended";
+        }
+        if (isRejected()) {
+          toast.error(`${partnerId} stopped the transfer`);
+        } else if (outgoing.verified) {
+          uploadProgress.set(file.size, file.size);
+          if (!batch) {
+            setsentVerified(true);
+            toast.success("Sended file successfully");
+          }
+          return "verified";
+        } else {
+          toast.error(`${partnerId} received a damaged file`);
+        }
+        return "failed";
+      } catch (err) {
+        console.log(err);
+        toast.error("Could not read the file");
+        return "failed";
+      } finally {
+        hasher?.terminate();
+      }
+    };
 
     setawaitingAccept(true);
     uploadProgress.reset();
-    connection.send({
-      type: "file-offer",
-      fileId,
-      name: file.name,
-      size: file.size,
-      mime: file.type,
-      ...(batch && relativePath ? { relativePath } : {}),
-      ...batch,
-    });
-
-    let hasher: Hasher | undefined;
     try {
-      hasher = createHasher();
-      await waitFor(() => outgoing.state !== "offered" || outgoing.cancelled);
-      if (peer.destroyed || outgoing.cancelled) return "aborted";
-      setawaitingAccept(false);
-      if (isRejected()) {
-        toast.error(`${partnerId} declined the file`);
-        return "declined";
+      for (;;) {
+        const result = await attempt();
+        if (result !== "suspended") return result;
+        if (!outgoing.resumable || !(await awaitReconnect())) return "aborted";
       }
-      while (offset < file.size) {
-        await waitFor(() => (!outgoing.paused && offset - outgoing.acked <= MAX_UNACKED_BYTES) || isRejected() || outgoing.cancelled);
-        if (peer.destroyed || outgoing.cancelled) return "aborted";
-        if (isRejected()) break;
-        const bytes = new Uint8Array(await file.slice(offset, offset + MAX_DATA_BYTES).arrayBuffer());
-        if (peer.destroyed) return "aborted";
-        hasher.update(bytes);
-        await connection.sendData(bytes);
-        if (peer.destroyed) return "aborted";
-        offset += bytes.length;
-        uploadProgress.set(offset, file.size);
-      }
-      if (!isRejected()) {
-        connection.send({ type: "file-end", fileId, sha256: await hasher.digest() });
-        await waitFor(() => outgoing.verified !== undefined || isRejected() || outgoing.cancelled);
-        if (peer.destroyed || outgoing.cancelled) return "aborted";
-      }
-      if (isRejected()) {
-        toast.error(`${partnerId} stopped the transfer`);
-      } else if (outgoing.verified) {
-        uploadProgress.set(file.size, file.size);
-        if (!batch) {
-          setsentVerified(true);
-          toast.success("Sended file successfully");
-        }
-        return "verified";
-      } else {
-        toast.error(`${partnerId} received a damaged file`);
-      }
-      return "failed";
-    } catch (err) {
-      console.log(err);
-      toast.error("Could not read the file");
-      return "failed";
     } finally {
-      hasher?.terminate();
       if (outgoingRef.current === outgoing) {
         setPause("up", null);
         outgoingRef.current = null;
@@ -772,6 +960,7 @@ const ShareCard = () => {
     const connection = peerRef.current;
     if (!connection || !currentConnection || sendingRef.current || files.length === 0) return;
     sendingRef.current = true;
+    const token = ++queueToken.current;
     const queue = files;
     const queueFolders = folders;
     const batch = queue.length > 1 ? { batchId: nanoid(), batchCount: queue.length, batchBytes: queue.reduce((sum, f) => sum + f.size, 0) } : undefined;
@@ -780,10 +969,10 @@ const ShareCard = () => {
     setStatuses(queue.map(() => "queued"));
     const results = await runQueue(
       queue.length,
-      (i) => sendFile(connection, queue[i], queueFolders[i] ?? "", batch),
+      (i) => sendFile(peerRef.current ?? connection, queue[i], queueFolders[i] ?? "", i > 0, batch),
       (i, status) => setStatuses((prev) => prev.map((p, j) => (j === i ? status : p))),
     );
-    if (peerRef.current !== connection) return;
+    if (queueToken.current !== token) return;
     sendingRef.current = false;
     setawaitingAccept(false);
     setfileSending(false);
@@ -871,7 +1060,9 @@ const ShareCard = () => {
                   <div role="status" aria-labelledby="connection-status-label" className=" border rounded-lg  px-3 py-2 text-sm h-10 w-full ease-in-out duration-500 transition-all select-none">
                     {currentConnection
                       ? `Connected to ${partnerId}`
-                      : terminateCall
+                      : lost
+                        ? `Connection lost with ${lost.partner}`
+                        : terminateCall
                         ? `Connecting to ${partnerId}…`
                         : "No connection"}
                   </div>
@@ -882,14 +1073,30 @@ const ShareCard = () => {
                         type="button"
                         // className="p-4 w-[160px] text-red-600 border-red-400 hover:bg-red-300 animate-in slide-in-from-right-[30px]"
                         onClick={() => {
-                          peerRef.current?.peer.destroy();
+                          terminate();
                         }}
                       >
                         Terminate
                       </Button>
                     ) : null}
+                    {lost?.caller && !currentConnection && !terminateCall ? (
+                      <Button
+                        variant="outline"
+                        type="button"
+                        aria-label="Reconnect"
+                        disabled={isLoading}
+                        onClick={() => (partnerId === lost.partner ? handleConnectionMaking() : setpartnerId(lost.partner))}
+                      >
+                        Reconnect to {lost.partner}
+                      </Button>
+                    ) : null}
                   </>
                 </div>
+                {lost && !currentConnection ? (
+                  <p role="status" className="text-xs text-muted-foreground">
+                    {lost.caller ? `Connection lost. Reconnect to ${lost.partner} to resume.` : `Connection lost. Waiting for ${lost.partner} to reconnect.`}
+                  </p>
+                ) : null}
               </div>
 
               {/* file upload */}
@@ -919,7 +1126,7 @@ const ShareCard = () => {
                     disabled={!currentConnection || fileSending}
                     showProgress={fileSending && !awaitingAccept}
                     controls={{ pausedBy: uploadPaused, partner: partnerId, onAct: (a) => act("up", a) }}
-                    status={awaitingAccept ? `Waiting for ${partnerId} to accept…` : sentVerified ? "Sent · verified ✓" : undefined}
+                    status={resuming ? "Resuming…" : awaitingAccept ? `Waiting for ${partnerId} to accept…` : sentVerified ? "Sent · verified ✓" : undefined}
                   />
                 ) : null}
               </div>

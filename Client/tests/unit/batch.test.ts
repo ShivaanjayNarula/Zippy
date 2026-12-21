@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { batchOfferAction, runQueue, type FileStatus, type IncomingBatch, type SendOutcome } from "@/lib/transfer/batch";
+import { batchOfferAction, isBatchOpen, isResumeOffer, runQueue, type FileStatus, type IncomingBatch, type SendOutcome } from "@/lib/transfer/batch";
 
 const batch = (over: Partial<IncomingBatch> = {}): IncomingBatch => ({
   batchId: "b1",
@@ -38,6 +38,53 @@ describe("batchOfferAction", () => {
 
   it("treats another batchId as a new offer even when the batch is full", () => {
     expect(batchOfferAction(batch({ done: 3, offers: 3, offered: 30 }), "b2", 1)).toBe("new");
+  });
+});
+
+describe("batchOfferAction with a resumed offer (3.2 B)", () => {
+  const counted = { lastOffer: { fileId: "f2", size: 10 } };
+
+  it("does not count the re-offer of the last counted file twice", () => {
+    // 3 files of 10 bytes, all 3 offered: a new fileId is refused, the same fileId is accepted again.
+    const full = batch({ offers: 3, offered: 30, ...counted });
+    expect(batchOfferAction(full, "b1", 10, "f3")).toBe("reject");
+    expect(batchOfferAction(full, "b1", 10, "f2")).toBe("accept");
+    expect(batchOfferAction(full, "b1", 10)).toBe("reject");
+  });
+
+  it("still enforces the byte total on a re-offer", () => {
+    expect(batchOfferAction(batch({ offers: 3, offered: 30, ...counted }), "b1", 11, "f2")).toBe("reject");
+  });
+
+  it("rejects a re-offer after the batch is done", () => {
+    expect(batchOfferAction(batch({ done: 3, offers: 3, offered: 30, ...counted }), "b1", 10, "f2")).toBe("reject");
+  });
+});
+
+describe("isResumeOffer", () => {
+  const held = { fileId: "f1", name: "a.bin", size: 100 };
+
+  it("resumes only for the same partner, fileId, name and size", () => {
+    expect(isResumeOffer(held, "p1", "p1", held)).toBe(true);
+    expect(isResumeOffer(held, "p1", "p2", held)).toBe(false);
+    expect(isResumeOffer(held, undefined, "p1", held)).toBe(false);
+    expect(isResumeOffer(held, "p1", "p1", { ...held, fileId: "f2" })).toBe(false);
+    expect(isResumeOffer(held, "p1", "p1", { ...held, name: "b.bin" })).toBe(false);
+    expect(isResumeOffer(held, "p1", "p1", { ...held, size: 101 })).toBe(false);
+  });
+
+  it("is false when nothing is held", () => {
+    expect(isResumeOffer(null, "p1", "p1", held)).toBe(false);
+  });
+});
+
+describe("isBatchOpen", () => {
+  it("is open only for an accepted batch that is not finished", () => {
+    expect(isBatchOpen(null)).toBe(false);
+    expect(isBatchOpen(batch())).toBe(true);
+    expect(isBatchOpen(batch({ accepted: false }))).toBe(false);
+    expect(isBatchOpen(batch({ done: 2, failed: 1 }))).toBe(false);
+    expect(isBatchOpen(batch({ done: 1, failed: 1 }))).toBe(true);
   });
 });
 
