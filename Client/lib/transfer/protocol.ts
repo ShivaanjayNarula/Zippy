@@ -1,6 +1,6 @@
 export const FRAME_SIZE = 16 * 1024;
 export const MAX_DATA_BYTES = FRAME_SIZE - 1;
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 export const ACK_BYTES = 1024 * 1024;
 export const MAX_UNACKED_BYTES = 8 * 1024 * 1024;
 
@@ -27,7 +27,8 @@ type ControlMessage =
   | { v: number; type: "file-reject"; fileId: string }
   | { v: number; type: "file-end"; fileId: string; sha256: string }
   | { v: number; type: "file-verified"; fileId: string; ok: boolean }
-  | { v: number; type: "ack"; fileId: string; bytes: number };
+  | { v: number; type: "ack"; fileId: string; bytes: number }
+  | { v: number; type: "pause" | "resume" | "cancel"; fileId: string };
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
@@ -103,6 +104,9 @@ function isControlMessage(value: unknown): value is ControlMessage {
     case "file-verified":
       return typeof m.fileId === "string" && typeof m.ok === "boolean";
     case "file-reject":
+    case "pause":
+    case "resume":
+    case "cancel":
       return typeof m.fileId === "string";
     default:
       return false;

@@ -6,16 +6,18 @@ type ProgressSnapshot = {
   percent: number;
   bytesPerSec: number | null;
   etaSec: number | null;
+  paused: boolean;
 };
 
 export type ProgressStore = {
   subscribe(listener: () => void): () => void;
   getSnapshot(): ProgressSnapshot;
   set(doneBytes: number, totalBytes: number): void;
+  setPaused(paused: boolean): void;
   reset(): void;
 };
 
-const ZERO: ProgressSnapshot = { percent: 0, bytesPerSec: null, etaSec: null };
+const ZERO: ProgressSnapshot = { percent: 0, bytesPerSec: null, etaSec: null, paused: false };
 
 // Listeners run at most once per animation frame and ~10 times a second; the latest value is
 // always delivered. Speed is an EMA (tau 2 s) of bytes/elapsed between publishes; speed and ETA
@@ -31,6 +33,7 @@ export function createProgressStore(): ProgressStore {
   let rate: number | null = null;
   let lastPublish = 0;
   let scheduled = false;
+  let paused = false;
 
   const publish = () => {
     if (!startTime) return;
@@ -43,11 +46,11 @@ export function createProgressStore(): ProgressStore {
       lastTime = now;
       lastDone = done;
     }
-    const ready = rate !== null && rate > 0 && now - startTime >= WARMUP_MS;
+    const ready = !paused && rate !== null && rate > 0 && now - startTime >= WARMUP_MS;
     const bytesPerSec = ready ? rate : null;
     const etaSec = ready ? Math.max(0, total - done) / rate! : null;
-    if (percent === snapshot.percent && bytesPerSec === snapshot.bytesPerSec && etaSec === snapshot.etaSec) return;
-    snapshot = { percent, bytesPerSec, etaSec };
+    if (percent === snapshot.percent && bytesPerSec === snapshot.bytesPerSec && etaSec === snapshot.etaSec && paused === snapshot.paused) return;
+    snapshot = { percent, bytesPerSec, etaSec, paused };
     listeners.forEach((listener) => listener());
   };
 
@@ -77,7 +80,14 @@ export function createProgressStore(): ProgressStore {
       const wait = Math.max(0, MIN_INTERVAL_MS - (Date.now() - lastPublish));
       setTimeout(() => requestAnimationFrame(flush), wait);
     },
+    setPaused(value) {
+      paused = value;
+      lastTime = Date.now();
+      lastDone = done;
+      publish();
+    },
     reset() {
+      paused = false;
       done = total = lastDone = startTime = lastTime = 0;
       rate = null;
       if (snapshot === ZERO) return;

@@ -97,6 +97,12 @@ describe("runQueue", () => {
     expect(sent).toEqual([0, 1]);
   });
 
+  it("a cancel (aborted) on the first file stops the whole batch", async () => {
+    const { result, sent } = run(["aborted", "verified", "verified"]);
+    expect(await result).toEqual(["failed", "failed", "failed"]);
+    expect(sent).toEqual([0]);
+  });
+
   it("other failures continue with the next file", async () => {
     const { result, sent } = run(["failed", "verified", "failed"]);
     expect(await result).toEqual(["failed", "verified", "failed"]);

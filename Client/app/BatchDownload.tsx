@@ -1,7 +1,7 @@
 import React from "react";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import TransferProgress from "./TransferProgress";
+import TransferProgress, { type TransferControlsProps } from "./TransferProgress";
 import { downloadProgress } from "@/lib/transfer/progress";
 import { truncateString } from "./truncate";
 import { formatSize, type IncomingPhase } from "./FileDownload";
@@ -15,7 +15,7 @@ export type BatchView = {
   failed: number;
 };
 
-const BatchDownload = ({ view, onAccept, onDecline }: { view: BatchView; onAccept: () => void; onDecline: () => void }) => {
+const BatchDownload = ({ view, onAccept, onDecline, controls }: { view: BatchView; onAccept: () => void; onDecline: () => void; controls?: TransferControlsProps }) => {
   const { count, bytes, phase, name, done, failed } = view;
   const offering = phase === "offered" || phase === "opening";
   return (
@@ -49,7 +49,7 @@ const BatchDownload = ({ view, onAccept, onDecline }: { view: BatchView; onAccep
             </div>
           ) : null}
         </div>
-        {phase === "receiving" ? <TransferProgress store={downloadProgress} label="Download progress" /> : null}
+        {phase === "receiving" ? <TransferProgress store={downloadProgress} label="Download progress" controls={controls} /> : null}
       </div>
     </div>
   );

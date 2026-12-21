@@ -1,7 +1,7 @@
 import React from "react";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import TransferProgress from "./TransferProgress";
+import TransferProgress, { type TransferControlsProps } from "./TransferProgress";
 import { downloadProgress } from "@/lib/transfer/progress";
 import { truncateString } from "./truncate";
 
@@ -13,6 +13,7 @@ type fileDownloadProps = {
   phase: IncomingPhase;
   onAccept: () => void;
   onDecline: () => void;
+  controls?: TransferControlsProps;
 };
 
 const UNITS = ["B", "KB", "MB", "GB", "TB"];
@@ -27,7 +28,7 @@ export function formatSize(bytes: number): string {
   return `${unit === 0 ? value : value.toFixed(1)} ${UNITS[unit]}`;
 }
 
-const FileDownload = ({ fileName, fileSize, phase, onAccept, onDecline }: fileDownloadProps) => {
+const FileDownload = ({ fileName, fileSize, phase, onAccept, onDecline, controls }: fileDownloadProps) => {
   return (
     <>
       <div className="flex flex-col border rounded-lg  px-3 py-3 w-full gap-y-2">
@@ -70,7 +71,7 @@ const FileDownload = ({ fileName, fileSize, phase, onAccept, onDecline }: fileDo
 
           {phase === "receiving" || phase === "done" ? (
             <div>
-              <TransferProgress store={downloadProgress} label="Download progress" />
+              <TransferProgress store={downloadProgress} label="Download progress" controls={phase === "receiving" ? controls : undefined} />
             </div>
           ) : null}
         </div>
