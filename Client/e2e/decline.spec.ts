@@ -87,6 +87,6 @@ test("after Decline the token box is empty and Decline is centred under connect"
   const [p, d] = await Promise.all([prompt(b.share).boundingBox(), declineConnection(b.share).boundingBox()]);
   expect(Math.abs(p!.x + p!.width / 2 - (d!.x + d!.width / 2))).toBeLessThanOrEqual(2);
   await declineConnection(b.share).click();
-  await expect(b.share.page.getByLabel("Peer's Token")).toHaveValue("");
+  await expect(b.share.page.getByLabel("Peer's code")).toHaveValue("");
   await Promise.all([a.close(), b.close()]);
 });

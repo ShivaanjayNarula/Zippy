@@ -396,12 +396,12 @@ test("share dialog link points at the page origin with the token", async ({ unpa
   expect(await a.shareLink()).toBe(`${new URL(a.page.url()).origin}/share?code=${token}`);
 });
 
-test("connecting to an unknown token shows one error within 1 s and stops the spinner (2.4)", async ({ unpairedPeers: { a } }) => {
+test("connecting to an unknown code shows one error within 1 s and stops the spinner (2.4, 3.4)", async ({ unpairedPeers: { a } }) => {
   await a.token();
-  await a.connectTo("zzzzzzzzzz");
-  await a.expectToast("No one is online with that token", 1_000);
+  await a.connectTo("ZIP-ZZZZ");
+  await a.expectToast("No one is using this code", 1_000);
   await expect(a.page.getByRole("button", { name: "Connect", exact: true })).toHaveText("Connect", { timeout: 1_000 });
-  expect(await a.page.getByText("No one is online with that token").count()).toBe(1);
+  expect(await a.page.getByText("No one is using this code").count()).toBe(1);
 });
 
 test("a callee who never accepts times out after 30 s (2.4)", async ({ unpairedPeers: { a, b } }) => {
@@ -431,7 +431,7 @@ test("each server error code shows one toast, even when repeated (2.4)", async (
   const texts = {
     INVALID_PAYLOAD: "Something went wrong. Please try again.",
     TOKEN_TAKEN: "This token is in use in another tab. Reload the page.",
-    PEER_NOT_FOUND: "No one is online with that token",
+    PEER_NOT_FOUND: "No one is using this code",
   };
   for (const [code, text] of Object.entries(texts)) {
     for (let i = 0; i < 3; i++) toPage[0].send(`42["error",{"code":"${code}","message":"m","event":"details"}]`);

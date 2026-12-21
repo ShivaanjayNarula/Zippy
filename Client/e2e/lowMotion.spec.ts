@@ -17,7 +17,7 @@ for (const path of ["/", "/share"]) {
       await expect(page.getByText("blazingly")).toBeVisible();
       await expect(page.getByText("A P2P file sharing app")).toBeVisible();
     } else {
-      await expect(page.getByLabel("My Token")).toBeVisible();
+      await expect(page.getByLabel("Your code")).toBeVisible();
     }
     await page.waitForTimeout(1500); // a lazy chunk, if wrongly loaded, would have mounted by now
     await expect(page.locator("canvas")).toHaveCount(0);

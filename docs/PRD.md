@@ -11,7 +11,7 @@
 
 ## 1. Summary
 
-Zippy lets two people send a file directly from one browser to another without uploading it to a cloud service. Each visitor gets a short token. One person enters the other's token (or opens their link or QR code), the other accepts, and a direct WebRTC connection opens for file transfer and text chat. There is no install, no sign-up, and no server-side storage.
+Zippy lets two people send a file directly from one browser to another without uploading it to a cloud service. Each visitor gets a short room code, like `ZIP-7K4Q`. One person enters the other's code (or opens their link or QR code), the other accepts, and a direct WebRTC connection opens for file transfer and text chat. There is no install, no sign-up, and no server-side storage.
 
 ## 2. Problem
 
@@ -66,7 +66,7 @@ Users want something that works in any modern browser, needs no account, and kee
 | US-16 | receiver | see that the file arrived intact ("verified ✓") | I can trust the copy | ✅ 1.4 ("Received · verified ✓" on the receiver, "Sent · verified ✓" on the sender; a damaged file is deleted and both sides are told) |
 | US-17 | receiver | accept or decline each incoming file, and choose where it's saved | I stay in control of my disk | ✅ 1.3 (accept or decline each file; the save picker chooses the location in Chromium, the browser's download folder elsewhere) |
 | US-18 | user | have a transfer continue after a brief network drop | I don't restart a 2 GB file at 90% | ✅ 3.2 B ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) |
-| US-19 | user | pair with a short code like `ZIP-7K4Q` | I can read it aloud or type it on a phone | ⏳ Planned ([3.4](./ROADMAP.md#34-short-room-codes)) |
+| US-19 | user | pair with a short code like `ZIP-7K4Q` | I can read it aloud or type it on a phone | ✅ Done ([3.4](./ROADMAP.md#34-short-room-codes)) |
 | US-20 | user | see speed and time remaining | I know how long to wait | ✅ Done ([3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining)) |
 | US-21 | phone user | install Zippy on my home screen | it feels like an app | ⏳ Planned, optional ([3.6](./ROADMAP.md#36-pwa-optional)) |
 | US-22 | privacy-conscious user | see a safety code that matches my peer's | I can detect someone sitting between us | ⏳ Planned ([3.8](./ROADMAP.md#38-safety-code)) |
@@ -77,8 +77,8 @@ Users want something that works in any modern browser, needs no account, and kee
 
 ### 6.1 Identity and pairing
 - FR-1. On `/share`, generate a random 10-character token per page load and register it with the signaling server.
-- FR-2. Show the token with **Copy** and **Share** (link + QR) actions. Disable both until the socket has connected.
-- FR-3. Accept a peer token by text input or `?code=` URL parameter.
+- FR-2. Show the room code (`ZIP-XXXX`, since 3.4; the token before) with **Copy** and **Share** (link + QR) actions. Disable both until the socket has connected.
+- FR-3. Accept a peer code or token by text input or `?code=` URL parameter.
 - FR-4. Reject tokens that aren't exactly 10 characters before any network call.
 - FR-5. On an incoming request, show the caller's token and require an explicit click to accept.
 - FR-6. Show connection status ("No connection" / "Connecting to <token>…" / "Connected to <token>"). "Connected" appears only once the data channel is open.
@@ -116,8 +116,8 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | FR-25 | Signaling errors (unknown peer, bad input, rate limit) reach the user within 1 s; a request the callee ignores times out after ~30 s | — | ✅ 2.4; rate limit ✅ 2.5 |
 | FR-26 | Several files or a folder can be queued; each has its own progress and verification | FR-8 | ✅ 3.1 A and B |
 | FR-27 | Pause, resume and cancel from either side; resume from the last confirmed byte after a dropped connection while both tabs stay open | — | 3.2 A and B done |
-| FR-28 | Share link and QR code use the current site's origin and the room code | FR-2 link | ✅ 3.3 (origin; room code is 3.4) |
-| FR-29 | Server issues short room codes `ZIP-XXXX`, unique among live sessions, with a TTL | FR-1, FR-4 | 3.4 |
+| FR-28 | Share link and QR code use the current site's origin and the room code | FR-2 link | ✅ 3.3 (origin), 3.4 (room code) |
+| FR-29 | Server issues short room codes `ZIP-XXXX`, unique among live sessions, with a TTL | FR-1, FR-4 | ✅ 3.4 |
 | FR-30 | Progress shows transfer speed and time remaining | FR-10 | ✅ 3.5 |
 | FR-31 | Installable as a PWA (optional) | — | 3.6 |
 | FR-32 | During a transfer the screen stays awake where supported, and leaving the page asks for confirmation | — | ✅ 3.7 (Android 1 GB check pending user) |

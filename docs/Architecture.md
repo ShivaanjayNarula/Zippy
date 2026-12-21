@@ -34,7 +34,7 @@ flowchart LR
 
 | Concern | Where it happens |
 |---|---|
-| Identity (token) | Generated in the browser with `nanoid(10)` ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L40-L42)) |
+| Identity | The browser makes a `nanoid(10)` token ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L40-L42)); the server issues the room code `ZIP-XXXX` that users see (3.4) |
 | Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L53-L181)) |
 | File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L703) sender, [#L266](../Client/app/ShareCard.tsx#L266) receiver) |
 | File saving | Streamed to disk through `lib/transfer/sink.ts`: save picker (File System Access), else a same-origin service-worker download, else an in-memory Blob up to 500 MB ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)) |
@@ -105,9 +105,9 @@ RootLayout (ThemeProvider, Navbar, AppToaster: react-hot-toast outlet)
 
 ### State ownership
 
-- **`SocketProvider` (context)** owns the long-lived objects: one Socket.io connection per `/share` visit (created with `useMemo`, connected on mount, disconnected on unmount), the user's 10-character token, and `peerState`, the active `PeerConnection` from `lib/transfer/peer.ts`, shared with `Chat`.
+- **`SocketProvider` (context)** owns the long-lived objects: one Socket.io connection per `/share` visit (created with `useMemo`, connected on mount, disconnected on unmount), the user's 10-character token, the room code from `registered` (3.4), and `peerState`, the active `PeerConnection` from `lib/transfer/peer.ts`, shared with `Chat`.
 - **`ShareCard`** owns everything else in local `useState`: partner token, connection flags, selected file, upload/download progress, and the incoming offer. It also owns the open save sink (`incomingRef`) and the current `PeerConnection` (`peerRef`), created by `createPeer()` in `lib/transfer/peer.ts`.
-- Nothing is stored in `localStorage`, cookies or the URL except the optional `?code=` query parameter used to pre-fill the partner token.
+- Nothing is stored in `localStorage`, cookies or the URL except the optional `?code=` query parameter used to pre-fill the partner code (or an old token).
 
 ### Save sink
 
@@ -127,11 +127,11 @@ The landing effects (`SparklesCore`, `BackgroundBeams`, `TypewriterEffectSmooth`
 
 The server has two HTTP routes (`GET /`, `GET /health`) and one Socket.io namespace (`/`). It does five things:
 
-1. **Registry:** maps each browser's token (`uniqueId`) to its current `socket.id` (`details` event), with the page's `secret` so a reconnect can reclaim it.
-2. **Relay:** forwards every WebRTC signal message, the offer or answer and then the ICE candidates, to the socket that owns the target token (`signal`). Bad input or an unknown token gets an `error` back to the sender; the old names are relayed for one release.
+1. **Registry:** maps each browser's token (`uniqueId`) to its current `socket.id` (`details` event), with the page's `secret` so a reconnect can reclaim it. It also issues the page's room code (`registered`, 3.4).
+2. **Relay:** forwards every WebRTC signal message, the offer or answer and then the ICE candidates, to the socket that owns the target code or token (`signal`, 3.4). Bad input or an unknown token gets an `error` back to the sender; the old names are relayed for one release.
 3. **ICE config:** answers `ice-servers` with the STUN list plus TURN from env, rate limited per socket ([`config.ts`](../Server/src/config.ts#L13-L21): `parseIceServers`; the handler is in [server.ts](../Server/src/server.ts#L76-L85)).
 4. **Cleanup:** removes registry entries on `disconnect`.
-5. **Limits (2.5):** each socket has a token bucket for `details`, `signal`, `send-signal` and `accept-signal` (100 events, refilled at 20/s); a client address may hold 50 live sockets. Over a limit the event is dropped or the socket refused with `error` `RATE_LIMITED`; a socket that keeps sending past the limit is disconnected ([API.md §2](./API.md#rate-limits-25)).
+5. **Limits (2.5):** each socket has a token bucket for `details`, `signal`, `send-signal` and `accept-signal` (100 events, refilled at 20/s); a client address may hold 50 live sockets. Over a limit the event is dropped or the socket refused with `error` `RATE_LIMITED`; a socket that keeps sending past the limit is disconnected ([API.md §2](./API.md#rate-limits-25)). Failed code lookups are limited to 20 a minute per address (3.4).
 
 It never sees file contents or chat messages. It does see SDP offers and answers, but it does not log them (2.6 A). Logs (2.6 B) are JSON lines from pino, level from `LOG_LEVEL` (default `info`). They carry only event names, socket ids, error codes and disconnect reasons; never SDP, ICE candidates, tokens, secrets, IPs or payloads.
 
@@ -148,22 +148,22 @@ sequenceDiagram
 
     A->>S: connect, then emit details {uniqueId: tokenA, secret}
     B->>S: connect, then emit details {uniqueId: tokenB, secret}
-    Note over A,B: A shares tokenA by copy, link (/share?code=tokenA) or QR
+    Note over A,B: A shares codeA by copy, link (/share?code=codeA) or QR
     B->>S: ice-servers (ack: {iceServers, ttl})
     B->>B: createPeer({initiator:true, iceServers}) (trickle:true)
-    B->>S: signal {to: tokenA, data: offer}
-    S->>A: signal {from: tokenB, data: offer}
-    A->>A: show "Click here to connect to tokenB"; queue later signals from tokenB
+    B->>S: signal {to: codeA, data: offer}
+    S->>A: signal {from: codeB, data: offer}
+    A->>A: show "Click here to connect to codeB"; queue later signals from codeB
     A->>S: ice-servers (ack: {iceServers, ttl})
     A->>A: click Accept: createPeer({initiator:false, iceServers}).peer.signal(offer), then queued candidates
-    A->>S: signal {to: tokenB, data: answer}
-    S->>B: signal {from: tokenA, data: answer}
+    A->>S: signal {to: codeB, data: answer}
+    S->>B: signal {from: codeA, data: answer}
     B->>B: peer.signal(answer)
     loop ICE candidates, both ways
-        B->>S: signal {to: tokenA, data: candidate}
-        S->>A: signal {from: tokenB, data: candidate}
-        A->>S: signal {to: tokenB, data: candidate}
-        S->>B: signal {from: tokenA, data: candidate}
+        B->>S: signal {to: codeA, data: candidate}
+        S->>A: signal {from: codeB, data: candidate}
+        A->>S: signal {to: codeB, data: candidate}
+        S->>B: signal {from: codeA, data: candidate}
     end
     B-->>A: WebRTC data channel open (ICE via STUN/TURN)
     B->>A: file-offer, then (after A's file-accept) data frames × N, then file-end
@@ -288,7 +288,7 @@ flowchart LR
     STUN["STUN<br/>stun.l.google.com:19302"]
     TURN["TURN (coturn or Metered)<br/>fallback relay"]
 
-    SUI <-- "Socket.io: register, signal (trickle), error" --> SIG
+    SUI <-- "Socket.io: details, registered, signal (trickle), error" --> SIG
     RUI <-- "Socket.io" --> SIG
     SP2 <-. "WebRTC data channel<br/>binary frames: 0x01 control JSON, 0x02 file bytes" .-> RP
     SP2 -. "ICE" .- STUN
@@ -310,7 +310,7 @@ What changes compared with §1:
 | Receiver storage | All chunks in worker memory, one Blob | Done in 1.3: streamed to disk as it arrives (save picker or service worker); memory only up to 500 MB | 1.3 |
 | Integrity | None | Done in 1.4: incremental SHA-256 in a worker on both sides, checked at `file-end`; a mismatch deletes the file | 1.4 |
 | ICE | Done in 1.5: STUN + TURN from server env on both sides (`ice-servers`), trickle | Same | 1.5 |
-| Identity | Client-chosen 10-char token, trusted blindly | Done in 2.4: bound to `socket.id`, takeovers need the page's secret. Later server-issued `ZIP-XXXX` codes | 2.4 ✅, 3.4 |
+| Identity | Client-chosen 10-char token, trusted blindly | Done in 2.4: bound to `socket.id`, takeovers need the page's secret. Done in 3.4: server-issued `ZIP-XXXX` codes are what users see | 2.4 ✅, 3.4 ✅ |
 | Server | ~90 lines of JS, startup log only | Done in 2.1–2.7: TypeScript, validated inputs, error events, rate limits, pino, `/health`, graceful shutdown | 2.1–2.7 |
 | Transfers | One file, no control | Queue of files/folders, pause/resume/cancel, resume after drop | 3.1, 3.2 |
 | Consent and trust | Accept only; a second request can replace a live connection; no way to detect a swapped connection; page can be framed | Done in 2.8: `frame-ancestors 'none'`, so no page can be framed. Done in 3.9: Decline, and busy while connected, calling or prompting. Still to do: a safety code (≥ 64 bits) from DTLS fingerprints that detects a swapped connection | 2.8 ✅, 3.9 ✅, 3.8 |

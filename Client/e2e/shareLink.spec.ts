@@ -124,7 +124,7 @@ for (const [mode, title] of [
   });
 }
 
-test("/share?code=X pre-fills the peer token", async ({ page }) => {
-  await page.goto("/share?code=abcDEF1234");
-  await expect(page.getByLabel("Peer's Token")).toHaveValue("abcDEF1234");
+test("/share?code=X pre-fills the peer code", async ({ page }) => {
+  await page.goto("/share?code=ZIP-7K4Q");
+  await expect(page.getByLabel("Peer's code")).toHaveValue("ZIP-7K4Q");
 });

@@ -78,13 +78,14 @@ Event names and payload types are defined once in [shared/protocol.ts](../shared
 | Name | Type | Source | Meaning |
 |---|---|---|---|
 | `socketId` | `string` | Socket.io | One per connection; changes on reconnect. The server's identity for the connection (`socket.id`); clients never send it |
-| `uniqueId` / token | `string`, 10 chars, alphabet `A–Z a–z 0–9 _ -` | `nanoid(10)` in the browser | The user-facing "My Token". Stable for the life of the page |
+| `code` / room code | `ZIP-XXXX`: `ZIP-` + 4 Crockford base32 characters (no I, L, O, U) | Server, `registered` (3.4) | The public name shown to users: read aloud, typed, or put in a link. Unique among live pages; kept while the page stays connected, expired 10 min after it leaves |
+| `uniqueId` / token | `string`, 10 chars, alphabet `A–Z a–z 0–9 _ -` | `nanoid(10)` in the browser | The server's internal identity for the page (2.4 reclaim, 3.2 resume). Not shown to users since 3.4, except as a fallback when the server sends no code. Stable for the life of the page. Old tabs and old links still use it as `to` |
 
 ### Client → Server
 
 #### `details`
 
-Registers the caller's token so other peers can reach it. The client sends it on every `connect` event, and once on mount if the socket is already connected.
+Registers the caller's token so other peers can reach it. The client sends it on every `connect` event, and once on mount if the socket is already connected. The server answers with `registered {code}` (3.4).
 
 ```ts
 socket.emit("details", {
@@ -97,7 +98,8 @@ socket.emit("details", {
 - Server effect: `userIdMap.set(socket.id, uniqueId)`, `uniqueIdMap.set(uniqueId, socket.id)`, and `secretMap` (token → secret, never logged). If the socket already had a token that still maps to it, that old token and its secret are deleted first, so a repeat `details` with a new token stops the old one from reaching this socket.
 - Token in use: if another live socket owns the token, the server replies `error {code: "TOKEN_TAKEN"}` unless the secret matches the owner's. The same page reconnecting proves it with the same secret. An owner with no secret (an old tab) can be taken over only by a payload with no secret, for one release.
 - Bad payload (`uniqueId` not a string of 1–64 characters, or `secret` present but not valid): `error {code: "INVALID_PAYLOAD"}`, nothing registered.
-- No acknowledgement; success is silent.
+- Success: `registered {code}` to the sender ([Server → Client](#server--client)). The code is issued once per token and secret: a socket reconnect with the same secret keeps it. A new token or secret gets a new code, and the old code is released (see [ADR-019](./Technical_Decisions.md#adr-019-server-issued-short-room-codes)).
+- No free code (after 50 tries, not expected in practice): no `registered` is sent, and the client falls back to showing the token.
 
 #### `ice-servers`
 
@@ -128,8 +130,8 @@ socket.emit("decline", {
 });
 ```
 
-- Server effect: sends `declined {from, reason}` to the socket that owns `to` ([server.ts#L157-L160](../Server/src/server.ts#L157-L160)). `from` is always the sender's registered token.
-- Errors, sent only to the sender as `error` with `event: "decline"`: `INVALID_PAYLOAD` when the sender has no token yet, `to` is not a valid id, or `reason` is neither value. An offline `to` is dropped silently (no `PEER_NOT_FOUND`): the callee can do nothing about it.
+- Server effect: sends `declined {from, reason}` to the socket that owns `to` ([server.ts#L157-L160](../Server/src/server.ts#L157-L160)). `from` is the sender's code, or its token when `to` was a token (the mirror rule, 3.4).
+- Errors, sent only to the sender as `error` with `event: "decline"`: `INVALID_PAYLOAD` when the sender has no token yet, `to` is not a valid id, or `reason` is neither value. An offline `to`, an unknown or expired code is dropped silently (no `PEER_NOT_FOUND` or `CODE_EXPIRED`): the callee can do nothing about it. A failed code lookup still counts toward the limit below.
 
 #### `signal`
 
@@ -142,13 +144,16 @@ socket.emit("signal", {
 });
 ```
 
-- Server effect: sends `signal {from, data}` to the socket that owns `to` ([server.ts#L151-L154](../Server/src/server.ts#L151-L154)). `from` is always the sender's registered token, never a payload field. Every message is relayed, in order.
-- Errors, sent only to the sender as `error` with `event: "signal"`: `INVALID_PAYLOAD` when the sender has no token yet (no `details` sent), `to` is not a valid id, or `data` is not an object; `PEER_NOT_FOUND` when `to` is not registered on a connected socket. Each message is checked, so a trickle of candidates to an unknown token gives several errors; the client shows one toast per code.
+- Server effect: sends `signal {from, data}` to the socket that owns `to` ([server.ts#L151-L154](../Server/src/server.ts#L151-L154)). `from` is never a payload field: it is the sender's code, or its token when `to` was a token (the mirror rule, 3.4). Every message is relayed, in order.
+- `to` is a room code (`ZIP-XXXX`, 3.4) or a token (old tabs and links). A code is looked up in the code store, a token in the registry.
+- Errors, sent only to the sender as `error` with `event: "signal"`: `INVALID_PAYLOAD` when the sender has no token yet (no `details` sent), `to` is not a valid id, or `data` is not an object; `PEER_NOT_FOUND` when `to` is not registered on a connected socket, or is a code nobody uses (the toast "No one is using this code"); `CODE_EXPIRED` when `to` is a code whose page left less than 10 minutes ago. Each message is checked, so a trickle of candidates to an unknown token gives several errors; the client shows one toast per code.
+- `decline` uses the same lookup and `from` rule, but an unknown, expired or offline `to` is dropped silently (see `decline`).
 
 #### Rate limits (2.5)
 
 - Per socket, for `details`, `signal`, `decline`, `send-signal` and `accept-signal`: a token bucket of 100 events, refilled at 20 per second (`SIGNAL_BUCKET_SIZE` and `SIGNAL_REFILL_PER_SECOND` in [config.ts#L23-L24](../Server/src/config.ts#L23-L24), bucket in [rateLimit.ts](../Server/src/rateLimit.ts)). An event over the limit is dropped: not relayed, no ack. The sender gets one `error` with `code: "RATE_LIMITED"` and `event` set to the event name per streak of drops; the next accepted event ends the streak. After 50 dropped events in a row (`MAX_CONSECUTIVE_DROPS`, [config.ts#L25](../Server/src/config.ts#L25)) the server disconnects the socket. The bucket lives in the socket's connection closure, so it is freed on disconnect.
 - Per IP: at most 50 live sockets per client address (`MAX_SOCKETS_PER_IP`, [config.ts#L26](../Server/src/config.ts#L26)). The 51st connection gets `error` with `code: "RATE_LIMITED"` and `event: "connection"`, then is disconnected at once. The address is the first `X-Forwarded-For` entry when `TRUST_PROXY=1` (set on Render), else the socket address ([server.ts#L62-L63](../Server/src/server.ts#L62-L63)). The header can be faked, so this cap is best effort; the per-socket limit is the real guard.
+- Failed code lookups (3.4): an unknown or expired `to` code counts once per client address. At most 20 per minute (`CODE_LOOKUP_FAIL_LIMIT` and `CODE_LOOKUP_WINDOW_MS` in [config.ts](../Server/src/config.ts)). Over the limit, `signal` and `decline` to a code get `error` `RATE_LIMITED` (`event` set) and the lookup is not made. The limit keys on the same address as the IP cap, so the same caveat applies: the first `X-Forwarded-For` entry is client-sent when `TRUST_PROXY=1`, so a client can change it and the limit is best effort. Follow-up [#119](https://github.com/ShivaanjayNarula/Zippy/issues/119) proposes the last entry instead. Codes are never logged.
 - `ice-servers` has its own limit (above) and never sends `error`.
 
 #### Old names (deprecated)
@@ -160,11 +165,21 @@ socket.emit("signal", {
 
 ### Server → Client
 
+#### `registered` (3.4)
+
+```ts
+socket.on("registered", (data: {
+  code: string;     // "ZIP-XXXX", this page's room code
+}) => { ... });
+```
+
+Sent to the socket after a successful `details`. The client shows the code in "Your code" (with copy, QR and share link). Until it arrives the box shows `LoadingDots`. If no `registered` arrives within 5 s (an old server, which sends none), the client shows the token instead. Restarting the server issues new codes: a code read out before a restart is no longer valid, and a resume across a restart needs the new code (a known limit; see [ADR-019](./Technical_Decisions.md#adr-019-server-issued-short-room-codes)).
+
 #### `signal`
 
 ```ts
 socket.on("signal", (data: {
-  from: string;     // sender's token, as registered with the server
+  from: string;     // sender's code, or its token when the caller dialled a token (mirror rule, 3.4)
   data: SignalData;
 }) => { ... });
 ```
@@ -190,7 +205,7 @@ Sent only to the caller's socket when the callee sends `decline` ([3.9](./ROADMA
 
 ```ts
 socket.on("error", (data: {
-  code: ErrorCode;  // INVALID_PAYLOAD, PEER_NOT_FOUND, TOKEN_TAKEN, RATE_LIMITED (see §6 and §7.2)
+  code: ErrorCode;  // INVALID_PAYLOAD, PEER_NOT_FOUND, TOKEN_TAKEN, RATE_LIMITED, CODE_EXPIRED (see §6 and §7.2)
   message: string;  // for logs; the UI shows its own text per code
   event?: string;   // the client event that failed
 }) => { ... });
@@ -288,9 +303,9 @@ Receiver rules:
 |---|---|---|
 | `/` | [app/page.tsx](../Client/app/page.tsx) | Landing page with links to `/share` and GitHub |
 | `/share` | [app/share/page.tsx](../Client/app/share/page.tsx) | Sharing UI |
-| `/share?code=<token>` | same | Pre-fills "Peer's Token" with `<token>`. The user still clicks **Connect** |
+| `/share?code=<code>` | same | Pre-fills "Peer's code" with `<code>` (any case, prefix or not; normalised as typed, see [lib/shareCode.ts](../Client/lib/shareCode.ts)). The user still clicks **Connect**. An old `?code=<token>` link still pre-fills the token (3.4) |
 
-Share links and QR codes have the form `<page origin>/share?code=<token>`. Since 3.3 the origin is the page's own `window.location.origin` ([ShareLink.tsx](../Client/app/ShareLink.tsx#L26)), so a preview or local build links to itself. Before 3.3 it was always `https://zippy-iota.vercel.app` ([ROADMAP B15](./ROADMAP.md#bugs-found-in-code-review)).
+Share links and QR codes have the form `<page origin>/share?code=<code>` (the code since 3.4; the token before). Since 3.3 the origin is the page's own `window.location.origin` ([ShareLink.tsx](../Client/app/ShareLink.tsx#L26)), so a preview or local build links to itself. Before 3.3 it was always `https://zippy-iota.vercel.app` ([ROADMAP B15](./ROADMAP.md#bugs-found-in-code-review)).
 
 ---
 
@@ -313,8 +328,12 @@ const {
 
 | Situation | Current behaviour |
 |---|---|
-| Token entered isn't 10 chars | Toast "Invalid token entered." with no network call |
-| Token is 10 chars but not registered | `error` `PEER_NOT_FOUND` at once: toast "No one is online with that token"; spinner stops (2.4) |
+| Entered text is neither a code nor a 10-char token (after normalising) | Toast "Invalid code entered." with no network call (3.4; was "Invalid token entered.") |
+| Code typed or linked is the page's own | Toast "That's your own code", no call (3.4; was "That's your own token") |
+| Code is not in use (never issued, or its page left more than 10 minutes ago and it was dropped) | `error` `PEER_NOT_FOUND` at once: toast "No one is using this code"; spinner stops (3.4) |
+| Code's page left less than 10 minutes ago | `error` `CODE_EXPIRED` at once: toast "This code has expired. Ask for a new one."; spinner stops (3.4). Expired codes are kept for 10 minutes, at most 10 000 (see [Database.md](./Database.md#1-server-in-memory-state)); past that cap a released code is dropped at once and gives `PEER_NOT_FOUND` |
+| Token (not code) is not registered | `error` `PEER_NOT_FOUND` at once: toast "No one is online with that token"; spinner stops (2.4) |
+| Too many failed code lookups from one address (over 20 a minute) | `error` `RATE_LIMITED`: toast "Too many requests. Please wait a moment and try again."; spinner stops (3.4). Caveat: [§2 Rate limits](#rate-limits-25) |
 | Token held by another live tab, and no matching page secret | `error` `TOKEN_TAKEN`: toast "This token is in use in another tab. Reload the page." (2.4) |
 | Too many signaling events from one socket (over 100 in a burst, refilled at 20/s) | Excess events dropped; `error` `RATE_LIMITED` once per streak: toast "Too many requests. Please wait a moment and try again."; a caller's spinner stops (2.5). 50 dropped in a row: server disconnects the socket |
 | 51st live socket from one address | `error` `RATE_LIMITED` (`event: "connection"`), then disconnect: toast "Too many connections from your network. Please try again later."; no token is registered until reload (2.5) |
@@ -328,8 +347,6 @@ const {
 | Received bytes don't match `sha256` | Receiver toast "The file arrived damaged and was deleted"; sink aborted, `file-verified` with `ok: false` sent. Sender toast "<partner> received a damaged file" |
 | A v0.1 peer (no `hello`) | Nothing shown; its frames are ignored |
 | Server asleep (Render cold start) | Landing page wakes it early (5.7). Socket connects late; if not connected after 2 s, the loading toast "Waking up the server…" shows and is dismissed on `connect`. No toast when the server forces a disconnect (`socket.active` is false) |
-
-Planned code `CODE_EXPIRED` (3.4) is in [§7.2](#72-socketio-v2).
 
 ---
 
@@ -349,8 +366,7 @@ The client (Vercel) and server (Render) deploy separately, so **the server must 
 
 | Event | Payload | Item | Notes |
 |---|---|---|---|
-| `details` | `{ uniqueId, secret }` | 2.4 ✅ | `socketId` is ignored; the server uses `socket.id`. `secret` is a random value generated once per page. A token owned by another live socket is refused with `TOKEN_TAKEN`, **unless the secret matches** (the same page reconnecting before the server noticed the old socket drop). Replaced by `register` in 3.4 |
-| `register` | `{}` | [3.4](./ROADMAP.md#34-short-room-codes) | Server replies `registered` with a short code |
+| `details` | `{ uniqueId, secret }` | 2.4 ✅ | `socketId` is ignored; the server uses `socket.id`. `secret` is a random value generated once per page. A token owned by another live socket is refused with `TOKEN_TAKEN`, **unless the secret matches** (the same page reconnecting before the server noticed the old socket drop). 3.4 ✅: the server answers with `registered`. No `register` event was added: `details` already carries the registration, so no extra round trip is needed |
 | `signal` | `{ to: string, data: SignalData }` | 2.4 ✅ | Renames `send-signal` and `accept-signal`. Payloads and trickle behaviour are already current ([§2](#2-socketio-api)); only the name changes |
 | `decline` | `{ to: string, reason: "declined" \| "busy" }` | 3.9 ✅ | Callee refuses an incoming request ([§2](#2-socketio-api)). A callee that is already connected, calling someone, or showing another caller's prompt sends `busy` automatically |
 
@@ -359,6 +375,7 @@ The client (Vercel) and server (Render) deploy separately, so **the server must 
 | Event | Payload | Notes |
 |---|---|---|
 | `registered` | `{ code: "ZIP-XXXX", expiresAt: number }` | Room code for this socket |
+| `registered` | `{ code: "ZIP-XXXX" }` | 3.4 ✅ Room code for this socket, sent after `details` ([§2](#2-socketio-api)). `expiresAt` was dropped: a code lasts while the page is connected, then 10 minutes after it leaves |
 | `signal` | `{ from: string, data: SignalData }` | Done in 2.4. Replaces `signaling` and `callAccepted`. The client shows the incoming-connection prompt only when `data.type === "offer"`; it queues other messages for that peer until the user accepts |
 | `error` | `{ code: ErrorCode, message: string, event?: string }` | Done in 2.4. Sent instead of failing silently |
 | `declined` | `{ from: string, reason: "declined" \| "busy" }` | 3.9 ✅ Relayed `decline` ([§2](#2-socketio-api)); the caller stops its spinner and shows why |
@@ -368,10 +385,10 @@ The client (Vercel) and server (Render) deploy separately, so **the server must 
 | Code | When |
 |---|---|
 | `INVALID_PAYLOAD` (2.4 ✅) | Payload missing fields or wrong types |
-| `PEER_NOT_FOUND` (2.4 ✅) | `to` is not a registered, connected token or code |
+| `PEER_NOT_FOUND` (2.4 ✅) | `to` is not a registered, connected token or code (3.4: an unused code gives "No one is using this code") |
 | `TOKEN_TAKEN` (2.4 ✅) | `details` with a token owned by another live socket |
-| `CODE_EXPIRED` | Room code no longer valid |
-| `RATE_LIMITED` (2.5 ✅) | Over the per-socket or per-IP limit ([§2](#2-socketio-api) Rate limits) |
+| `CODE_EXPIRED` (3.4 ✅) | `to` is a code whose page left less than 10 minutes ago |
+| `RATE_LIMITED` (2.5 ✅, 3.4 ✅) | Over the per-socket or per-IP limit, or over the failed code lookup limit ([§2](#2-socketio-api) Rate limits) |
 
 The room events (`joinRoom`, `message`, `ack`, `roomMsg`) were removed in [2.2](./ROADMAP.md#22-fix-the-userroommap-leak).
 

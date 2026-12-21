@@ -25,6 +25,7 @@ Payload types are in [API.md](./API.md).
 |---|---|---|---|---|
 | `connect` | built-in, client | socket.io-client | [ShareCard.tsx:196](../Client/app/ShareCard.tsx#L196) | ✅ |
 | `details` | C → S | [ShareCard.tsx:153](../Client/app/ShareCard.tsx#L153) | [server.ts:121](../Server/src/server.ts#L121) | ✅ |
+| `registered` (3.4) | S → C | [server.ts:174](../Server/src/server.ts#L174) | [ShareCard.tsx:376](../Client/app/ShareCard.tsx#L376) | ✅ 3.4 |
 | `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:383](../Client/app/ShareCard.tsx#L383) | [server.ts:76](../Server/src/server.ts#L76) | ✅ |
 | `signal` | C → S | [ShareCard.tsx:415](../Client/app/ShareCard.tsx#L415) | [server.ts:151](../Server/src/server.ts#L151) | ✅ |
 | `signal` | S → C | [server.ts:153](../Server/src/server.ts#L153) | [ShareCard.tsx:158](../Client/app/ShareCard.tsx#L158) | ✅ |
@@ -41,13 +42,13 @@ Payload types are in [API.md](./API.md).
 
 | Event received | Reads | Writes | Emits |
 |---|---|---|---|
-| `details` | `uniqueIdMap`, `secretMap` (takeover check) | `userIdMap[socket.id] = uniqueId`, `uniqueIdMap[uniqueId] = socket.id`, `secretMap[uniqueId] = secret` (if sent); the socket's previous token and secret are deleted first | `error` `TOKEN_TAKEN` or `INVALID_PAYLOAD` to the sender when refused; `RATE_LIMITED` over the per-socket bucket (2.5) |
+| `details` | `uniqueIdMap`, `secretMap` (takeover check), `codes` | `userIdMap[socket.id] = uniqueId`, `uniqueIdMap[uniqueId] = socket.id`, `secretMap[uniqueId] = secret` (if sent); the socket's previous token and secret are deleted first, and its previous code is released; a room code is issued for the token (`codes`, 3.4) | `registered {code}` to the sender (3.4); `error` `TOKEN_TAKEN` or `INVALID_PAYLOAD` to the sender when refused; `RATE_LIMITED` over the per-socket bucket (2.5) |
 | `connection` (2.5) | `socketsPerIp[ip]` | `socketsPerIp[ip]` +1 after the cap check; the per-socket token bucket and drop counter are created | `error` `RATE_LIMITED` with `event: "connection"` and disconnect when the address already has 50 live sockets (the `ip` is the first `X-Forwarded-For` entry when `TRUST_PROXY=1`, else the socket address) |
 | `ice-servers` | the ICE config from `config.ts` (STUN, plus TURN from env) | per-socket call counter (fixed 60 s window, limit 10) | ack `{ iceServers, ttl }` to the sender; STUN only over the limit |
-| `signal` | `userIdMap[socket.id]` (sender), `uniqueIdMap[to]` | the per-socket token bucket (100 events, refilled 20/s) and drop counter | `signal {from, data}` → target socket (every message, in order); `error` to the sender on bad input or unknown `to`; over the bucket the event is dropped, one `error` `RATE_LIMITED` per streak, disconnect after 50 drops in a row (2.5) |
-| `decline` (3.9) | `userIdMap[socket.id]` (sender), `uniqueIdMap[to]` | the same token bucket and drop counter as `signal` | `declined {from, reason}` → target socket; `error` `INVALID_PAYLOAD` to the sender on bad input or a `reason` other than `declined` or `busy`; an offline `to` is dropped silently; over the bucket as for `signal` |
+| `signal` | `userIdMap[socket.id]` (sender), `uniqueIdMap[to]`, or `codes` when `to` is a code (3.4) | the per-socket token bucket (100 events, refilled 20/s) and drop counter; a failed code lookup counts toward the per-address window (3.4) | `signal {from, data}` → target socket (every message, in order; `from` is the sender's code, or its token when `to` was a token); `error` to the sender on bad input, an unused or expired code (`PEER_NOT_FOUND`, `CODE_EXPIRED`), or a rate-limited lookup; over the bucket the event is dropped, one `error` `RATE_LIMITED` per streak, disconnect after 50 drops in a row (2.5) |
+| `decline` (3.9) | `userIdMap[socket.id]` (sender), `uniqueIdMap[to]`, or `codes` when `to` is a code (3.4) | the same token bucket and drop counter as `signal`, and the same per-address failed-lookup window | `declined {from, reason}` → target socket (`from` mirrors the form of the sender's `to`, 3.4); `error` `INVALID_PAYLOAD` to the sender on bad input or a `reason` other than `declined` or `busy`; an offline `to`, an unused or expired code is dropped silently; over the bucket as for `signal` |
 | `send-signal`, `accept-signal` (old names) | same as `signal` | the same bucket | `signaling` / `callAccepted` → target socket, same checks and errors; one release |
-| `disconnect` | `userIdMap[socket.id]` | deletes `userIdMap[socket.id]`; deletes `uniqueIdMap[token]` and `secretMap[token]` only if the token still maps to `socket.id`; decrements `socketsPerIp[ip]` (entry deleted at 0) | none |
+| `disconnect` | `userIdMap[socket.id]` | deletes `userIdMap[socket.id]`; deletes `uniqueIdMap[token]` and `secretMap[token]` only if the token still maps to `socket.id`; decrements `socketsPerIp[ip]` (entry deleted at 0); releases the token's room code, which expires 10 minutes later (3.4) | none |
 
 ### Client listener lifecycle
 
@@ -207,12 +208,13 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 
 | Trigger | Component | Action |
 |---|---|---|
-| Click copy icon | `ShareCard` | Copy own token; toast "Token copied", or "Couldn't copy the token" on failure |
+| Click copy icon | `ShareCard` | Copy own code (the token until the code arrives); toast "Code copied", or "Couldn't copy the code" on failure (3.4) |
 | Click share icon | `ShareLink` | Open dialog with link and QR code |
 | Click link icon in dialog | `ShareLink` | Copy share URL; toast "Link copied", or "Couldn't copy the link" on failure |
 | Click "Share via…" in dialog (only if `navigator.share` exists) | `ShareLink` | Native share sheet with the share URL; cancel does nothing; other errors copy the URL (toast "Link copied") |
-| Type in "Peer's Token" | `ShareCard` | `setpartnerId` |
-| Click **Connect** | `ShareCard` | Own token → toast "That's your own token" (no call); otherwise validate length is 10, then `callUser()` (`startPeer(true)`) |
+| Type in "Peer's code" | `ShareCard` | `setpartnerId` with the text as typed; it is not normalised per key (3.4) |
+| Leave "Peer's code" (blur) | `ShareCard` | `setpartnerId(normalizeCode(...))`: the box shows the normalised code (3.4) |
+| Click **Connect** | `ShareCard` | Normalises the text once (`normalizeCode`, [lib/shareCode.ts](../Client/lib/shareCode.ts)); own code or own token → toast "That's your own code" (no call); not a code or a 10-char token → toast "Invalid code entered."; otherwise `callUser(code)` (`startPeer(true)`) (3.4) |
 | Click "Click here to connect to …" | `ShareCard` footer | `acceptUser()` (`startPeer(false)`) |
 | Click **Terminate** | `ShareCard` | Sends `cancel {fileId}` (3.2 B), waits up to 500 ms for it to leave, then `peerRef.current.destroy()` → `close` on both sides |
 | Click **Reconnect** (`aria-label` "Reconnect", 3.2 B) | `ShareCard` | Only the original caller sees it, while a transfer is suspended: "Reconnect to <partner>" calls the same token (`callUser()`); the callee sees "Connection lost. Waiting for <partner> to reconnect." instead |
@@ -224,7 +226,7 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 | Click **Accept** (`aria-label` "Accept file") | `FileDownload` → `ShareCard` | Opens the sink (save picker first); sends `file-accept`, or `file-reject` if the picker is cancelled |
 | Click **Decline** ("Decline file") | `FileDownload` → `ShareCard` | Sends `file-reject`; hides the offer |
 | `Enter` in the chat input | `Chat` | Sends the message (ignored while an IME is composing) |
-| `Enter` in "Peer's Token" | `ShareCard` form `onSubmit` | Same as **Connect** (no page reload); ignored while connected |
+| `Enter` in "Peer's code" | `ShareCard` form `onSubmit` | Same as **Connect** (no page reload); ignored while connected. Connects on the first Enter, with the normalised code (3.4) |
 | `⌘K` / `Ctrl+K` | `Chat` | Focuses chat input |
 | Theme toggle | `ThemeButton` | Switches light/dark |
 | Landing page load (`/`) | `page.tsx` | One `no-cors` `fetch` to `NEXT_PUBLIC_SOCKET_SERVER_URL` to wake the server; no UI, errors ignored |
@@ -237,14 +239,16 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 | Message | Type | Trigger |
 |---|---|---|
 | Waking up the server… | loading, bottom-center | Socket not connected 2 s after mount, or after a disconnect while `socket.active`; dismissed on connect |
-| Token copied / Link copied | success | Copy actions, after the write resolves |
-| Couldn't copy the token / Couldn't copy the link | error | Copy actions when `navigator.clipboard` is unavailable (non-secure origin) or the write fails |
-| That's your own token | error | Connect with your own token |
-| Invalid token entered. | error | Connect with a token whose length isn't 10 |
-| No one is online with that token | error | Caller: server `error` `PEER_NOT_FOUND` (2.4); spinner stops |
+| Code copied / Link copied | success | Copy actions, after the write resolves |
+| Couldn't copy the code / Couldn't copy the link | error | Copy actions when `navigator.clipboard` is unavailable (non-secure origin) or the write fails |
+| That's your own code | error | Connect with your own code or token (3.4) |
+| Invalid code entered. | error | Connect with text that is neither a code nor a 10-character token, after normalising (3.4) |
+| No one is using this code | error | Caller: server `error` `PEER_NOT_FOUND` for a code nobody uses (3.4); spinner stops |
+| This code has expired. Ask for a new one. | error | Caller: server `error` `CODE_EXPIRED` (3.4); spinner stops |
+| No one is online with that token | error | Caller: server `error` `PEER_NOT_FOUND` for a token (2.4); spinner stops |
 | Something went wrong. Please try again. | error | Server `error` `INVALID_PAYLOAD` (2.4) |
 | This token is in use in another tab. Reload the page. | error | Server `error` `TOKEN_TAKEN` (2.4) |
-| Too many requests. Please wait a moment and try again. | error | Server `error` `RATE_LIMITED` for a signaling event (2.5); a caller's spinner stops when it was `signal` |
+| Too many requests. Please wait a moment and try again. | error | Server `error` `RATE_LIMITED` for a signaling event (2.5) or a failed code lookup (3.4); a caller's spinner stops when it was `signal` |
 | Too many connections from your network. Please try again later. | error | Server `error` `RATE_LIMITED` with `event: "connection"` (2.5); the socket is disconnected, so no token is registered until reload |
 | <id> didn't answer | error | Caller: no Accept within 30 s (2.4); the call is given up |
 | <id> declined | error | Caller: server `declined` with `reason: "declined"`; the call stops at once (3.9). The callee shows no toast |

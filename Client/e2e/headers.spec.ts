@@ -34,5 +34,5 @@ test("/share inside an iframe on another origin does not load", async ({ page, b
   await page.goto("http://other.test/");
   const framed = () => page.frames().find((f) => f !== page.mainFrame());
   await expect.poll(() => framed()?.url()).toMatch(/^chrome-error:/); // the browser replaced the refused page
-  await expect(page.frameLocator("iframe").getByLabel("My Token")).toHaveCount(0);
+  await expect(page.frameLocator("iframe").getByLabel("Your code")).toHaveCount(0);
 });
