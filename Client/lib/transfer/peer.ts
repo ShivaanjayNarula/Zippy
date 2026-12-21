@@ -7,6 +7,7 @@ export type PeerConnection = {
   send(message: ControlInput): void;
   sendData(bytes: Uint8Array): Promise<void>;
   subscribe(handler: (frame: Frame) => void): () => void;
+  sdps(): { local: string; remote: string };
 };
 
 export function createPeer({ initiator, iceServers }: { initiator: boolean; iceServers?: IceServer[] }): PeerConnection {
@@ -18,8 +19,12 @@ export function createPeer({ initiator, iceServers }: { initiator: boolean; iceS
     if (frame) handlers.forEach((handler) => handler(frame));
   });
 
+  // simple-peer's _pc is private; it is the only way to read the descriptions the browser applied (pinned version).
+  const pc = () => (peer as unknown as { _pc: RTCPeerConnection })._pc;
+
   return {
     peer,
+    sdps: () => ({ local: pc().localDescription?.sdp ?? "", remote: pc().remoteDescription?.sdp ?? "" }),
     send: (message) => peer.write(encodeControl(message)),
     sendData: (bytes) =>
       new Promise<void>((resolve) => {
