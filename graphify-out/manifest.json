@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "Client/app/ShareCard.tsx": {
-    "mtime": 1797885602.2012112,
-    "seen": 1797885614.562324,
-    "ast_hash": "43a2c42106529be8641f1831fdd07eec",
+    "mtime": 1797887889.820768,
+    "seen": 1797887899.243419,
+    "ast_hash": "af954734a1f777e4f07d8d4b87976131",
     "semantic_hash": ""
   },
   "Client/app/ShareLink.tsx": {
@@ -954,15 +954,27 @@
     "semantic_hash": ""
   },
   "Client/lib/safetyCode.ts": {
-    "mtime": 1797885578.5962908,
-    "seen": 1797885614.562391,
-    "ast_hash": "d3a0ddd1f8aa11cea196bd3699824268",
+    "mtime": 1797887889.8203228,
+    "seen": 1797887899.243499,
+    "ast_hash": "baedd5223ef30b0b84e6fbf7f25639d5",
     "semantic_hash": ""
   },
   "Client/lib/wordlist.ts": {
     "mtime": 1797885578.369873,
     "seen": 1797885614.5624058,
     "ast_hash": "d88d37ee0f7b5ba017e49942081c79c4",
+    "semantic_hash": ""
+  },
+  "Client/e2e/safetyCode.spec.ts": {
+    "mtime": 1797886291.8805013,
+    "seen": 1797887899.2434921,
+    "ast_hash": "c215c6fca9391284422bb1f0af9e145f",
+    "semantic_hash": ""
+  },
+  "Client/tests/unit/safetyCode.test.ts": {
+    "mtime": 1797885651.7887442,
+    "seen": 1797887899.243541,
+    "ast_hash": "37a5d5bebb9a3416127d634b632e0d58",
     "semantic_hash": ""
   },
   "Client/package-lock.json": {
