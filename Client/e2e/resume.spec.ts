@@ -125,6 +125,12 @@ for (const side of ["sender", "receiver"] as const) {
     await expect(other.page.getByRole("button", { name: "Cancel transfer" })).toHaveCount(0);
     await expect(a.page.getByRole("button", { name: "Cancel transfer" })).toHaveCount(0);
     await expect(a.page.getByRole("button", { name: "Send file" })).toBeEnabled();
+    await a.terminate();
+    await Promise.all([a.waitUntilDisconnected(), b.waitUntilDisconnected()]);
+    for (const side of [a, b]) {
+      await expect(side.page.getByText(/Connection lost/)).toHaveCount(0);
+      await expect(side.page.getByRole("button", { name: "Reconnect" })).toHaveCount(0);
+    }
     await close();
   });
 }
@@ -152,4 +158,47 @@ test("the receiver is called by someone else: its partial file is removed", asyn
   expect(await filesOnDisk(b.page)).toEqual([]);
   await expect(b.page.getByText(/Connection lost/)).toHaveCount(0);
   await Promise.all([close(), c.close()]);
+});
+
+test("the sender leaves by in-app navigation mid-transfer: the partner is told, not left suspended", async ({ browser, baseURL }) => {
+  const { a, b, close } = await peers(browser, baseURL!);
+  const aToken = await a.token();
+  await acceptedAndMidFile(a, b, await randomFile(30));
+  await a.goHome();
+  await b.expectToast(`${aToken} disconnected`);
+  await b.waitUntilDisconnected();
+  await expect(b.page.getByText(/Connection lost/)).toHaveCount(0);
+  await expect(b.page.getByRole("button", { name: "Reconnect" })).toHaveCount(0);
+  await close();
+});
+
+test("the drop hits right after the receiver verified a file, before the sender saw it: the batch completes, each file once", async ({ browser, baseURL }) => {
+  const { a, b, close } = await peers(browser, baseURL!, "save", true);
+  await b.page.evaluate(() => {
+    const send = RTCDataChannel.prototype.send;
+    let swallowed = false;
+    RTCDataChannel.prototype.send = function (this: RTCDataChannel, data: string | Blob | ArrayBuffer | ArrayBufferView) {
+      const view = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : null;
+      if (!swallowed && view?.[0] === 0x01 && new TextDecoder().decode(view.subarray(1)).includes('"file-verified"')) {
+        swallowed = true;
+        const w = window as unknown as { __zippyPcs: RTCPeerConnection[] };
+        setTimeout(() => w.__zippyPcs.forEach((pc) => pc.close()), 0);
+        return;
+      }
+      return send.call(this, data as never);
+    };
+  });
+  const files = await smallFiles(3);
+  await a.chooseFiles(files.map((f) => f.path));
+  await a.startBatchUpload();
+  await b.waitForBatchOffer(3);
+  await b.acceptAllFiles();
+  const [aToken, bToken] = await Promise.all([a.token(), b.token()]);
+  await expect(a.page.getByText(`Connection lost. Reconnect to ${bToken} to resume.`)).toBeVisible({ timeout: 30_000 });
+  await reconnect(a, b, aToken, bToken);
+  await b.waitForBatchSummary("3 received, verified ✓");
+  expect((await dirFiles(b.page)).sort()).toEqual(files.map((f) => f.name).sort());
+  expect(new Set(await a.batchStatuses())).toEqual(new Set(["sent · verified ✓"]));
+  await clearSavedFiles(b.page);
+  await close();
 });

@@ -107,6 +107,7 @@ const ShareCard = () => {
   const [lost, setLost] = useState<{ partner: string; caller: boolean } | null>(null);
   const [resuming, setresuming] = useState(false);
   const lastSentId = useRef<string | null>(null);
+  const verifiedId = useRef<string | null>(null);
   const pendingCancel = useRef<{ fileId: string; partner: string } | null>(null);
   const openConn = useRef<PeerConnection | undefined>(undefined);
   const queueToken = useRef(0);
@@ -179,6 +180,7 @@ const ShareCard = () => {
 
   // Drops every part of the transfer: partial file, batch, queue and file list.
   const wipeTransfer = () => {
+    setSuspended(null);
     abortIncoming();
     clearBatch();
     downloadProgress.reset();
@@ -199,7 +201,6 @@ const ShareCard = () => {
   };
 
   const dropSuspended = () => {
-    setSuspended(null);
     pendingCancel.current = null;
     wipeTransfer();
   };
@@ -382,7 +383,7 @@ const ShareCard = () => {
       userDetails.socket.off("error", onError);
       clearTimeout(callTimer.current);
       unmounted.current = true;
-      peerRef.current?.peer.destroy();
+      terminate();
       abortIncoming();
     };
   }, []);
@@ -402,7 +403,10 @@ const ShareCard = () => {
     userDetails.setpeerState(connection);
     connection.send({ type: "hello", features: [] });
     const cancelled = pendingCancel.current;
-    if (cancelled?.partner === partnerId) connection.send({ type: "cancel", fileId: cancelled.fileId });
+    if (cancelled?.partner === partnerId) {
+      connection.send({ type: "cancel", fileId: cancelled.fileId });
+      pendingCancel.current = null;
+    }
     outgoingRef.current?.wake?.();
     toast.success(`Successful connection with ${partnerId}`);
   };
@@ -431,6 +435,10 @@ const ShareCard = () => {
       const held = incomingRef.current;
       const resume = isResumeOffer(held, suspendedRef.current?.partner, partnerId, message);
       if (suspendedRef.current) setSuspended(null);
+      if (!held && verifiedId.current === message.fileId) {
+        connection.send({ type: "file-verified", fileId: message.fileId, ok: true });
+        return;
+      }
       if (held && resume) {
         void resumeIncoming(connection, held);
         return;
@@ -524,7 +532,11 @@ const ShareCard = () => {
   // The partner re-offered the file we kept: the offset is what is on disk once pending writes settle.
   const resumeIncoming = async (connection: PeerConnection, incoming: NonNullable<typeof incomingRef.current>) => {
     await incoming.queue;
-    if (incoming.aborted || incomingRef.current !== incoming || connection.peer.destroyed) return;
+    if (incoming.aborted || connection.peer.destroyed) return;
+    if (incomingRef.current !== incoming) {
+      if (verifiedId.current === incoming.fileId) connection.send({ type: "file-verified", fileId: incoming.fileId, ok: true });
+      return;
+    }
     incoming.lastAck = incoming.written;
     connection.send({ type: "file-accept", fileId: incoming.fileId, offset: incoming.written });
   };
@@ -661,6 +673,7 @@ const ShareCard = () => {
       }
       if (incoming.aborted) return;
       incomingRef.current = null;
+      verifiedId.current = fileId;
       noteFileEnd(true);
       downloadProgress.set(incoming.size, incoming.size);
       setincomingView((view) => (view ? { ...view, phase: "done" } : view));
@@ -868,14 +881,35 @@ const ShareCard = () => {
         ...batch,
       });
 
+      const conclude = (): SendOutcome => {
+        if (isRejected()) {
+          toast.error(`${partnerId} stopped the transfer`);
+        } else if (outgoing.verified) {
+          uploadProgress.set(file.size, file.size);
+          if (!batch) {
+            setsentVerified(true);
+            toast.success("Sended file successfully");
+          }
+          return "verified";
+        } else {
+          toast.error(`${partnerId} received a damaged file`);
+        }
+        return "failed";
+      };
+
       let hasher: Hasher | undefined;
       try {
         hasher = createHasher();
-        await waitFor(() => outgoing.state !== "offered" || outgoing.cancelled);
+        await waitFor(() => outgoing.state !== "offered" || outgoing.verified !== undefined || outgoing.cancelled);
         if (outgoing.cancelled) return "aborted";
         if (peer.destroyed) return "suspended";
         setawaitingAccept(false);
+        if (outgoing.verified !== undefined) {
+          if (suspendedRef.current) setSuspended(null);
+          return conclude();
+        }
         if (isRejected()) {
+          if (suspendedRef.current) setSuspended(null);
           toast.error(`${partnerId} declined the file`);
           return "declined";
         }
@@ -891,6 +925,7 @@ const ShareCard = () => {
           try {
             for (let at = 0; at < offset && !outgoing.cancelled && !peer.destroyed; at += REHASH_BYTES) {
               hasher.update(new Uint8Array(await file.slice(at, Math.min(at + REHASH_BYTES, offset)).arrayBuffer()));
+              await hasher.ready();
             }
           } finally {
             setresuming(false);
@@ -918,19 +953,7 @@ const ShareCard = () => {
           if (outgoing.cancelled) return "aborted";
           if (peer.destroyed) return "suspended";
         }
-        if (isRejected()) {
-          toast.error(`${partnerId} stopped the transfer`);
-        } else if (outgoing.verified) {
-          uploadProgress.set(file.size, file.size);
-          if (!batch) {
-            setsentVerified(true);
-            toast.success("Sended file successfully");
-          }
-          return "verified";
-        } else {
-          toast.error(`${partnerId} received a damaged file`);
-        }
-        return "failed";
+        return conclude();
       } catch (err) {
         console.log(err);
         toast.error("Could not read the file");
