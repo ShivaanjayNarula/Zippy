@@ -5,7 +5,7 @@ Architecture Decision Records (ADRs) for Zippy.
 - **ADR-001 to ADR-012** describe the code as it is today (v0.1). The project didn't record decisions as it went, so these were **reconstructed from the code**.
 - **ADR-013 onwards** are **proposed** decisions for the improvement plan in [ROADMAP.md](./ROADMAP.md). When the PR that implements one is merged, change its status to *Accepted* and mark the ADR it replaces as *Superseded*.
 
-Last updated: 2026-12-20.
+Last updated: 2026-12-22.
 
 | ADR | Decision | Status |
 |---|---|---|
@@ -31,6 +31,7 @@ Last updated: 2026-12-20.
 | [020](#adr-020-testing-and-ci-stack) | Testing and CI stack | Partly accepted (4.3 part 1, 4.1 A); rest **Proposed** (4.1 B, 4.3 B) |
 | [021](#adr-021-runtime-and-framework-versions) | Runtime and framework versions | Accepted (5.4 B) |
 | [022](#adr-022-native-rtcpeerconnection-instead-of-simple-peer) | Native `RTCPeerConnection` instead of simple-peer | **Proposed**, gated (1.6) |
+| [023](#adr-023-safety-code-from-dtls-fingerprints) | Safety code from DTLS fingerprints | Accepted (3.8) |
 
 ---
 
@@ -160,7 +161,7 @@ Last updated: 2026-12-20.
 
 **Context.** Peers behind symmetric NAT or strict firewalls can't connect directly.
 
-**Decision.** The caller's `Peer` config lists two free public TURN servers with credentials in the source (`ICE_SERVERS` in [peer.ts](../Client/lib/transfer/peer.ts#L3-L14)). The callee uses `simple-peer`'s defaults. One `createPeer()` ([peer.ts](../Client/lib/transfer/peer.ts#L25-L31)) builds both, and passes the list only when `initiator` is true. Giving the callee the list would make it wait for simple-peer's ICE timeout (about 5 s) on every accept ([ROADMAP 1.0](./ROADMAP.md#10-one-peer-module-shared-by-caller-and-callee)).
+**Decision.** The caller's `Peer` config lists two free public TURN servers with credentials in the source (`ICE_SERVERS` in [peer.ts](../Client/lib/transfer/peer.ts#L3-L15)). The callee uses `simple-peer`'s defaults. One `createPeer()` ([peer.ts](../Client/lib/transfer/peer.ts#L30-L36)) builds both, and passes the list only when `initiator` is true. Giving the callee the list would make it wait for simple-peer's ICE timeout (about 5 s) on every accept ([ROADMAP 1.0](./ROADMAP.md#10-one-peer-module-shared-by-caller-and-callee)).
 
 **Consequences.**
 - ➕ Zero cost.
@@ -439,3 +440,29 @@ Last updated: 2026-12-20.
 **Consequences.**
 - ➕ Direct flow control, no Buffer-vs-string ambiguity, smaller `/share` bundle, no unmaintained dependency.
 - ➖ The app owns the negotiation and ICE glue (~100–200 lines) and its edge cases (glare, ICE restarts).
+
+---
+
+### ADR-023: Safety code from DTLS fingerprints
+
+**Status.** Accepted (3.8) · [ROADMAP 3.8](./ROADMAP.md#38-safety-code) · uses simple-peer's private `_pc` (pinned, see [ADR-002](#adr-002-simple-peer-as-the-webrtc-wrapper) and [ADR-022](#adr-022-native-rtcpeerconnection-instead-of-simple-peer))
+
+**Context.** The signaling server relays the SDP. A server that swaps the DTLS fingerprints sits between the two browsers without either user noticing. Two people who compare a short code over a phone or in person can detect that.
+
+**Decision.**
+- **Input:** the `a=fingerprint` lines of the descriptions the browser applied (`localDescription.sdp` and `remoteDescription.sdp`, read in `sdps()` in `lib/transfer/peer.ts`). Each side must have exactly one distinct fingerprint, after trim and lowercase. The two values are sorted and joined with `\n`, then hashed with SHA-256 (`crypto.subtle`, on the main thread). Sorting makes both tabs hash the same input, whoever called.
+- **Output:** the first 66 bits of the hash as six 11-bit indices into the BIP-39 English list (2 048 words, `lib/wordlist.ts`, loaded with `import()` after connect). Six words are 66 bits, above the 64-bit floor in the roadmap. Six digits are about 20 bits, which is not enough.
+- **No code** (shown as "Safety code unavailable" while connected): fewer or more than one distinct fingerprint on a side, or the same fingerprint on both sides. The code is never guessed.
+- **Lifetime:** computed on connect, cleared on close or a new connection. A stale result is dropped if the peer has changed.
+- **Protocol:** none. No socket event, data channel message or server change. Older peers still connect; they show no code.
+
+**Why six words and not digits.** The server controls the certificates it sends, so it can search for fingerprints until the two codes match. The search type depends on the order of commitment. To reach the callee, the server must forward an offer carrying a fingerprint it chose before the callee's own certificate exists. After the callee answers, only the fingerprint the server gives the caller is still free. Matching the two codes is then a second-preimage search, about 2^66 for 66 bits. A birthday search (two free choices meeting in the middle) would need only about 2^33 for 66 bits. A 6-digit code (about 20 bits) falls in seconds either way.
+
+**Why one fingerprint per side.** Firefox keeps extra `a=fingerprint` lines in `remoteDescription.sdp` (session-level or a second media-level line) and connects if its certificate matches any of them. Hashing every line would let a server use one certificate for both legs and make the codes match. Chrome re-serialises the SDP and keeps only the line it uses. Counting lines and requiring one distinct value closes the gap.
+
+**Consequences.**
+- ➕ No protocol or server change; works with existing peers; one small module, lazily loaded.
+- ➕ A stripped or odd SDP shows "unavailable" rather than a silent gap.
+- ➖ Reads simple-peer's private `_pc`. A simple-peer upgrade must keep it or move to a native peer ([ADR-022](#adr-022-native-rtcpeerconnection-instead-of-simple-peer)); the unit and E2E tests catch a break.
+- ➖ The code protects only users who compare it. The UI shows one line on when to compare ([R8](./PRD.md)).
+- ➖ The word list adds about 6 KB gzip, loaded only after a connection.
