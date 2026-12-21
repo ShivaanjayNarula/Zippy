@@ -324,6 +324,8 @@ Accept-all can't open one save picker per file, because each picker needs its ow
 
 **Acceptance:** pulling the network cable mid-transfer and reconnecting resumes from the last confirmed chunk, and the hash still verifies.
 
+**Status: part A ✅ done** (pause, resume and cancel from either side, protocol v6, [API.md §3](./API.md#3-webrtc-data-channel-protocol)). Part B (resume after a dropped connection, C2–C4) is open. Known limits are listed in API.md §3.
+
 ### 3.3 QR code and share-link fixes
 `bug` `feature` `client` · Issue [#16](https://github.com/ShivaanjayNarula/Zippy/issues/16)
 

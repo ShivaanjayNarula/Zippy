@@ -181,7 +181,7 @@ send file-offer {fileId, name, size, mime} ───────────► 
                                  ◄───────────────────────  Accept → openSink() → file-accept {fileId, offset: 0}   (or file-reject)
 await file-accept (or file-reject)
 loop until offset ≥ size:
-  wait while offset − acked > 8 MiB
+  wait while paused or offset − acked > 8 MiB
   await file.slice(o, o+16 383).arrayBuffer()
   sendData(bytes) → frame [0x02 | bytes] → peer.write; if false, await drain  ─── 0x02 ──►  decodeFrame → sink.write(bytes), received += n
   uploadProgress.set(offset / size)                                  every 1 MiB written: ◄── ack {fileId, bytes}
@@ -198,6 +198,8 @@ What this design implies:
 - The receiver hashes the bytes as they arrive and compares its digest with the sender's `sha256` after the last write ([1.4](./ROADMAP.md#14-sha-256-integrity-check), done). A mismatch deletes the file and is reported on both sides; the sender's success toast waits for `file-verified`.
 
 Several files (3.1 A, done) are a queue of single-file transfers in the same pipeline. `runQueue` in `lib/transfer/batch.ts` sends one file at a time, waits for its `file-verified` (or `file-reject`) and then offers the next one. Each file has its own `fileId`, hash and progress. The offers carry a `batchId`, `batchCount` and `batchBytes`, so the receiver shows one card ("Accept all" / "Decline") in `app/BatchDownload.tsx`; later offers of that batch are accepted inside the agreed count and bytes only. The ack window and the one-file-in-flight memory bound are unchanged. Folders (3.1 B, done): a dropped or picked folder is walked into `File` objects with their folder path (`lib/transfer/folder.ts`; no bytes are read during the walk). The batch offer carries that path as `relativePath`, and the Chromium sink writes the file into matching subfolders of the picked folder ([API.md §3](./API.md#3-webrtc-data-channel-protocol)).
+
+Pause, resume and cancel (3.2 A, done): each is a control message with only `fileId`, from either side. While paused, the sender's loop waits before it reads the next chunk, so nothing is read, sent or buffered, and the ack window is unchanged. Cancel stops the current file and the rest of the batch; the receiver aborts the sink and removes the partial file. Resume after a dropped connection is planned (3.2 B).
 
 The wire format is done ([1.1](./ROADMAP.md#11-send-raw-bytes-not-json)): frame overhead is one byte per 16 383 bytes, and progress counts bytes. The rest of the target pipeline is in [§9.2](#92-transfer-pipeline).
 
