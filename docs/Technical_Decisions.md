@@ -323,12 +323,14 @@ Last updated: 2026-12-20.
 - Both sides hash incrementally as bytes pass through, using a streaming SHA-256 (`hash-wasm`, chosen over `@noble/hashes` for speed) in a Web Worker. The library is loaded only inside the worker, so it stays out of the `/share` bundle. `crypto.subtle.digest` needs the whole input at once, so it can't be used for large files.
 - The sender puts the hex digest in `file-end { fileId, sha256 }`. The receiver compares it with its own digest and shows **verified ✓** or an error.
 - **Differs from the original plan**, which put the hash in the up-front metadata. That would mean reading the whole file twice and delaying the start of every large transfer.
-- On resume, the sender re-hashes from the start of the file while streaming the remainder (hash state can't be serialised by every library). Measure the cost. Not built yet: resume is [3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection).
+- On resume, the sender re-hashes from the start of the file while streaming the remainder (hash state can't be serialised by every library). Measure the cost. Built in [3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection) B; see the outcome below.
 
 **Consequences.**
 - ➕ End-to-end proof of correctness, and a cheap assertion for E2E tests ([ROADMAP 4.2](./ROADMAP.md#42-end-to-end-tests-playwright)).
 - ➖ Adds a WASM dependency and some CPU. Target < 10% throughput loss: met (hash mode −1% and −2%, save mode −2% at 500 MB, 100 MB within run-to-run noise; see [Benchmarks](./Benchmarks.md#after-14)).
 - ➖ Protocol v4: v0.1, v2 and v3 tabs are refused through `hello`, as before.
+
+**Outcome (3.2 B).** On resume the sender re-hashes bytes 0..`offset` in the same worker before it sends from `offset`; the receiver keeps its hash state. The re-hash is bounded by `hasher.ready()`: at most 4 MiB batches wait in the worker, so the file is never queued whole. Measured: 1 GB re-hashes in about 4.3 s.
 
 ---
 

@@ -231,7 +231,7 @@ Control messages (`type` in the JSON):
 |---|---|---|---|
 | `hello` | `v`, `features: string[]` | both, on `connect` | `ShareCard`: `v` ≠ 6 → toast "The other side runs a different version of Zippy. Please reload the page." and `destroy()`. `features` is unused for now |
 | `file-offer` | `fileId`, `name`, `size`, `mime`; optional `batchId`, `batchCount`, `batchBytes` (3.1 A: all three or none); optional `relativePath` (3.1 B: folder part only, batch offers only) | sender, before any data frame | `ShareCard`: shows the name and size with Accept and Decline (a batch's first offer also shows the batch card, "Accept all" / "Decline"). Nothing is sent until the receiver accepts. Offers with bad field types, or only some batch fields, are ignored |
-| `file-accept` | `fileId`, `offset` (0 for now) | receiver, after Accept and the sink is open | `ShareCard` (sender): starts the data frames for `fileId`. A non-zero `offset` is for resume ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) |
+| `file-accept` | `fileId`, `offset` (bytes already written; 0 for a new file) | receiver, after Accept and the sink is open; a resumed offer gets it after pending writes finish ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection) B) | `ShareCard` (sender): starts the data frames for `fileId` at `offset`. A non-zero `offset` first re-hashes bytes 0..`offset` (3.2 B) |
 | `file-reject` | `fileId` | receiver: Decline, cancelled save dialog, a failed save, or a file too large for this browser | sender: toast "<partner> declined the file" before the data frames, "<partner> stopped the transfer" during them |
 | `ack` | `fileId`, `bytes` (written to the sink so far) | receiver: every `ACK_BYTES` (1 MiB) written, and once after the file is closed, with `bytes` = `size` | sender: counts acknowledged bytes and pauses while more than `MAX_UNACKED_BYTES` (8 MiB) are unacknowledged. The sender's success toast waits for `file-verified`, not this `ack` |
 | `chat` | `text` | both | `Chat`: subscribed through `PeerConnection.subscribe`, appends a bubble |
@@ -240,6 +240,22 @@ Control messages (`type` in the JSON):
 | `pause`, `resume`, `cancel` | `fileId` | either side, for the file in flight (3.2 A) | The other side's `ShareCard`, for the file with that `fileId`; a message for any other file is ignored. `pause` holds the sender before its next chunk and the receiver shows "Paused by <partner>"; `resume` lets either side resume a pause made by the other. `cancel` stops the current file and the rest of the batch: the sender marks the rest failed, and the receiver removes the partial file, as on a disconnect. Each side toasts "You cancelled the transfer" or "<partner> cancelled the transfer". Nothing is sent while paused; the ack window is unchanged |
 
 Known limits (3.2 A): between two batch files, Pause and Cancel clicks are ignored (the card has no file in flight to act on). A Pause during the save step of a later batch file is ignored too (Cancel works). A Pause clicked during the verify step after the last chunk is ignored, and the next batch file starts unpaused. A tab that sends and receives at once shows two controls with the same labels.
+
+Resume after a dropped connection (3.2 B). A drop is a close that is not an intended end. It keeps the transfer while both tabs stay open: the receiver keeps its open sink and hash state, the sender keeps the `File`, the queue and the last acked offset. Both cards show "Connection lost" with Cancel, and the leave prompt stays on.
+- Only the original caller gets a "Reconnect to <partner>" button (`aria-label` "Reconnect"), which calls the same partner token. The callee sees "Connection lost. Waiting for <partner> to reconnect." and answers the usual incoming prompt. If both sides pressed Reconnect at once, the busy rule (3.9) would make each refuse the other.
+- On the new connection the sender re-sends `file-offer` with the same `fileId` (and the batch fields, if any). The receiver accepts it without a click only when the partner token, `fileId`, `name` and `size` all match the suspended file. Anything else is a normal offer. It replies `file-accept {fileId, offset}`, where `offset` is the bytes written, sent after pending writes finish. The resumed offer is not counted twice in the batch, so the batch continues within `batchCount` and `batchBytes`.
+- The sender re-hashes bytes 0..`offset` in the hash worker (card status "Resuming…"), then sends from `offset` with the ack window starting at `offset`. The receiver's hash state already covers those bytes, so the `file-end` digest still verifies the whole file. The re-hash is bounded: the sender waits on `hasher.ready()`, so at most 4 MiB batches wait in the worker. Measured: 1 GB re-hashes in about 4.3 s ([ADR-016](./Technical_Decisions.md#adr-016-incremental-sha-256-integrity-check)).
+- A re-offer of a file the receiver already verified gets `file-verified {ok: true}` instead of data, so a lost final `file-verified` does not stall or duplicate the batch.
+- Cancel while disconnected takes effect at once: the sender stops the queue and the receiver removes the partial file. The side that cancelled remembers the `fileId` and sends `cancel {fileId}` right after the next connect to the same partner, so the other side drops its suspended file too. A re-offer of a cancelled file gets `file-reject`.
+- Connecting to someone else drops the suspended transfer and removes the partial file.
+- An intended end wipes the transfer as before. Terminate sends `cancel {fileId}` and waits up to 500 ms for it to leave before it closes the peer. Closing the tab or leaving `/share` in the app sends a best-effort `cancel` on `pagehide` or leave. A `cancel` received within 2 s before a close marks that close as an intended end, so only a real drop or crash suspends.
+- There is no timeout. A suspended transfer lasts until the tab closes, someone cancels, or the user connects to someone else.
+
+Known limits (3.2 B):
+- If the connection drops right after the receiver accepts the first file, before the sender sees `file-accept`, the receiver waits for the partner and the sender gives up on the file (it is not resumable on the sender). The receiver must press Cancel.
+- Terminate in the middle of a file shows the partner two toasts: "<partner> cancelled the transfer" and "<partner> disconnected".
+- Pause and Cancel clicks in the gap between batch files are ignored, as in 3.2 A.
+- Transfers in both directions at once are not handled specially.
 
 Data frames (`0x02`) have no id or offset: the channel is ordered and one file is in flight at a time, so they belong to the last `file-offer` the receiver accepted.
 
@@ -262,7 +278,7 @@ Receiver rules:
 - A data frame with no accepted open file is ignored. Bytes beyond `size` are ignored.
 - A `file-end` whose `fileId` doesn't match the open file is ignored.
 - Bytes are written in order to one sink from `openSink()` in `lib/transfer/sink.ts`: the File System Access save picker (Chromium), else a same-origin service-worker download (scope `/zippy-download/`), else an in-memory Blob up to 500 MB. With neither the picker nor the service worker, a larger file is declined.
-- If the connection closes mid-receive, the sink is aborted and the partial file is removed (File System Access: `handle.remove()`).
+- If the connection closes mid-receive, the sink is kept for a resume (3.2 B, above). An intended end or a connect to someone else aborts it and removes the partial file (File System Access: `handle.remove()`).
 
 ---
 
@@ -381,6 +397,6 @@ Items marked *done* are implemented and described in [§3](#3-webrtc-data-channe
 | `file-end` | `fileId`, `sha256` (hex) | sender → receiver | 1.1, done (`sha256`: 1.4, done) |
 | `file-verified` | `fileId`, `ok: boolean` | receiver → sender | 1.4, done |
 
-From 1.3 on, data frames follow a `file-accept` (done, [§3](#3-webrtc-data-channel-protocol)); `file-accept`, `file-reject` and `ack` are described there. The `offset` of `file-accept` and the resume use come with 3.2 B (planned). Either way they belong to that `fileId`, in order, starting at `offset` (0 before 3.2). Only one file is in flight at a time; the queue ([3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue) A, done) sends the next `file-offer` after `file-verified` (or after a `file-reject`). The batch rules are in [§3](#3-webrtc-data-channel-protocol).
+From 1.3 on, data frames follow a `file-accept` (done, [§3](#3-webrtc-data-channel-protocol)); `file-accept`, `file-reject` and `ack` are described there. The `offset` of `file-accept` and the resume use came with 3.2 B (done, [§3](#3-webrtc-data-channel-protocol)). Either way they belong to that `fileId`, in order, starting at `offset` (0 before 3.2). Only one file is in flight at a time; the queue ([3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue) A, done) sends the next `file-offer` after `file-verified` (or after a `file-reject`). The batch rules are in [§3](#3-webrtc-data-channel-protocol).
 
 Sequence diagrams: [Events.md §6](./Events.md#6-planned-events-v2).
