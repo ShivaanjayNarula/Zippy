@@ -29,11 +29,25 @@ describe("safetyCode", () => {
     expect(6 * Math.log2(WORDS.length)).toBeGreaterThanOrEqual(64);
   });
 
-  it("handles several fingerprint lines and mixed case", async () => {
-    const multi = `v=0\r\na=fingerprint:sha-256 AA:BB:CC\r\na=fingerprint:sha-384 DD:EE\r\n`;
-    const lower = `v=0\r\nA=Fingerprint:SHA-256 aa:bb:cc\r\na=fingerprint:sha-384 dd:ee\r\n`;
-    expect(await safetyCode(multi, B)).toBe(await safetyCode(lower, B));
-    expect(await safetyCode(multi, B)).not.toBe(await safetyCode(A, B));
+  it("accepts the same fingerprint repeated or differing only in case", async () => {
+    const repeated = `v=0\r\na=fingerprint:sha-256 AA:BB:CC\r\nm=audio\r\na=fingerprint:sha-256 AA:BB:CC\r\n`;
+    const lower = `v=0\r\nA=Fingerprint:SHA-256 aa:bb:cc\r\n`;
+    expect(await safetyCode(repeated, B)).not.toBeNull();
+    expect(await safetyCode(repeated, B)).toBe(await safetyCode(lower, B));
+    expect(await safetyCode(repeated, B)).toBe(await safetyCode(A, B));
+  });
+
+  it("returns null when one side has two different fingerprints (session-level + media-level too)", async () => {
+    const two = `v=0\r\na=fingerprint:sha-256 AA:BB:CC\r\na=fingerprint:sha-256 DD:EE:FF\r\n`;
+    const sessionAndMedia = `v=0\r\na=fingerprint:sha-256 AA:BB:CC\r\nm=audio\r\na=fingerprint:sha-256 DD:EE:FF\r\n`;
+    for (const bad of [two, sessionAndMedia]) {
+      expect(await safetyCode(bad, B)).toBeNull();
+      expect(await safetyCode(B, bad)).toBeNull();
+    }
+  });
+
+  it("returns null when local and remote fingerprints are the same", async () => {
+    expect(await safetyCode(A, fp("aa:bb:cc"))).toBeNull();
   });
 
   it("returns null without a fingerprint", async () => {

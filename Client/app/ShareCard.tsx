@@ -420,9 +420,11 @@ const ShareCard = () => {
     const { local, remote } = connection.sdps();
     safetyCode(local, remote)
       .then((code) => {
-        if (peerRef.current === connection) setSafety(code);
+        if (peerRef.current === connection) setSafety(code ?? "");
       })
-      .catch(() => {});
+      .catch(() => {
+        if (peerRef.current === connection) setSafety("");
+      });
     connection.send({ type: "hello", features: [] });
     const cancelled = pendingCancel.current;
     if (cancelled?.partner === partnerId) {
@@ -1146,15 +1148,17 @@ const ShareCard = () => {
                     {lost.caller ? `Connection lost. Reconnect to ${lost.partner} to resume.` : `Connection lost. Waiting for ${lost.partner} to reconnect.`}
                   </p>
                 ) : null}
-                {currentConnection && safety ? (
+                {currentConnection && safety !== null ? (
                   <div className="flex flex-col gap-y-1">
                     <Label id="safety-code-label">Safety code</Label>
                     <div role="status" aria-labelledby="safety-code-label" className="border rounded-md px-3 py-2 text-sm font-mono">
-                      {safety}
+                      {safety || "Safety code unavailable"}
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      Before sending anything private, check that your peer sees the same words (by phone or in person). If they differ, disconnect.
-                    </p>
+                    {safety ? (
+                      <p className="text-xs text-muted-foreground">
+                        Before sending anything private, check that your peer sees the same words (by phone or in person). If they differ, disconnect.
+                      </p>
+                    ) : null}
                   </div>
                 ) : null}
               </div>

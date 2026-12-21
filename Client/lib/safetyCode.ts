@@ -2,10 +2,14 @@ const FINGERPRINT = /^a=fingerprint:(.+)$/gim;
 
 const fingerprints = (sdp: string) => Array.from(sdp.matchAll(FINGERPRINT), (m) => m[1].trim().toLowerCase());
 
-// Six BIP-39 words = 66 bits, from SHA-256 of both DTLS fingerprints (sorted, so both sides agree). No fingerprint: null.
+// Six BIP-39 words = 66 bits, from SHA-256 of both DTLS fingerprints (sorted, so both sides agree).
+// Null unless each side has exactly one distinct fingerprint and the two differ.
 export async function safetyCode(localSdp: string, remoteSdp: string): Promise<string | null> {
-  const lines = [...new Set([...fingerprints(localSdp), ...fingerprints(remoteSdp)])].sort();
-  if (lines.length === 0) return null;
+  const local = new Set(fingerprints(localSdp));
+  const remote = new Set(fingerprints(remoteSdp));
+  if (local.size !== 1 || remote.size !== 1) return null;
+  const lines = [...local, ...remote].sort();
+  if (lines[0] === lines[1]) return null;
   const [{ WORDS }, hash] = await Promise.all([
     import("./wordlist"),
     crypto.subtle.digest("SHA-256", new TextEncoder().encode(lines.join("\n"))),

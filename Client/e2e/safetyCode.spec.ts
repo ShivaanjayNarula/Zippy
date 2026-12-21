@@ -18,6 +18,8 @@ async function sameCode(a: SharePage, b: SharePage) {
   await expect(code(a)).toHaveText(SIX_WORDS, { timeout: 30_000 });
   await expect(code(b)).toHaveText(SIX_WORDS, { timeout: 30_000 });
   expect(await code(a).innerText()).toBe(await code(b).innerText());
+  await expect(a.page.getByText("Safety code unavailable")).toHaveCount(0);
+  await expect(b.page.getByText("Safety code unavailable")).toHaveCount(0);
 }
 
 test("both pages show the same six-word code; it goes away on disconnect; a new connection shows a matching code", { tag: "@firefox" }, async ({ browser, baseURL }) => {
