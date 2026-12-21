@@ -30,6 +30,7 @@ import { cleanPath, openSink, pickDirectory, SinkError, type Sink } from "@/lib/
 import { batchOfferAction, runQueue, type FileStatus, type IncomingBatch, type SendOutcome } from "@/lib/transfer/batch";
 import { downloadProgress, uploadProgress } from "@/lib/transfer/progress";
 import { filesFromDrop, pickedFromList, type PickedFile } from "@/lib/transfer/folder";
+import type { TransferAction, TransferControlsProps } from "./TransferProgress";
 import FileUpload from "./FileUpload";
 import FileUploadBtn from "./FileUploadButton";
 import FileDownload, { type IncomingPhase } from "./FileDownload";
@@ -60,6 +61,8 @@ const ERROR_TOASTS: Record<ErrorCode, string> = {
 };
 const CONNECTION_LIMITED = "Too many connections from your network. Please try again later.";
 const CALL_TIMEOUT_MS = 30_000;
+type Pauser = TransferControlsProps["pausedBy"];
+type Side = "up" | "down";
 
 const ShareCard = () => {
   const userDetails = useSocket();
@@ -94,6 +97,8 @@ const ShareCard = () => {
   } | null>(null);
   const [batchView, setbatchView] = useState<BatchView | null>(null);
   const batchRef = useRef<IncomingBatch | null>(null);
+  const [uploadPaused, setuploadPaused] = useState<Pauser>(null);
+  const [downloadPaused, setdownloadPaused] = useState<Pauser>(null);
   const searchParams = useSearchParams();
   useKeepAlive(
     fileSending ||
@@ -129,6 +134,8 @@ const ShareCard = () => {
     fileId: string;
     state: "offered" | "sending" | "rejected";
     acked: number;
+    paused: boolean;
+    cancelled: boolean;
     verified?: boolean;
     wake?: () => void;
   } | null>(null);
@@ -138,6 +145,7 @@ const ShareCard = () => {
     incomingRef.current = null;
     offerRef.current = null;
     setincomingView(null);
+    setPause("down", null);
     if (!incoming) return;
     incoming.aborted = true;
     incoming.hasher.terminate();
@@ -147,6 +155,56 @@ const ShareCard = () => {
   const clearBatch = () => {
     batchRef.current = null;
     setbatchView(null);
+  };
+
+  const setPause = (side: Side, by: Pauser) => {
+    if (side === "up") {
+      setuploadPaused(by);
+      uploadProgress.setPaused(by !== null);
+      const outgoing = outgoingRef.current;
+      if (outgoing) {
+        outgoing.paused = by !== null;
+        outgoing.wake?.();
+      }
+    } else {
+      setdownloadPaused(by);
+      downloadProgress.setPaused(by !== null);
+    }
+  };
+
+  const downFileId = () => incomingRef.current?.fileId ?? offerRef.current?.fileId;
+
+  const sideOf = (fileId: string): Side | null =>
+    outgoingRef.current?.fileId === fileId ? "up" : downFileId() === fileId ? "down" : null;
+
+  const cancelTransfer = (side: Side, byMe: boolean) => {
+    const connection = peerRef.current;
+    const outgoing = outgoingRef.current;
+    const fileId = side === "up" ? outgoing?.fileId : downFileId();
+    if (!connection || !fileId) return;
+    if (byMe && !connection.peer.destroyed) connection.send({ type: "cancel", fileId });
+    if (side === "up") {
+      if (outgoing) outgoing.cancelled = true;
+    } else {
+      abortIncoming();
+      clearBatch();
+      downloadProgress.reset();
+    }
+    setPause(side, null);
+    toast(byMe ? "You cancelled the transfer" : `${partnerId} cancelled the transfer`);
+  };
+
+  const pauseTransfer = (side: Side, paused: boolean) => {
+    const connection = peerRef.current;
+    const fileId = side === "up" ? outgoingRef.current?.fileId : incomingRef.current?.fileId;
+    if (!connection || !fileId || connection.peer.destroyed) return;
+    connection.send({ type: paused ? "pause" : "resume", fileId });
+    setPause(side, paused ? "me" : null);
+  };
+
+  const act = (side: Side, action: TransferAction) => {
+    if (action === "cancel") cancelTransfer(side, true);
+    else pauseTransfer(side, action === "pause");
   };
 
   const noteFileEnd = (ok: boolean) => {
@@ -316,6 +374,12 @@ const ShareCard = () => {
         clearBatch();
       }
       setincomingView({ name: message.name, size: message.size, phase: "offered" });
+    } else if (message.type === "pause" || message.type === "resume") {
+      const side = sideOf(message.fileId);
+      if (side) setPause(side, message.type === "pause" ? "partner" : null);
+    } else if (message.type === "cancel") {
+      const side = sideOf(message.fileId);
+      if (side) cancelTransfer(side, false);
     } else if (message.type === "file-end") {
       finishIncoming(connection, message.fileId, message.sha256);
     } else if (message.type === "file-verified") {
@@ -483,6 +547,7 @@ const ShareCard = () => {
         connection.send({ type: "file-verified", fileId, ok: true });
       }
       incoming.hasher.terminate();
+      setPause("down", null);
       toast.success("File received successfully");
     });
   };
@@ -620,7 +685,7 @@ const ShareCard = () => {
     const fileId = nanoid();
     let offset = 0;
 
-    const outgoing: NonNullable<typeof outgoingRef.current> = { fileId, state: "offered", acked: 0 };
+    const outgoing: NonNullable<typeof outgoingRef.current> = { fileId, state: "offered", acked: 0, paused: false, cancelled: false };
     outgoingRef.current = outgoing;
 
     const waitFor = (ready: () => boolean) =>
@@ -653,16 +718,16 @@ const ShareCard = () => {
     let hasher: Hasher | undefined;
     try {
       hasher = createHasher();
-      await waitFor(() => outgoing.state !== "offered");
-      if (peer.destroyed) return "aborted";
+      await waitFor(() => outgoing.state !== "offered" || outgoing.cancelled);
+      if (peer.destroyed || outgoing.cancelled) return "aborted";
       setawaitingAccept(false);
       if (isRejected()) {
         toast.error(`${partnerId} declined the file`);
         return "declined";
       }
       while (offset < file.size) {
-        await waitFor(() => offset - outgoing.acked <= MAX_UNACKED_BYTES || isRejected());
-        if (peer.destroyed) return "aborted";
+        await waitFor(() => (!outgoing.paused && offset - outgoing.acked <= MAX_UNACKED_BYTES) || isRejected() || outgoing.cancelled);
+        if (peer.destroyed || outgoing.cancelled) return "aborted";
         if (isRejected()) break;
         const bytes = new Uint8Array(await file.slice(offset, offset + MAX_DATA_BYTES).arrayBuffer());
         if (peer.destroyed) return "aborted";
@@ -674,8 +739,8 @@ const ShareCard = () => {
       }
       if (!isRejected()) {
         connection.send({ type: "file-end", fileId, sha256: await hasher.digest() });
-        await waitFor(() => outgoing.verified !== undefined || isRejected());
-        if (peer.destroyed) return "aborted";
+        await waitFor(() => outgoing.verified !== undefined || isRejected() || outgoing.cancelled);
+        if (peer.destroyed || outgoing.cancelled) return "aborted";
       }
       if (isRejected()) {
         toast.error(`${partnerId} stopped the transfer`);
@@ -696,7 +761,10 @@ const ShareCard = () => {
       return "failed";
     } finally {
       hasher?.terminate();
-      if (outgoingRef.current === outgoing) outgoingRef.current = null;
+      if (outgoingRef.current === outgoing) {
+        setPause("up", null);
+        outgoingRef.current = null;
+      }
     }
   };
 
@@ -850,6 +918,7 @@ const ShareCard = () => {
                     handleClick={() => void handleWebRTCUpload()}
                     disabled={!currentConnection || fileSending}
                     showProgress={fileSending && !awaitingAccept}
+                    controls={{ pausedBy: uploadPaused, partner: partnerId, onAct: (a) => act("up", a) }}
                     status={awaitingAccept ? `Waiting for ${partnerId} to accept…` : sentVerified ? "Sent · verified ✓" : undefined}
                   />
                 ) : null}
@@ -857,7 +926,7 @@ const ShareCard = () => {
 
               {/* download file */}
               {batchView ? (
-                <BatchDownload view={batchView} onAccept={() => void acceptBatch()} onDecline={declineOffer} />
+                <BatchDownload view={batchView} onAccept={() => void acceptBatch()} onDecline={declineOffer} controls={{ pausedBy: downloadPaused, partner: partnerId, onAct: (a) => act("down", a) }} />
               ) : incomingView ? (
                 <>
                   <FileDownload
@@ -866,6 +935,7 @@ const ShareCard = () => {
                     phase={incomingView.phase}
                     onAccept={() => void acceptOffer()}
                     onDecline={declineOffer}
+                    controls={{ pausedBy: downloadPaused, partner: partnerId, onAct: (a) => act("down", a) }}
                   />
                 </>
               ) : null}

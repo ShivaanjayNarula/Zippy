@@ -107,7 +107,7 @@ describe("progress store", () => {
     store.subscribe(listener);
     store.set(50, 100);
     store.reset();
-    expect(store.getSnapshot()).toEqual({ percent: 0, bytesPerSec: null, etaSec: null });
+    expect(store.getSnapshot()).toEqual({ percent: 0, bytesPerSec: null, etaSec: null, paused: false });
     listener.mockClear();
     vi.advanceTimersByTime(1000);
     expect(store.getSnapshot().percent).toBe(0);
@@ -147,5 +147,23 @@ describe("progress store", () => {
     }
     expect(first).not.toBeNull();
     expect(Math.abs(first! - rate) / rate).toBeLessThan(0.2);
+  });
+  it("paused shows no speed or ETA, resume brings them back, reset clears paused", () => {
+    const store = createProgressStore();
+    const done = feed(store, 1e6, 5000, 1e9);
+    expect(store.getSnapshot().bytesPerSec).not.toBeNull();
+    store.setPaused(true);
+    expect(store.getSnapshot()).toMatchObject({ paused: true, bytesPerSec: null, etaSec: null });
+    vi.advanceTimersByTime(3000);
+    store.set(done, 1e9);
+    vi.advanceTimersByTime(500);
+    expect(store.getSnapshot()).toMatchObject({ paused: true, bytesPerSec: null, etaSec: null });
+    store.setPaused(false);
+    feed(store, 1e6, 3000, 1e9, done);
+    expect(store.getSnapshot()).toMatchObject({ paused: false });
+    expect(store.getSnapshot().bytesPerSec).not.toBeNull();
+    store.setPaused(true);
+    store.reset();
+    expect(store.getSnapshot().paused).toBe(false);
   });
 });

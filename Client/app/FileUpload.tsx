@@ -1,7 +1,7 @@
 import React from "react";
 import { Button } from "@/components/ui/button";
 import { Upload } from "lucide-react";
-import TransferProgress from "./TransferProgress";
+import TransferProgress, { type TransferControlsProps } from "./TransferProgress";
 import { uploadProgress } from "@/lib/transfer/progress";
 import { truncateString } from "./truncate";
 import type { FileStatus } from "@/lib/transfer/batch";
@@ -20,6 +20,7 @@ type fileUploadProps = {
   disabled: boolean;
   status?: string;
   items?: { name: string; status: FileStatus }[];
+  controls?: TransferControlsProps;
 };
 
 const FileUpload = ({
@@ -29,6 +30,7 @@ const FileUpload = ({
   disabled,
   status,
   items,
+  controls,
 }: fileUploadProps) => {
   return (
     <div className="flex flex-col border rounded-lg  px-3 py-3 text-sm w-full gap-y-2">
@@ -64,7 +66,7 @@ const FileUpload = ({
 
       {showProgress ? (
         <div>
-          <TransferProgress store={uploadProgress} label="Upload progress" />
+          <TransferProgress store={uploadProgress} label="Upload progress" controls={controls} />
         </div>
       ) : null}
     </div>

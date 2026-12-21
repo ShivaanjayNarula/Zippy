@@ -163,7 +163,8 @@ sequenceDiagram
 | Frame | Receiver handling (`ShareCard.handleFrame` / `receiveData`) | UI effect |
 |---|---|---|
 | `0x02` data | Ignored unless an accepted file is open and the bytes fit within `size`; written to the sink in order | Download bar advances (throttled store) |
-| `hello` | `v` ≠ 5 → toast, connection destroyed | Mismatch toast |
+| `hello` | `v` ≠ 6 → toast, connection destroyed | Mismatch toast |
+| `pause` / `resume` / `cancel` | Applies only to the file whose `fileId` matches the receiver's open file (or the offer being accepted). `pause` and `resume` set the paused state shown on the card; `cancel` aborts the sink, removes the partial file and clears the batch | "Paused by <partner>" with Resume, or the cancel toast "<partner> cancelled the transfer" |
 | `file-offer` | Records the offer; no sink yet. With batch fields (3.1 A): the first offer of a batch shows the batch card; a later offer of the accepted batch is accepted at once if it is within `batchCount` and `batchBytes` and the batch is not finished, otherwise `file-reject` is sent. With `relativePath` (3.1 B, batch offers only): the subfolders are walked or created in the picked folder, and the card shows the cleaned path. Clean rules and the first-file limit are in [API.md §3](./API.md#3-webrtc-data-channel-protocol) | Accept / Decline card with the name and size (the batch card for a batch's first file: "Accept all" / "Decline"); auto-accepted files show no card |
 | `file-end` | Ignored unless `fileId` matches the open file. Short by bytes: incomplete toast. Otherwise the digest is compared with `sha256`: equal closes the sink and sends the final `ack` and `file-verified {ok: true}`; different aborts the sink and sends `file-verified {ok: false}` | "Received · verified ✓" and "File received successfully", or the damaged-file toast |
 | `chat` | Handled by `Chat` | Appends bubble on the left |
@@ -249,7 +250,9 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 | <id> is busy | error | Caller: server `declined` with `reason: "busy"`; the call stops at once (3.9). The callee shows no toast for an automatic busy |
 | Successful connection with <id> | success | Both sides: peer `connect` (data channel open) |
 | <id> disconnected | error | Peer `close` |
-| The other side runs a different version of Zippy. Please reload the page. | error | `hello` with `v` ≠ 5; connection ended |
+| The other side runs a different version of Zippy. Please reload the page. | error | `hello` with `v` ≠ 6; connection ended |
+| You cancelled the transfer | success | Either side's Cancel button (3.2 A); the file and the rest of the batch stop |
+| <id> cancelled the transfer | error | Peer's `cancel` (3.2 A) |
 | Sent N files successfully | success | Sender: every file of a batch verified (single files use "Sended file successfully") |
 | File transfer was incomplete | error | `file-end` arrives with fewer bytes than the offer; sink aborted, partial file removed |
 | The file arrived damaged and was deleted | error | Receiver: digest ≠ `sha256` at `file-end`; sink aborted (file removed), `file-verified` with `ok: false` sent |
@@ -282,13 +285,15 @@ Progress on both sides comes from bytes counted (sender) and bytes written (rece
 
 ### 6.3 Pause, cancel and resume after a dropped connection ([ROADMAP 3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection))
 
+Pause, resume and cancel are done (3.2 A). The rows for a dropped connection stay planned (3.2 B).
+
 | Event | Sender | Receiver |
 |---|---|---|
-| `pause` (either side) | Stops reading the file | Keeps the file open |
-| `resume` (either side) | Continues from the current offset | — |
-| `cancel` (either side) | Stops; moves to the next queued file | Aborts the writable (no partial file left where possible) |
-| Peer `close` mid-transfer | Keeps the `File` and last acked offset | Keeps the open writable and bytes written |
-| Re-paired with the same peer | Re-sends `file-offer` with the same `fileId` | Replies `file-accept {fileId, offset: <bytes written>}` |
+| `pause` (either side, 3.2 A, done) | Holds before the next chunk; no bytes are read or sent | Keeps the file open; the card shows "Paused by <partner>" |
+| `resume` (either side, 3.2 A, done) | Continues from the current offset | Clears the paused state |
+| `cancel` (either side, 3.2 A, done) | Stops the current file and the rest of the batch; the queued files are marked failed | Aborts the writable and removes the partial file; the batch card is cleared |
+| Peer `close` mid-transfer (3.2 B, planned) | Keeps the `File` and last acked offset | Keeps the open writable and bytes written |
+| Re-paired with the same peer (3.2 B, planned) | Re-sends `file-offer` with the same `fileId` | Replies `file-accept {fileId, offset: <bytes written>}` |
 
 Resume only works while both tabs stay open.
 
@@ -299,7 +304,7 @@ Resume only works while both tabs stay open.
 | Incoming `file-offer` | Show file name, size, Accept / Decline | 1.3 (done) |
 | Accept file | Open save picker (or service worker), send `file-accept` | 1.3 (done) |
 | Drop files or folders on the card | Add to the send queue | 3.1 A and B (done) |
-| Pause / Resume / Cancel buttons | Send the control message | 3.2 |
+| Pause / Resume / Cancel buttons (aria-labels "Pause transfer", "Resume transfer", "Cancel transfer") | Send the control message. The card shows "Paused by you" or "Paused by <partner>" (`role="status"`), and the speed line shows "Paused" in place of speed and ETA | 3.2 A (done) |
 | `file-verified` / local hash check | Show "verified ✓" or an error | 1.4 (done) |
 | Socket `error` | Toast with a readable message per `code`; stop spinners | 2.4 |
 | Click Decline on an incoming request | Send `decline {reason: "declined"}`; hide the prompt | 3.9 (done) |

@@ -59,7 +59,7 @@ Users want something that works in any modern browser, needs no account, and kee
 | US-9 | user | switch light/dark theme | I can read the page comfortably | ✅ Shipped |
 | US-10 | user | send several files or a folder at once | I don't repeat the flow per file | ✅ 3.1 A and B ([3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue)) |
 | US-11 | user | drag and drop files | sending is faster | ✅ 3.1 A and B ([3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue)) |
-| US-12 | user | pause, resume or cancel an in-progress transfer | I can stop a mistake or free up bandwidth | ⏳ Planned ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) |
+| US-12 | user | pause, resume or cancel an in-progress transfer | I can stop a mistake or free up bandwidth | ✅ 3.2 A ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) |
 | US-13 | user | see a clear error when a token is wrong or the peer is offline | I'm not left with a spinner | ✅ Done ([2.4](./ROADMAP.md#24-validate-inputs-and-report-errors)) |
 | US-14 | user | send to someone on another network | location doesn't matter | ⚠️ Partial: depends on TURN, fixed by [1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) |
 | US-15 | receiver | send and receive multi-GB files without the tab crashing | big videos and archives work | ⏳ In progress: [1.1](./ROADMAP.md#11-send-raw-bytes-not-json), [1.2](./ROADMAP.md#12-backpressure) and [1.3](./ROADMAP.md#13-stream-received-files-to-disk) done; a real-Firefox multi-GB check is open in [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21) |
@@ -115,7 +115,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | FR-24 | Peers use STUN, plus TURN as a fallback with credentials from the server; both sides use the same config | — | ✅ 1.5 (static TURN credentials from env; short-lived with 4.4) |
 | FR-25 | Signaling errors (unknown peer, bad input, rate limit) reach the user within 1 s; a request the callee ignores times out after ~30 s | — | ✅ 2.4; rate limit ✅ 2.5 |
 | FR-26 | Several files or a folder can be queued; each has its own progress and verification | FR-8 | ✅ 3.1 A and B |
-| FR-27 | Pause, resume and cancel from either side; resume from the last confirmed byte after a dropped connection while both tabs stay open | — | 3.2 |
+| FR-27 | Pause, resume and cancel from either side; resume from the last confirmed byte after a dropped connection while both tabs stay open | — | 3.2 A done; resume after a drop (3.2 B) planned |
 | FR-28 | Share link and QR code use the current site's origin and the room code | FR-2 link | ✅ 3.3 (origin; room code is 3.4) |
 | FR-29 | Server issues short room codes `ZIP-XXXX`, unique among live sessions, with a TTL | FR-1, FR-4 | 3.4 |
 | FR-30 | Progress shows transfer speed and time remaining | FR-10 | ✅ 3.5 |

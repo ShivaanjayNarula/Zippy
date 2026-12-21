@@ -80,8 +80,8 @@ describe("protocol", () => {
     for (const relativePath of [5, null, ["a"], {}]) expect(decodeFrame(encode({ ...ok, relativePath }))).toBeNull();
   });
 
-  it("is protocol version 5 (batch fields on file-offer)", () => {
-    expect(PROTOCOL_VERSION).toBe(5);
+  it("is protocol version 6 (pause, resume, cancel)", () => {
+    expect(PROTOCOL_VERSION).toBe(6);
   });
 
   it("file-offer batch fields come all together or not at all, with valid types", () => {
@@ -158,5 +158,12 @@ describe("protocol", () => {
       expect(decodeFrame(encode({ type: "file-verified", fileId: "a", ok }))).toBeNull();
     }
     expect(decodeFrame(encode({ type: "file-verified", ok: true }))).toBeNull();
+  });
+  it("v6 pause, resume and cancel need a string fileId", () => {
+    for (const type of ["pause", "resume", "cancel"] as const) {
+      expect(decodeFrame(encodeControl({ type, fileId: "a" }))).toEqual({ kind: "control", message: expect.objectContaining({ type, fileId: "a", v: PROTOCOL_VERSION }) });
+      const encode = (m: object) => new Uint8Array([0x01, ...new TextEncoder().encode(JSON.stringify({ v: PROTOCOL_VERSION, ...m }))]);
+      for (const bad of [{ type }, { type, fileId: 1 }, { type, fileId: null }, { type, fileId: ["a"] }]) expect(decodeFrame(encode(bad))).toBeNull();
+    }
   });
 });

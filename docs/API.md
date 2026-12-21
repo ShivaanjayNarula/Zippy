@@ -220,16 +220,16 @@ Every frame starts with a 1-byte type:
 
 | Byte 0 | Frame | Rest of the frame |
 |---|---|---|
-| `0x01` | control | UTF-8 JSON `{ v: 5, type, ... }` |
+| `0x01` | control | UTF-8 JSON `{ v: 6, type, ... }` |
 | `0x02` | data | raw bytes of the file being sent |
 
-`FRAME_SIZE` (16 KiB) caps **data** frames, type byte included, so a data frame carries `MAX_DATA_BYTES` = 16 383 file bytes. Control frames are small JSON and are not capped by `FRAME_SIZE`. `PROTOCOL_VERSION` is 5 (since 3.1 A; 4 since 1.4; 3 since 1.3, 2 before). v5 is not compatible with v4 tabs: a v4 peer gets the reload toast on `hello`.
+`FRAME_SIZE` (16 KiB) caps **data** frames, type byte included, so a data frame carries `MAX_DATA_BYTES` = 16 383 file bytes. Control frames are small JSON and are not capped by `FRAME_SIZE`. `PROTOCOL_VERSION` is 6 (since 3.2 A; 5 since 3.1 A; 4 since 1.4; 3 since 1.3, 2 before). v6 is not compatible with v5 tabs: a v5 peer gets the reload toast on `hello`. v5 was not compatible with v4 tabs either.
 
 Control messages (`type` in the JSON):
 
 | `type` | Fields | Sent by | Handled by |
 |---|---|---|---|
-| `hello` | `v`, `features: string[]` | both, on `connect` | `ShareCard`: `v` ≠ 5 → toast "The other side runs a different version of Zippy. Please reload the page." and `destroy()`. `features` is unused for now |
+| `hello` | `v`, `features: string[]` | both, on `connect` | `ShareCard`: `v` ≠ 6 → toast "The other side runs a different version of Zippy. Please reload the page." and `destroy()`. `features` is unused for now |
 | `file-offer` | `fileId`, `name`, `size`, `mime`; optional `batchId`, `batchCount`, `batchBytes` (3.1 A: all three or none); optional `relativePath` (3.1 B: folder part only, batch offers only) | sender, before any data frame | `ShareCard`: shows the name and size with Accept and Decline (a batch's first offer also shows the batch card, "Accept all" / "Decline"). Nothing is sent until the receiver accepts. Offers with bad field types, or only some batch fields, are ignored |
 | `file-accept` | `fileId`, `offset` (0 for now) | receiver, after Accept and the sink is open | `ShareCard` (sender): starts the data frames for `fileId`. A non-zero `offset` is for resume ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) |
 | `file-reject` | `fileId` | receiver: Decline, cancelled save dialog, a failed save, or a file too large for this browser | sender: toast "<partner> declined the file" before the data frames, "<partner> stopped the transfer" during them |
@@ -237,6 +237,9 @@ Control messages (`type` in the JSON):
 | `chat` | `text` | both | `Chat`: subscribed through `PeerConnection.subscribe`, appends a bubble |
 | `file-end` | `fileId`, `sha256` (64 lowercase hex, SHA-256 of all the file's bytes) | sender, after the last data frame | `ShareCard` (receiver): if received bytes ≠ `size`, aborts the sink and toasts "File transfer was incomplete". Otherwise waits for all writes, computes its digest and compares. Equal: closes the sink, sends the final `ack` and `file-verified {ok: true}`, shows "Received · verified ✓". Different: aborts the sink (partial file removed), sends `file-verified {ok: false}`, toasts "The file arrived damaged and was deleted". A hash worker failure: `file-reject`, toast "Could not verify the file" |
 | `file-verified` | `fileId`, `ok` (boolean) | receiver, after the digest comparison (1.4) | `ShareCard` (sender): `ok: true` completes the upload (progress 100%, "Sent · verified ✓", toast "Sended file successfully"). `ok: false` toasts "<partner> received a damaged file" |
+| `pause`, `resume`, `cancel` | `fileId` | either side, for the file in flight (3.2 A) | The other side's `ShareCard`, for the file with that `fileId`; a message for any other file is ignored. `pause` holds the sender before its next chunk and the receiver shows "Paused by <partner>"; `resume` lets either side resume a pause made by the other. `cancel` stops the current file and the rest of the batch: the sender marks the rest failed, and the receiver removes the partial file, as on a disconnect. Each side toasts "You cancelled the transfer" or "<partner> cancelled the transfer". Nothing is sent while paused; the ack window is unchanged |
+
+Known limits (3.2 A): between two batch files, Pause and Cancel clicks are ignored (the card has no file in flight to act on). A Pause during the save step of a later batch file is ignored too (Cancel works). A Pause clicked during the verify step after the last chunk is ignored, and the next batch file starts unpaused. A tab that sends and receives at once shows two controls with the same labels.
 
 Data frames (`0x02`) have no id or offset: the channel is ordered and one file is in flight at a time, so they belong to the last `file-offer` the receiver accepted.
 
@@ -360,11 +363,11 @@ The room events (`joinRoom`, `message`, `ack`, `roomMsg`) were removed in [2.2](
 
 Items marked *done* are implemented and described in [§3](#3-webrtc-data-channel-protocol). The rest stays planned.
 
-**Frames** ([ADR-013](./Technical_Decisions.md#adr-013-binary-frames-with-a-typed-control-envelope), done in [1.1](./ROADMAP.md#11-send-raw-bytes-not-json); `v: 5` since [3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue) A; `v: 4` since [1.4](./ROADMAP.md#14-sha-256-integrity-check); `v: 3` since [1.3](./ROADMAP.md#13-stream-received-files-to-disk)). Every message is binary. A data frame is at most `FRAME_SIZE = 16 * 1024` bytes **including** the type byte, so it carries up to 16 383 file bytes. Control frames are small JSON and are not capped by `FRAME_SIZE`. The constants live in `Client/lib/transfer/protocol.ts`.
+**Frames** ([ADR-013](./Technical_Decisions.md#adr-013-binary-frames-with-a-typed-control-envelope), done in [1.1](./ROADMAP.md#11-send-raw-bytes-not-json); `v: 6` since [3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection) A; `v: 5` since [3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue) A; `v: 4` since [1.4](./ROADMAP.md#14-sha-256-integrity-check); `v: 3` since [1.3](./ROADMAP.md#13-stream-received-files-to-disk)). Every message is binary. A data frame is at most `FRAME_SIZE = 16 * 1024` bytes **including** the type byte, so it carries up to 16 383 file bytes. Control frames are small JSON and are not capped by `FRAME_SIZE`. The constants live in `Client/lib/transfer/protocol.ts`.
 
 | Byte 0 | Rest of the frame |
 |---|---|
-| `0x01` control | UTF-8 JSON `{ v: 5, type: string, ... }` |
+| `0x01` control | UTF-8 JSON `{ v: 6, type: string, ... }` |
 | `0x02` data | Raw bytes of the file currently being sent |
 
 **Control messages**
@@ -374,10 +377,10 @@ Items marked *done* are implemented and described in [§3](#3-webrtc-data-channe
 | `hello` | `v`, `features: string[]` | both, on `connect` | 1.1, done. Mismatched `v` → "please reload" toast. `v` and the shape must stay the same in every version; v0.1 tabs send no `hello` and can't be detected |
 | `chat` | `text` | both | 1.1, done |
 | `file-offer` | `fileId`, `name`, `size`, `mime`, `batchId?`, `batchCount?`, `batchBytes?`, `relativePath?` | sender → receiver | 1.1, done (`batchId`, `batchCount`, `batchBytes`: 3.1 A, done; `relativePath`: 3.1 B, done) |
-| `pause` / `resume` / `cancel` | `fileId` | either side | 3.2 |
+| `pause` / `resume` / `cancel` | `fileId` | either side | 3.2 A, done ([§3](#3-webrtc-data-channel-protocol)) |
 | `file-end` | `fileId`, `sha256` (hex) | sender → receiver | 1.1, done (`sha256`: 1.4, done) |
 | `file-verified` | `fileId`, `ok: boolean` | receiver → sender | 1.4, done |
 
-From 1.3 on, data frames follow a `file-accept` (done, [§3](#3-webrtc-data-channel-protocol)); `file-accept`, `file-reject` and `ack` are described there. The `offset` of `file-accept` and the resume use come with 3.2. Either way they belong to that `fileId`, in order, starting at `offset` (0 before 3.2). Only one file is in flight at a time; the queue ([3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue) A, done) sends the next `file-offer` after `file-verified` (or after a `file-reject`). The batch rules are in [§3](#3-webrtc-data-channel-protocol).
+From 1.3 on, data frames follow a `file-accept` (done, [§3](#3-webrtc-data-channel-protocol)); `file-accept`, `file-reject` and `ack` are described there. The `offset` of `file-accept` and the resume use come with 3.2 B (planned). Either way they belong to that `fileId`, in order, starting at `offset` (0 before 3.2). Only one file is in flight at a time; the queue ([3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue) A, done) sends the next `file-offer` after `file-verified` (or after a `file-reject`). The batch rules are in [§3](#3-webrtc-data-channel-protocol).
 
 Sequence diagrams: [Events.md §6](./Events.md#6-planned-events-v2).
