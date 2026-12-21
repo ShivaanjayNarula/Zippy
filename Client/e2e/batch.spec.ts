@@ -1,12 +1,13 @@
 /** Multiple files: queue, drag and drop, one-click batch accept (ROADMAP 3.1 part A). */
 import { createHash } from "node:crypto";
 import { expect, test, type Browser, type Download } from "@playwright/test";
-import { randomFile, sha256OfStream, smallFiles } from "../tests/support/files";
+import { nestedFolder, randomFile, sha256OfStream, smallFiles } from "../tests/support/files";
 import { pair, SharePage } from "../tests/support/sharePage";
 import {
   clearSavedFiles,
   dirFiles,
   directoryPickCount,
+  dirTree,
   sha256OfSavedFile,
   stubDirectoryPicker,
   stubSavePicker,
@@ -45,6 +46,31 @@ async function midBatch(browser: Browser, baseURL: string) {
   return { a, b };
 }
 
+/** Sender picks the folder; the receiver accepts the batch once and waits for the verified summary. */
+async function sendFolder(a: SharePage, b: SharePage, folder: { path: string; files: unknown[] }) {
+  await a.chooseFolder(folder.path);
+  await a.startBatchUpload();
+  await b.waitForBatchOffer(folder.files.length);
+  await b.acceptAllFiles();
+  await b.waitForBatchSummary(`${folder.files.length} received, verified ✓`);
+}
+
+/** Every status on the sender is verified; then clear the receiver's saved files and close both. */
+async function finishSavedBatch(a: Awaited<ReturnType<typeof peer>>, b: Awaited<ReturnType<typeof peer>>) {
+  expect(new Set(await a.share.batchStatuses())).toEqual(new Set(["sent · verified ✓"]));
+  await clearSavedFiles(b.share.page);
+  await Promise.all([a.close(), b.close()]);
+}
+
+/** One service-worker download per file, each with the right bytes. */
+async function expectDownloads(downloads: Download[], files: { name: string; sha256: string }[]) {
+  for (const f of files) {
+    const d = downloads.find((x) => x.suggestedFilename() === f.name);
+    expect(d, f.name).toBeDefined();
+    expect(await sha256OfStream(await d!.createReadStream())).toBe(f.sha256);
+  }
+}
+
 /** Closes the page with beforeunload handlers running; resolves to the dialog type, or null if none appeared. */
 async function closeAndWatch(share: SharePage): Promise<string | null> {
   let type: string | null = null;
@@ -70,9 +96,7 @@ test("50 small files and one 20 MB file: one Accept all, every file verified on 
   await expect(b.share.page.getByRole("button", { name: "Accept file" })).toHaveCount(0);
   expect((await dirFiles(b.share.page)).sort()).toEqual(files.map((f) => f.name).sort());
   for (const f of files) expect(await sha256OfSavedFile(b.share.page, f.name, "batch-0")).toEqual({ sha256: f.sha256, bytes: f.bytes });
-  expect(new Set(await a.share.batchStatuses())).toEqual(new Set(["sent · verified ✓"]));
-  await clearSavedFiles(b.share.page);
-  await Promise.all([a.close(), b.close()]);
+  await finishSavedBatch(a, b);
 });
 
 test("cancelling the folder picker declines the batch: sender sees declined, nothing hangs", async ({ browser, baseURL }) => {
@@ -164,11 +188,31 @@ test("a 3-file batch through the service-worker downloads arrives intact", { tag
   await b.share.acceptAllFiles();
   await b.share.waitForBatchSummary("3 received, verified ✓");
   await expect.poll(() => downloads.length).toBe(3);
-  for (const f of files) {
-    const d = downloads.find((x) => x.suggestedFilename() === f.name);
-    expect(d, f.name).toBeDefined();
-    expect(await sha256OfStream(await d!.createReadStream())).toBe(f.sha256);
-  }
+  await expectDownloads(downloads, files);
   await a.share.expectToast("Sent 3 files successfully");
+  await Promise.all([a.close(), b.close()]);
+});
+
+test("a nested folder arrives with the same tree in the picked folder, one Accept click", async ({ browser, baseURL }) => {
+  const { a, b } = await pairedPeers(browser, baseURL!);
+  const folder = await nestedFolder();
+  await sendFolder(a.share, b.share, folder);
+  expect(await directoryPickCount(b.share.page)).toBe(1);
+  expect(await dirTree(b.share.page)).toEqual(folder.files.map((f) => `zippy-folder/${f.rel}`).sort());
+  for (const f of folder.files) {
+    expect(await sha256OfSavedFile(b.share.page, f.name, `batch-0/zippy-folder/${f.rel.split("/").slice(0, -1).join("/")}`.replace(/\/$/, ""))).toEqual({ sha256: f.sha256, bytes: f.bytes });
+  }
+  await finishSavedBatch(a, b);
+});
+
+test("a nested folder arrives flat through the service-worker downloads", { tag: "@firefox" }, async ({ browser, baseURL }) => {
+  test.setTimeout(120_000);
+  const { a, b } = await pairedPeers(browser, baseURL!, "none");
+  const folder = await nestedFolder();
+  const downloads: Download[] = [];
+  b.share.page.on("download", (d) => downloads.push(d));
+  await sendFolder(a.share, b.share, folder);
+  await expect.poll(() => downloads.length).toBe(folder.files.length);
+  await expectDownloads(downloads, folder.files);
   await Promise.all([a.close(), b.close()]);
 });

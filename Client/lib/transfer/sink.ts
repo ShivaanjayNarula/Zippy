@@ -10,7 +10,7 @@ const SW_DOWNLOAD_PREFIX = "/zippy-download/";
 const IFRAME_LIFETIME_MS = 60_000;
 const OBJECT_URL_LIFETIME_MS = 10_000;
 
-export type SinkTarget = { name: string; size: number; mime: string };
+export type SinkTarget = { name: string; size: number; mime: string; relativePath?: string };
 
 export type Sink = {
   write(bytes: Uint8Array): Promise<void>;
@@ -33,6 +33,7 @@ type SaveHandle = { createWritable(): Promise<WritableFile>; remove?: () => Prom
 type SavePicker = (options: { suggestedName: string }) => Promise<SaveHandle>;
 
 export type DirectoryHandle = {
+  getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<DirectoryHandle>;
   getFileHandle(name: string, options?: { create?: boolean }): Promise<SaveHandle>;
   removeEntry(name: string): Promise<void>;
 };
@@ -62,7 +63,19 @@ async function uniqueName(name: string, exists: (candidate: string) => Promise<b
   }
 }
 
-async function openDirectorySink(dir: DirectoryHandle, { name }: SinkTarget): Promise<Sink> {
+const MAX_PATH_DEPTH = 32;
+
+// The sender's folder path is untrusted: split on / and \, drop "", "." and "..", cap the depth.
+export function cleanPath(relativePath: string | undefined): string[] {
+  return (relativePath ?? "")
+    .split(/[\\/]/)
+    .filter((segment) => segment !== "" && segment !== "." && segment !== "..")
+    .slice(0, MAX_PATH_DEPTH);
+}
+
+async function openDirectorySink(root: DirectoryHandle, { name, relativePath }: SinkTarget): Promise<Sink> {
+  let dir = root;
+  for (const segment of cleanPath(relativePath)) dir = await dir.getDirectoryHandle(segment, { create: true });
   const cleaned = name.replace(/[\\/]/g, "_");
   const safe = cleaned === "" || cleaned === "." || cleaned === ".." ? "file" : cleaned;
   const free = await uniqueName(safe, (candidate) =>

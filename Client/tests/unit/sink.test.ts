@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { openSink, SinkError } from "@/lib/transfer/sink";
+import { cleanPath, openSink, SinkError } from "@/lib/transfer/sink";
 
 const MB = 1024 * 1024;
 
@@ -180,6 +180,9 @@ describe("directory sink (batch)", () => {
     const files = new Map<string, ReturnType<typeof fileHandle>>();
     for (const name of existing) files.set(name, fileHandle());
     const dir = {
+      getDirectoryHandle: vi.fn(async (): Promise<never> => {
+        throw new DOMException("no subfolders", "NotFoundError");
+      }),
       getFileHandle: vi.fn(async (name: string, options?: { create?: boolean }) => {
         if (!files.has(name)) {
           if (!options?.create) throw new DOMException("missing", "NotFoundError");
@@ -279,5 +282,113 @@ describe("directory sink (batch)", () => {
     await sink.close();
     expect(picker).not.toHaveBeenCalled();
     expect(link.click).toHaveBeenCalled();
+  });
+});
+
+describe("cleanPath", () => {
+  it("splits on / and \\ and keeps clean segments", () => {
+    expect(cleanPath("photos/2024")).toEqual(["photos", "2024"]);
+    expect(cleanPath("photos\\2024/raw")).toEqual(["photos", "2024", "raw"]);
+  });
+
+  it("drops empty, '.' and '..' segments, so a path can never climb out", () => {
+    expect(cleanPath("../../etc/./passwd//x")).toEqual(["etc", "passwd", "x"]);
+    expect(cleanPath("..\\..")).toEqual([]);
+    expect(cleanPath("")).toEqual([]);
+    expect(cleanPath(undefined)).toEqual([]);
+  });
+
+  it("keeps at most 32 levels and drops the deeper ones", () => {
+    const deep = Array.from({ length: 40 }, (_, i) => `d${i}`);
+    expect(cleanPath(deep.join("/"))).toEqual(deep.slice(0, 32));
+    expect(cleanPath(deep.slice(0, 32).join("/"))).toHaveLength(32);
+  });
+});
+
+describe("directory sink with subfolders", () => {
+  type Tree = { files: Map<string, ReturnType<typeof fileHandle>>; dirs: Map<string, Tree> };
+  const tree = (): Tree => ({ files: new Map(), dirs: new Map() });
+  function handleOf(node: Tree): any {
+    return {
+      getDirectoryHandle: vi.fn(async (name: string, options?: { create?: boolean }) => {
+        if (node.files.has(name)) throw new DOMException("is a file", "TypeMismatchError");
+        if (!node.dirs.has(name)) {
+          if (!options?.create) throw new DOMException("missing", "NotFoundError");
+          node.dirs.set(name, tree());
+        }
+        return handleOf(node.dirs.get(name)!);
+      }),
+      getFileHandle: vi.fn(async (name: string, options?: { create?: boolean }) => {
+        if (node.dirs.has(name)) throw new DOMException("is a dir", "TypeMismatchError");
+        if (!node.files.has(name)) {
+          if (!options?.create) throw new DOMException("missing", "NotFoundError");
+          node.files.set(name, fileHandle());
+        }
+        return node.files.get(name)!.handle;
+      }),
+      removeEntry: vi.fn(async (name: string) => {
+        node.files.delete(name);
+      }),
+    };
+  }
+
+  it("creates the subfolders and writes the file in the last one", async () => {
+    stubBrowser();
+    const root = tree();
+    const sink = await openSink({ name: "a.txt", size: 1, mime: "", relativePath: "photos/2024" }, { dir: handleOf(root) });
+    await sink.write(Uint8Array.of(1));
+    await sink.close();
+    expect(root.files.size).toBe(0);
+    expect(root.dirs.get("photos")!.dirs.get("2024")!.files.has("a.txt")).toBe(true);
+  });
+
+  it("reuses an existing subfolder and suffixes a clashing file inside it", async () => {
+    stubBrowser();
+    const root = tree();
+    const photos = tree();
+    photos.files.set("a.txt", fileHandle());
+    root.dirs.set("photos", photos);
+    const dir = handleOf(root);
+    await openSink({ name: "a.txt", size: 1, mime: "", relativePath: "photos" }, { dir });
+    expect([...photos.files.keys()].sort()).toEqual(["a (1).txt", "a.txt"]);
+    expect(root.dirs.size).toBe(1);
+  });
+
+  it("abort removes the file from its own subfolder, not the root", async () => {
+    stubBrowser();
+    const root = tree();
+    root.files.set("a.txt", fileHandle());
+    const dir = handleOf(root);
+    const sink = await openSink({ name: "a.txt", size: 1, mime: "", relativePath: "x/y" }, { dir });
+    await sink.abort();
+    const y = root.dirs.get("x")!.dirs.get("y")!;
+    expect(y.files.size).toBe(0);
+    expect(root.files.has("a.txt")).toBe(true);
+    expect(dir.removeEntry).not.toHaveBeenCalled();
+  });
+
+  it("a segment that clashes with an existing file fails that file with an error", async () => {
+    stubBrowser();
+    const root = tree();
+    root.files.set("photos", fileHandle());
+    await expect(openSink({ name: "a.txt", size: 1, mime: "", relativePath: "photos" }, { dir: handleOf(root) })).rejects.toThrow();
+    expect(root.files.size).toBe(1);
+  });
+
+  it("'..' in the path never leaves the picked folder", async () => {
+    stubBrowser();
+    const root = tree();
+    const dir = handleOf(root);
+    await openSink({ name: "a.txt", size: 1, mime: "", relativePath: "../../up" }, { dir });
+    expect(dir.getDirectoryHandle).toHaveBeenCalledTimes(1);
+    expect(dir.getDirectoryHandle).toHaveBeenCalledWith("up", { create: true });
+  });
+
+  it("the memory path ignores relativePath", async () => {
+    const { link } = stubBrowser();
+    const sink = await openSink({ name: "a.txt", size: 1, mime: "", relativePath: "x/y" }, { dir: null });
+    await sink.write(Uint8Array.of(1));
+    await sink.close();
+    expect(link.download).toBe("a.txt");
   });
 });
