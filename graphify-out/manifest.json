@@ -96,9 +96,9 @@
     "semantic_hash": "560efb467ecdfd37c7c24cced124f502"
   },
   "Client/app/layout.tsx": {
-    "mtime": 1797909220.4445245,
-    "seen": 1797909221.50832,
-    "ast_hash": "3586a46bb1dbbbf9ee5fb7ddf12a0724",
+    "mtime": 1797919428.2880602,
+    "seen": 1797919440.631596,
+    "ast_hash": "75e9d9c4312b193bbc8dd201633e8294",
     "semantic_hash": ""
   },
   "Client/app/page.tsx": {
@@ -978,9 +978,9 @@
     "semantic_hash": ""
   },
   "Client/app/manifest.ts": {
-    "mtime": 1797909196.2723598,
-    "seen": 1797909221.508322,
-    "ast_hash": "42a81ac09c0f7ee486a5e878f30a030c",
+    "mtime": 1797919428.2863147,
+    "seen": 1797919440.631597,
+    "ast_hash": "d72cd9503ee4314f6e956963d8b24489",
     "semantic_hash": ""
   },
   "Client/app/apple-icon.png": {
@@ -1005,6 +1005,18 @@
     "mtime": 1797909201.6097357,
     "seen": 1797909221.508511,
     "ast_hash": "81628b223137914a967a77c355a2ff38",
+    "semantic_hash": ""
+  },
+  "Client/e2e/pwa.spec.ts": {
+    "mtime": 1797909538.9098113,
+    "seen": 1797919440.6316428,
+    "ast_hash": "e9eb6e5299aeda82c8d42f4e6dda52b1",
+    "semantic_hash": ""
+  },
+  "Client/lib/appInfo.ts": {
+    "mtime": 1797919428.2822065,
+    "seen": 1797919440.6316538,
+    "ast_hash": "4529bdbf526f6ba0c1d75cd31779113a",
     "semantic_hash": ""
   },
   "Client/package-lock.json": {
