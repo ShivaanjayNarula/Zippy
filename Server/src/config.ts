@@ -11,7 +11,7 @@ export function parseCorsOrigins(value: string | undefined): string[] {
   return origins.length > 0 ? origins : ["http://localhost:3000"];
 }
 
-const DEFAULT_TURN_TTL_SECONDS = 86_400; // coturn checks expiry on every allocation refresh, so a short TTL cuts long transfers
+const DEFAULT_TURN_TTL_SECONDS = 86_400; // coturn checks expiry only when an allocation is created; running transfers are not cut
 
 function parseTurnUrls(value: string | undefined): string[] {
   return (value ?? "")
