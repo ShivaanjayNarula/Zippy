@@ -339,13 +339,13 @@ Last updated: 2026-12-22.
 
 ### ADR-017: ICE configuration from the server, and trickle ICE
 
-**Status.** Accepted (1.5) · [ROADMAP 1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) · supersedes [ADR-006](#adr-006-non-trickle-ice) and [ADR-009](#adr-009-hard-coded-public-turn-servers) (both now Superseded)
+**Status.** Accepted (1.5; short-lived TURN credentials in 4.4) · [ROADMAP 1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice), [ROADMAP 4.4](./ROADMAP.md#44-docker-compose) · supersedes [ADR-006](#adr-006-non-trickle-ice) and [ADR-009](#adr-009-hard-coded-public-turn-servers) (both now Superseded)
 
 **Context.** The caller has dead or demo TURN servers and no STUN; the callee has simple-peer's default STUN and no TURN; setup is slow because it's non-trickle.
 
 **Decision.**
 - **STUN:** `stun:stun.l.google.com:19302` on both sides.
-- **TURN:** configured on the server from env: `TURN_URLS`, `TURN_USERNAME` and `TURN_CREDENTIAL`. As built in 1.5 the credentials are static, so any allowed-origin page can read them; rotate them at the provider if they're abused. The server hands them out through a socket event with an ack, `ice-servers` → `{ iceServers, ttl }`, requested before each new peer. No HTTP endpoint, so no CORS and no second request to a cold server. Any `NEXT_PUBLIC_*` variable is public, so no secret goes in the bundle. Short-lived credentials (coturn `use-auth-secret` with `TURN_SECRET`, or Metered's API) come with [ROADMAP 4.4](./ROADMAP.md#44-docker-compose). Hosting: Metered's free tier, or self-hosted coturn in docker compose (4.4).
+- **TURN:** configured on the server from env: `TURN_URLS` plus either `TURN_SECRET` (short-lived credentials, 4.4) or the static `TURN_USERNAME` and `TURN_CREDENTIAL` (1.5). With `TURN_SECRET`, each `ice-servers` reply carries `<expiry>:zippy` and an HMAC-SHA1 of it (coturn `use-auth-secret`), valid for `TURN_CREDENTIAL_TTL_S` (default 24 h). The server hands them out through a socket event with an ack, `ice-servers` → `{ iceServers, ttl }`, requested before each new peer. No HTTP endpoint, so no CORS and no second request to a cold server. Any `NEXT_PUBLIC_*` variable is public, so no secret goes in the bundle. Hosting: Metered's free tier (static credentials), or self-hosted coturn in docker compose (4.4, `TURN_SECRET` shared with coturn).
 - **Limits:** `ice-servers` is answered only for allowed origins (2.3). Above 10 calls per minute per socket, the ack carries STUN only. If the ack doesn't arrive within 5 s, the client builds the peer without ICE config and simple-peer's default STUN applies.
 - **Trickle:** `trickle: true` on both peers. Signaling then has to:
   - relay any number of signal messages per side;
@@ -356,7 +356,7 @@ Last updated: 2026-12-22.
 - ➕ Faster setup (connect on the first working candidate), working cross-network transfers, no TURN secret in the repo.
 - ➕ Event names were unchanged in 1.5 (`send-signal`, `accept-signal`, `signaling`, `callAccepted`); only `ice-servers` was new. The rename to `signal` came in [ROADMAP 2.4](./ROADMAP.md#24-validate-inputs-and-report-errors) (see [API.md §2](./API.md#2-socketio-api)).
 - ➖ The signaling protocol and client state get a little more complex (see [API.md §2](./API.md#2-socketio-api)).
-- ➖ Until 4.4, TURN credentials are static: one leaked credential works until it's rotated.
+- ➖ With static credentials (no `TURN_SECRET`), one leaked credential works until it's rotated. With `TURN_SECRET` a leaked credential works only until its TTL ends; coturn checks expiry only when an allocation is created, so a relay already running is not cut at expiry.
 - ➖ Running TURN costs bandwidth; track relay usage ([PRD §7](./PRD.md#7-success-metrics)).
 
 ---

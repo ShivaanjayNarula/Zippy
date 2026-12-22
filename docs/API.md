@@ -56,7 +56,7 @@ Socket.io's own transport endpoint (polling plus WebSocket upgrade). Clients don
 
 ### CORS
 
-The allowed origins come from `CORS_ORIGINS`, a comma-separated list of origins (`scheme://host[:port]`). Each entry is trimmed, loses trailing `/`s and is lowercased by `parseCorsOrigins()` ([config.ts#L5-L11](../Server/src/config.ts#L5-L11), called from [index.ts#L6](../Server/src/index.ts#L6)), so `https://Zippy-Iota.vercel.app/` allows `https://zippy-iota.vercel.app`. Empty entries are dropped. Unset or empty, it defaults to `http://localhost:3000`. The browser's `Origin` is matched exactly against that list. It is applied in [server.ts](../Server/src/server.ts#L20-L51):
+The allowed origins come from `CORS_ORIGINS`, a comma-separated list of origins (`scheme://host[:port]`). Each entry is trimmed, loses trailing `/`s and is lowercased by `parseCorsOrigins()` ([config.ts#L6-L12](../Server/src/config.ts#L6-L12), called from [index.ts#L6](../Server/src/index.ts#L6)), so `https://Zippy-Iota.vercel.app/` allows `https://zippy-iota.vercel.app`. Empty entries are dropped. Unset or empty, it defaults to `http://localhost:3000`. The browser's `Origin` is matched exactly against that list. It is applied in [server.ts](../Server/src/server.ts#L20-L51):
 
 | Layer | Setting | Effect |
 |---|---|---|
@@ -108,16 +108,20 @@ Asks for the ICE configuration (STUN, plus TURN when the server has it). Both si
 ```ts
 socket.timeout(5000).emitWithAck("ice-servers"): Promise<{
   iceServers: IceServer[], // STUN first, then TURN if configured
-  ttl: number,             // seconds; advisory until short-lived credentials (4.4)
+  ttl: number,             // seconds the TURN credential is valid (TURN_CREDENTIAL_TTL_S with TURN_SECRET, else 3600)
 }>
 ```
 
-- Server reply: `{ iceServers: [{ urls: "stun:stun.l.google.com:19302" }], ttl: 3600 }`, plus `{ urls, username, credential }` for TURN when `TURN_URLS`, `TURN_USERNAME` and `TURN_CREDENTIAL` are all set. Without them (dev, CI) it is STUN only. Config: [Server/src/config.ts](../Server/src/config.ts).
+- Server reply without TURN (dev, CI): `{ iceServers: [{ urls: "stun:stun.l.google.com:19302" }], ttl: 3600 }`.
+- TURN, short-lived (4.4): when `TURN_URLS` and `TURN_SECRET` are set, each reply adds `{ urls, username, credential }` with `username` = `<expiry unix seconds>:zippy` and `credential` = base64(HMAC-SHA1(`TURN_SECRET`, username)), the coturn `use-auth-secret` format. Expiry is now + `TURN_CREDENTIAL_TTL_S` (default 86400), and `ttl` is that same lifetime. `TURN_USERNAME` and `TURN_CREDENTIAL` are ignored then.
+- TURN, static (1.5): without `TURN_SECRET`, `TURN_URLS`, `TURN_USERNAME` and `TURN_CREDENTIAL` all set add the same entry with the static pair, and `ttl` stays 3600.
+- Over the rate limit the ack is STUN only, with `ttl` 3600.
+- Config: [Server/src/config.ts](../Server/src/config.ts#L30-L47); handler in [server.ts](../Server/src/server.ts#L80-L91).
 - Served only to allowed origins: the handshake check of [2.3](./ROADMAP.md#23-cors-allowlist-from-env) refuses other origins before the socket exists.
 - Rate limit: 10 calls per minute per socket (fixed window). From the 11th call the ack carries STUN only. No `error` event is sent.
-- TURN credentials are static in 1.5 and can be read by any allowed-origin page. Rotate them at the provider if they are abused. Short-lived credentials come with [4.4](./ROADMAP.md#44-docker-compose).
+- Static TURN credentials (no `TURN_SECRET`) can be read by any allowed-origin page: rotate them at the provider if they are abused. Short-lived credentials (`TURN_SECRET`, 4.4) limit that to one TTL. coturn checks expiry only when an allocation is created, so a relay already running is not cut when its credential expires.
 - Client timeout 5 s. With no ack (old server, slow cold start), the client builds the peer with no ICE config, so simple-peer's default STUN applies.
-- Implemented in [server.ts](../Server/src/server.ts#L76-L85); client call in [ShareCard.tsx](../Client/app/ShareCard.tsx#L385-L389).
+- Client call in [ShareCard.tsx](../Client/app/ShareCard.tsx#L715-L718), made before each new peer.
 
 #### `decline`
 
@@ -130,7 +134,7 @@ socket.emit("decline", {
 });
 ```
 
-- Server effect: sends `declined {from, reason}` to the socket that owns `to` ([server.ts#L157-L160](../Server/src/server.ts#L157-L160)). `from` is the sender's code, or its token when `to` was a token (the mirror rule, 3.4).
+- Server effect: sends `declined {from, reason}` to the socket that owns `to` ([server.ts#L185-L188](../Server/src/server.ts#L185-L188)). `from` is the sender's code, or its token when `to` was a token (the mirror rule, 3.4).
 - Errors, sent only to the sender as `error` with `event: "decline"`: `INVALID_PAYLOAD` when the sender has no token yet, `to` is not a valid id, or `reason` is neither value. An offline `to`, an unknown or expired code is dropped silently (no `PEER_NOT_FOUND` or `CODE_EXPIRED`): the callee can do nothing about it. A failed code lookup still counts toward the limit below.
 
 #### `signal`
@@ -144,15 +148,15 @@ socket.emit("signal", {
 });
 ```
 
-- Server effect: sends `signal {from, data}` to the socket that owns `to` ([server.ts#L151-L154](../Server/src/server.ts#L151-L154)). `from` is never a payload field: it is the sender's code, or its token when `to` was a token (the mirror rule, 3.4). Every message is relayed, in order.
+- Server effect: sends `signal {from, data}` to the socket that owns `to` ([server.ts#L179-L182](../Server/src/server.ts#L179-L182)). `from` is never a payload field: it is the sender's code, or its token when `to` was a token (the mirror rule, 3.4). Every message is relayed, in order.
 - `to` is a room code (`ZIP-XXXX`, 3.4) or a token (old tabs and links). A code is looked up in the code store, a token in the registry.
 - Errors, sent only to the sender as `error` with `event: "signal"`: `INVALID_PAYLOAD` when the sender has no token yet (no `details` sent), `to` is not a valid id, or `data` is not an object; `PEER_NOT_FOUND` when `to` is not registered on a connected socket, or is a code nobody uses (the toast "No one is using this code"); `CODE_EXPIRED` when `to` is a code whose page left less than 10 minutes ago. Each message is checked, so a trickle of candidates to an unknown token gives several errors; the client shows one toast per code.
 - `decline` uses the same lookup and `from` rule, but an unknown, expired or offline `to` is dropped silently (see `decline`).
 
 #### Rate limits (2.5)
 
-- Per socket, for `details`, `signal`, `decline`, `send-signal` and `accept-signal`: a token bucket of 100 events, refilled at 20 per second (`SIGNAL_BUCKET_SIZE` and `SIGNAL_REFILL_PER_SECOND` in [config.ts#L23-L24](../Server/src/config.ts#L23-L24), bucket in [rateLimit.ts](../Server/src/rateLimit.ts)). An event over the limit is dropped: not relayed, no ack. The sender gets one `error` with `code: "RATE_LIMITED"` and `event` set to the event name per streak of drops; the next accepted event ends the streak. After 50 dropped events in a row (`MAX_CONSECUTIVE_DROPS`, [config.ts#L25](../Server/src/config.ts#L25)) the server disconnects the socket. The bucket lives in the socket's connection closure, so it is freed on disconnect.
-- Per IP: at most 50 live sockets per client address (`MAX_SOCKETS_PER_IP`, [config.ts#L26](../Server/src/config.ts#L26)). The 51st connection gets `error` with `code: "RATE_LIMITED"` and `event: "connection"`, then is disconnected at once. The address is the first `X-Forwarded-For` entry when `TRUST_PROXY=1` (set on Render), else the socket address ([server.ts#L62-L63](../Server/src/server.ts#L62-L63)). The header can be faked, so this cap is best effort; the per-socket limit is the real guard.
+- Per socket, for `details`, `signal`, `decline`, `send-signal` and `accept-signal`: a token bucket of 100 events, refilled at 20 per second (`SIGNAL_BUCKET_SIZE` and `SIGNAL_REFILL_PER_SECOND` in [config.ts#L50-L51](../Server/src/config.ts#L50-L51), bucket in [rateLimit.ts](../Server/src/rateLimit.ts)). An event over the limit is dropped: not relayed, no ack. The sender gets one `error` with `code: "RATE_LIMITED"` and `event` set to the event name per streak of drops; the next accepted event ends the streak. After 50 dropped events in a row (`MAX_CONSECUTIVE_DROPS`, [config.ts#L52](../Server/src/config.ts#L52)) the server disconnects the socket. The bucket lives in the socket's connection closure, so it is freed on disconnect.
+- Per IP: at most 50 live sockets per client address (`MAX_SOCKETS_PER_IP`, [config.ts#L53](../Server/src/config.ts#L53)). The 51st connection gets `error` with `code: "RATE_LIMITED"` and `event: "connection"`, then is disconnected at once. The address is the first `X-Forwarded-For` entry when `TRUST_PROXY=1` (set on Render), else the socket address ([server.ts#L66-L67](../Server/src/server.ts#L66-L67)). The header can be faked, so this cap is best effort; the per-socket limit is the real guard.
 - Failed code lookups (3.4): an unknown or expired `to` code counts once per client address. At most 20 per minute (`CODE_LOOKUP_FAIL_LIMIT` and `CODE_LOOKUP_WINDOW_MS` in [config.ts](../Server/src/config.ts)). Over the limit, `signal` and `decline` to a code get `error` `RATE_LIMITED` (`event` set) and the lookup is not made. The limit keys on the same address as the IP cap, so the same caveat applies: the first `X-Forwarded-For` entry is client-sent when `TRUST_PROXY=1`, so a client can change it and the limit is best effort. Follow-up [#119](https://github.com/ShivaanjayNarula/Zippy/issues/119) proposes the last entry instead. Codes are never logged.
 - `ice-servers` has its own limit (above) and never sends `error`.
 
@@ -160,8 +164,8 @@ socket.emit("signal", {
 
 `send-signal` and `accept-signal` are the v0.1 names. The server still accepts them for one release, with the same checks and errors (the `event` field carries the old name), and relays them only to the old receiver events. It never translates between the two sets, so a new tab and an old tab can't pair until the old one reloads.
 
-- `send-signal`: `{ to, signalData }`. Relayed as `signaling` ([server.ts#L157-L160](../Server/src/server.ts#L157-L160)).
-- `accept-signal`: `{ to, signalData }`. Relayed as `callAccepted` ([server.ts#L162-L165](../Server/src/server.ts#L162-L165)).
+- `send-signal`: `{ to, signalData }`. Relayed as `signaling` ([server.ts#L191-L194](../Server/src/server.ts#L191-L194)).
+- `accept-signal`: `{ to, signalData }`. Relayed as `callAccepted` ([server.ts#L196-L199](../Server/src/server.ts#L196-L199)).
 
 ### Server → Client
 

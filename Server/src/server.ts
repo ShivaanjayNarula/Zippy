@@ -3,7 +3,7 @@ import http from "node:http";
 import { Server } from "socket.io";
 import cors from "cors";
 import { EVENTS } from "../../shared/protocol.js";
-import { CODE_EXPIRY_MS, CODE_LOOKUP_FAIL_LIMIT, CODE_LOOKUP_WINDOW_MS, MAX_CONSECUTIVE_DROPS, MAX_SOCKETS_PER_IP, SIGNAL_BUCKET_SIZE, SIGNAL_REFILL_PER_SECOND, STUN_SERVERS } from "./config.js";
+import { CODE_EXPIRY_MS, CODE_LOOKUP_FAIL_LIMIT, CODE_LOOKUP_WINDOW_MS, MAX_CONSECUTIVE_DROPS, MAX_SOCKETS_PER_IP, SIGNAL_BUCKET_SIZE, SIGNAL_REFILL_PER_SECOND, STUN_SERVERS, turnServer, type TurnSecret } from "./config.js";
 import { logger as defaultLogger } from "./logger.js";
 import { createCodes, isCode } from "./codes.js";
 import { createFailureLimit, createTokenBucket } from "./rateLimit.js";
@@ -15,7 +15,7 @@ const ICE_TTL_SECONDS = 3600;
 const ICE_LIMIT = 10;
 const ICE_WINDOW_MS = 60_000;
 
-export function createServer({ corsOrigins, iceServers = STUN_SERVERS, trustProxy = false, logger = defaultLogger }: { corsOrigins: string[]; iceServers?: IceServer[]; trustProxy?: boolean; logger?: Logger }) {
+export function createServer({ corsOrigins, iceServers = STUN_SERVERS, turn, trustProxy = false, logger = defaultLogger }: { corsOrigins: string[]; iceServers?: IceServer[]; turn?: TurnSecret; trustProxy?: boolean; logger?: Logger }) {
   const app = express();
 
   app.use((req, res, next) => {
@@ -85,7 +85,9 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS, trustProx
         iceCount = 0;
       }
       iceCount++;
-      ack({ iceServers: iceCount > ICE_LIMIT ? STUN_SERVERS : iceServers, ttl: ICE_TTL_SECONDS });
+      if (iceCount > ICE_LIMIT) ack({ iceServers: STUN_SERVERS, ttl: ICE_TTL_SECONDS });
+      else if (turn) ack({ iceServers: [...iceServers, turnServer(turn, now)], ttl: turn.ttl });
+      else ack({ iceServers, ttl: ICE_TTL_SECONDS });
     });
 
     const fail = (event: string, code: ErrorCode, message: string) => {
