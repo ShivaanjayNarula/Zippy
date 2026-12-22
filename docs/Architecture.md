@@ -51,7 +51,9 @@ Zippy/
 ├── .gitignore                  Root ignore file (.DS_Store, .idea/, .env*, node_modules/ …)
 ├── Client/                     Next.js 16 (App Router) frontend, deployed to Vercel
 │   ├── app/
-│   │   ├── layout.tsx          Root layout: ThemeProvider, Navbar, AppToaster
+│   │   ├── layout.tsx          Root layout: ThemeProvider, Navbar, AppToaster, Apple and app metadata (3.6)
+│   │   ├── manifest.ts         Web app manifest, served at /manifest.webmanifest (3.6)
+│   │   ├── apple-icon.png      180 px Apple touch icon (3.6)
 │   │   ├── page.tsx            Landing page "/"
 │   │   ├── share/page.tsx      "/share" route: wraps Share in <SocketProvider> + Suspense
 │   │   ├── SocketProvider.tsx  Socket context provider: socket.io client, userId, shared peer
@@ -121,6 +123,10 @@ The landing effects (`SparklesCore`, `BackgroundBeams`, `TypewriterEffectSmooth`
 ### Safety code (3.8)
 
 `ShareCard` calls `safetyCode()` in `lib/safetyCode.ts` from `onPeerConnected`. It reads the local and remote SDP through `sdps()` in `lib/transfer/peer.ts`, which reads simple-peer's private `_pc` (one typed cast, pinned version). The code is six words from the BIP-39 list (`lib/wordlist.ts`, loaded with `import()`), shown under "Connection Status" while connected, and cleared on close or a new connection. No socket event or data channel message is involved. The rules are in [ADR-023](./Technical_Decisions.md#adr-023-safety-code-from-dtls-fingerprints).
+
+### Install as an app (3.6)
+
+`app/manifest.ts` is the web app manifest (`start_url` `/share`, standalone, 192, 512 and maskable 512 icons from `public/`). `app/apple-icon.png` and the `appleWebApp` metadata in `layout.tsx` cover iOS Add to Home Screen. Name and description come from `lib/appInfo.ts`. There is no service worker: the only worker is the download worker at `/zippy-download/` ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)).
 
 ### Keep-alive during transfers (3.7)
 
@@ -361,7 +367,7 @@ Zippy/
 │   │   └── truncate.ts           was f.ts
 │   ├── lib/transfer/             peer.ts (1.0), protocol.ts frame codec + constants (1.1), progress.ts throttled store with speed and ETA (1.1, 3.5), sink.ts save sinks (1.3), hasher.ts and hashWorker.ts SHA-256 (1.4)
 │   ├── tests/ and e2e/           Vitest unit tests, Playwright E2E + benchmark harness (4.1, 4.2, 4.5)
-│   └── public/                   PWA manifest, icons (3.6), download service worker zippy-download-sw.js (1.3)
+│   └── public/                   icons-192, icon-512, icon-maskable-512 (3.6), download service worker zippy-download-sw.js (1.3)
 ├── Server/
 │   ├── src/                      TypeScript: index, config, signaling, validation, rate limit, logger (2.6)
 │   ├── test/                     Vitest + socket.io-client integration tests (4.1)
