@@ -12,7 +12,7 @@ Send files straight from one browser to another, with no account and no upload t
 - **Send files and folders**, by picker or drag and drop. The receiver accepts or declines before any bytes are sent.
 - **Pause, resume or cancel** from either side. If the connection drops, pair again and the transfer continues where it stopped.
 - **Check integrity**: both sides compute a SHA-256 of each file, and the receiver is told if they differ.
-- **Compare a safety code**: six words derived from the encrypted connection. If both people see the same words, nobody is sitting in between.
+- **Compare a safety code**: six words derived from the encrypted connection. Compare them by phone or in person, not in the chat: if they match, nobody is sitting in between.
 - **Chat** over the same connection.
 - **Install it** as an app from the browser.
 
@@ -20,6 +20,7 @@ Limits:
 
 - Both tabs must stay open for the whole transfer. Reloading a page ends it for good.
 - Received files are written to disk as they arrive. If a browser supports neither the save dialog nor the streaming download, the file is held in memory, up to 500 MB.
+- A received folder keeps its subfolders in Chrome and Edge. Firefox and Safari save its files without the folder structure.
 - Automated tests run in Chrome and Firefox. Safari is not covered by them.
 - On strict networks a direct connection can fail unless the server has a TURN relay configured.
 
@@ -43,21 +44,21 @@ flowchart LR
 2. The server passes the WebRTC setup messages (offer, answer, network candidates) between the two, and tells them which STUN and TURN servers to use.
 3. Files and chat then travel over an encrypted WebRTC data channel, directly between the browsers, or through a TURN relay when no direct path exists.
 
-The signaling server never sees file contents, file names or chat messages, and there is no database. It does see who connects to whom, their IP addresses and the connection setup messages. A TURN relay forwards only encrypted data.
+The signaling server never sees file contents, file names or chat messages, and there is no database. It does see who connects to whom, their IP addresses and the connection setup messages. A TURN relay forwards only encrypted data. As with any direct connection, the other person's browser can see your IP address, and so can the STUN server, which is Google's public one.
 
 ## Performance
 
-Median speed with the receiver writing to disk, and the receiver's extra memory over idle:
+Median speed, and the receiver's extra memory over idle (worst run):
 
 | File | Speed, v0.1 | Speed now | Memory, v0.1 | Memory now |
 |---|---|---|---|---|
-| 10 MB | 6.1 MB/s | 12.5 MB/s | | |
-| 100 MB | 6.7 MB/s | 15.1 MB/s | | |
-| 500 MB | not measured | 16.1 MB/s | | |
-| 1 GB | | | 1 379 MiB | 98 MiB |
-| 4 GB | | | not measured | 163 MiB |
+| 10 MB | 6.1 MB/s | 12.5 MB/s | 181 MiB | 175 MiB |
+| 100 MB | 6.7 MB/s | 15.1 MB/s | 343 MiB | 232 MiB |
+| 500 MB | not measured | 16.1 MB/s | not measured | 316 MiB |
+| 1 GB, not saved to disk | | | 1 379 MiB | 98 MiB |
+| 4 GB, not saved to disk | | | not measured | 163 MiB |
 
-How this was measured: two headless Chrome browsers on one machine (Apple M2, 8 GB RAM), so real networks will be slower. "v0.1" kept files in memory, so its speed is not a like-for-like comparison. The memory runs hash the received bytes and store nothing, and 1 GB and 4 GB were run once each. "Now" means after the transfer engine rewrite. Full tables, commands and caveats: [docs/Benchmarks.md](docs/Benchmarks.md#after-phase-1).
+How this was measured: two headless Chrome browsers on one machine (Apple M2, 8 GB RAM), so real networks will be slower. "v0.1" kept files in memory, so the comparison is not like for like. In the runs up to 500 MB the receiver writes to disk, and memory still grows with file size. The 1 GB and 4 GB runs only hash the received bytes, use less memory for that reason, and were run once each. "Now" means after the transfer engine rewrite. Full tables, commands and caveats: [docs/Benchmarks.md](docs/Benchmarks.md#after-phase-1).
 
 ## Run it yourself
 
@@ -132,4 +133,4 @@ Issues and pull requests are welcome. Branch from `main`, keep one change per pu
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE) for Zippy's own code. The UI components copied from shadcn/ui, Aceternity UI and others keep their own terms: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
