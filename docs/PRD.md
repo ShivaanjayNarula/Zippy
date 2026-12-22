@@ -112,7 +112,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | FR-21 | Receiver accepts or declines each file (or a whole batch) before any bytes are sent, and picks a save location where the browser allows | — | ✅ 1.3 |
 | FR-22 | Receiver writes to disk as data arrives; memory stays roughly constant for multi-GB files | FR-11 save step | ✅ 1.3 (bounded in Chrome; Firefox multi-GB open in [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21)) |
 | FR-23 | Both sides compute SHA-256; receiver shows "verified ✓" or an error | — | ✅ 1.4 |
-| FR-24 | Peers use STUN, plus TURN as a fallback with credentials from the server; both sides use the same config | — | ✅ 1.5 (static TURN credentials from env; short-lived with 4.4) |
+| FR-24 | Peers use STUN, plus TURN as a fallback with credentials from the server; both sides use the same config | — | ✅ 1.5 (static TURN credentials from env); ✅ 4.4 (short-lived credentials with `TURN_SECRET`) |
 | FR-25 | Signaling errors (unknown peer, bad input, rate limit) reach the user within 1 s; a request the callee ignores times out after ~30 s | — | ✅ 2.4; rate limit ✅ 2.5 |
 | FR-26 | Several files or a folder can be queued; each has its own progress and verification | FR-8 | ✅ 3.1 A and B |
 | FR-27 | Pause, resume and cancel from either side; resume from the last confirmed byte after a dropped connection while both tabs stay open | — | 3.2 A and B done |
@@ -205,4 +205,4 @@ Landing "/" ──"Start sharing files"──► /share
 | v0.2 | 1.1–1.4 (done; 1.6 not needed per the 1.2 benchmark gate), Firefox E2E (4.2 B), benchmark after (4.5 B) | Faster transfers, multi-GB files, "verified ✓" |
 | v0.3 | Server in TypeScript (2.1), origin allowlist incl. WebSockets (2.3), ICE + trickle (1.5), 2.2, 2.4 (done), 2.5–2.8, server tests (4.1 B), bundle and render performance (5.6), early server wake-up (5.7) | Cross-network connections, clear error messages, a safer server |
 | v0.4 | Phase 3 (3.1–3.9) | Multi-file and folder queue, pause/resume, room codes, speed and ETA, decline/busy, safety code, keep-alive, installable app |
-| v1.0 | docker compose (4.4), README rewrite (5.3) | Public-ready project with demo, diagram and benchmarks |
+| v1.0 | docker compose (4.4, done), README rewrite (5.3) | Public-ready project with demo, diagram and benchmarks |

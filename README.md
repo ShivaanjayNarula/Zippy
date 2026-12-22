@@ -42,7 +42,7 @@ Full tables, caveats and raw data: [docs/Benchmarks.md](docs/Benchmarks.md).
 
 ## Getting Started
 
-To get started with z1ppie, follow these steps:
+To get started with z1ppie, follow these steps. For the whole local stack (client, server and TURN relay) in one step, run `docker compose up` from the repo root; settings are in [.env.example](.env.example).
 
 ### Prerequisites
 

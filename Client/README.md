@@ -55,6 +55,8 @@ Make sure you have the following installed:
 
 5. Open [http://localhost:3000](http://localhost:3000) in your browser to see the application in action.
 
+   > To run the client, server and TURN relay together, use `docker compose up` from the repo root (see [.env.example](../.env.example)).
+
 ## Usage
   > Note that both the peers should be on the same network to communicate.
 - Navigate to the home page and click on "Start sharing" to begin.

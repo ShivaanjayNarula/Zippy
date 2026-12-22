@@ -23,20 +23,20 @@ Payload types are in [API.md](./API.md).
 
 | Event | Direction | Emitted in | Handled in | Used by client? |
 |---|---|---|---|---|
-| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:196](../Client/app/ShareCard.tsx#L198) | ✅ |
-| `details` | C → S | [ShareCard.tsx:153](../Client/app/ShareCard.tsx#L155) | [server.ts:121](../Server/src/server.ts#L121) | ✅ |
-| `registered` (3.4) | S → C | [server.ts:174](../Server/src/server.ts#L174) | [ShareCard.tsx:376](../Client/app/ShareCard.tsx#L378) | ✅ 3.4 |
-| `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:383](../Client/app/ShareCard.tsx#L385) | [server.ts:76](../Server/src/server.ts#L76) | ✅ |
-| `signal` | C → S | [ShareCard.tsx:415](../Client/app/ShareCard.tsx#L417) | [server.ts:151](../Server/src/server.ts#L151) | ✅ |
-| `signal` | S → C | [server.ts:153](../Server/src/server.ts#L153) | [ShareCard.tsx:158](../Client/app/ShareCard.tsx#L160) | ✅ |
-| `decline` | C → S | [ShareCard.tsx:164](../Client/app/ShareCard.tsx#L166) (`busy`), [ShareCard.tsx:474](../Client/app/ShareCard.tsx#L485) (`declined`) | [server.ts:157](../Server/src/server.ts#L157) | ✅ 3.9 |
-| `declined` | S → C | [server.ts:159](../Server/src/server.ts#L159) | [ShareCard.tsx:198](../Client/app/ShareCard.tsx#L200) | ✅ 3.9 |
-| `error` | S → C | [server.ts:66](../Server/src/server.ts#L66), [server.ts:88](../Server/src/server.ts#L88) | [ShareCard.tsx:188](../Client/app/ShareCard.tsx#L190) | ✅ |
-| `send-signal` | C → S (old name) | not sent by the current client | [server.ts:157](../Server/src/server.ts#L157) | Relay only, one release |
-| `signaling` | S → C (old name) | [server.ts:159](../Server/src/server.ts#L159) | not listened to | Relay only, one release |
-| `accept-signal` | C → S (old name) | not sent by the current client | [server.ts:162](../Server/src/server.ts#L162) | Relay only, one release |
-| `callAccepted` | S → C (old name) | [server.ts:164](../Server/src/server.ts#L164) | not listened to | Relay only, one release |
-| `disconnect` | built-in, server | socket.io | [server.ts:167](../Server/src/server.ts#L167) | ✅ |
+| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:198](../Client/app/ShareCard.tsx#L198) | ✅ |
+| `details` | C → S | [ShareCard.tsx:155](../Client/app/ShareCard.tsx#L155) | [server.ts:146](../Server/src/server.ts#L146) | ✅ |
+| `registered` (3.4) | S → C | [server.ts:176](../Server/src/server.ts#L176) | [ShareCard.tsx:378](../Client/app/ShareCard.tsx#L378) | ✅ 3.4 |
+| `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:717](../Client/app/ShareCard.tsx#L717) | [server.ts:80](../Server/src/server.ts#L80) | ✅ |
+| `signal` | C → S | [ShareCard.tsx:417](../Client/app/ShareCard.tsx#L417) | [server.ts:179](../Server/src/server.ts#L179) | ✅ |
+| `signal` | S → C | [server.ts:181](../Server/src/server.ts#L181) | [ShareCard.tsx:160](../Client/app/ShareCard.tsx#L160) | ✅ |
+| `decline` | C → S | [ShareCard.tsx:166](../Client/app/ShareCard.tsx#L166) (`busy`), [ShareCard.tsx:485](../Client/app/ShareCard.tsx#L485) (`declined`) | [server.ts:185](../Server/src/server.ts#L185) | ✅ 3.9 |
+| `declined` | S → C | [server.ts:187](../Server/src/server.ts#L187) | [ShareCard.tsx:200](../Client/app/ShareCard.tsx#L200) | ✅ 3.9 |
+| `error` | S → C | [server.ts:71](../Server/src/server.ts#L71), [server.ts:95](../Server/src/server.ts#L95) | [ShareCard.tsx:190](../Client/app/ShareCard.tsx#L190) | ✅ |
+| `send-signal` | C → S (old name) | not sent by the current client | [server.ts:191](../Server/src/server.ts#L191) | Relay only, one release |
+| `signaling` | S → C (old name) | [server.ts:193](../Server/src/server.ts#L193) | not listened to | Relay only, one release |
+| `accept-signal` | C → S (old name) | not sent by the current client | [server.ts:196](../Server/src/server.ts#L196) | Relay only, one release |
+| `callAccepted` | S → C (old name) | [server.ts:198](../Server/src/server.ts#L198) | not listened to | Relay only, one release |
+| `disconnect` | built-in, server | socket.io | [server.ts:201](../Server/src/server.ts#L201) | ✅ |
 
 ### Server-side effects
 
@@ -44,7 +44,7 @@ Payload types are in [API.md](./API.md).
 |---|---|---|---|
 | `details` | `uniqueIdMap`, `secretMap` (takeover check), `codes` | `userIdMap[socket.id] = uniqueId`, `uniqueIdMap[uniqueId] = socket.id`, `secretMap[uniqueId] = secret` (if sent); the socket's previous token and secret are deleted first, and its previous code is released; a room code is issued for the token (`codes`, 3.4) | `registered {code}` to the sender (3.4); `error` `TOKEN_TAKEN` or `INVALID_PAYLOAD` to the sender when refused; `RATE_LIMITED` over the per-socket bucket (2.5) |
 | `connection` (2.5) | `socketsPerIp[ip]` | `socketsPerIp[ip]` +1 after the cap check; the per-socket token bucket and drop counter are created | `error` `RATE_LIMITED` with `event: "connection"` and disconnect when the address already has 50 live sockets (the `ip` is the first `X-Forwarded-For` entry when `TRUST_PROXY=1`, else the socket address) |
-| `ice-servers` | the ICE config from `config.ts` (STUN, plus TURN from env) | per-socket call counter (fixed 60 s window, limit 10) | ack `{ iceServers, ttl }` to the sender; STUN only over the limit |
+| `ice-servers` | the ICE config from `config.ts` (STUN, plus TURN: static from env, or with `TURN_SECRET` a fresh short-lived credential per reply) | per-socket call counter (fixed 60 s window, limit 10) | ack `{ iceServers, ttl }` to the sender (`ttl` is the TURN credential's lifetime with `TURN_SECRET`); STUN only over the limit |
 | `signal` | `userIdMap[socket.id]` (sender), `uniqueIdMap[to]`, or `codes` when `to` is a code (3.4) | the per-socket token bucket (100 events, refilled 20/s) and drop counter; a failed code lookup counts toward the per-address window (3.4) | `signal {from, data}` → target socket (every message, in order; `from` is the sender's code, or its token when `to` was a token); `error` to the sender on bad input, an unused or expired code (`PEER_NOT_FOUND`, `CODE_EXPIRED`), or a rate-limited lookup; over the bucket the event is dropped, one `error` `RATE_LIMITED` per streak, disconnect after 50 drops in a row (2.5) |
 | `decline` (3.9) | `userIdMap[socket.id]` (sender), `uniqueIdMap[to]`, or `codes` when `to` is a code (3.4) | the same token bucket and drop counter as `signal`, and the same per-address failed-lookup window | `declined {from, reason}` → target socket (`from` mirrors the form of the sender's `to`, 3.4); `error` `INVALID_PAYLOAD` to the sender on bad input or a `reason` other than `declined` or `busy`; an offline `to`, an unused or expired code is dropped silently; over the bucket as for `signal` |
 | `send-signal`, `accept-signal` (old names) | same as `signal` | the same bucket | `signaling` / `callAccepted` → target socket, same checks and errors; one release |
