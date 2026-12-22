@@ -1,0 +1,57 @@
+# Local setup: docker compose up (settings in .env, see .env.example)
+services:
+  client:
+    build:
+      context: .
+      dockerfile: Client/Dockerfile
+      args:
+        NEXT_PUBLIC_SOCKET_SERVER_URL: http://localhost:${SERVER_PORT:-8000}
+    ports:
+      - "${CLIENT_PORT:-3000}:3000"
+
+  server:
+    build:
+      context: .
+      dockerfile: Server/Dockerfile
+    environment:
+      PORT: "8000"
+      CORS_ORIGINS: http://localhost:${CLIENT_PORT:-3000}
+      TURN_URLS: turn:${TURN_EXTERNAL_IP:-127.0.0.1}:3478?transport=udp,turn:${TURN_EXTERNAL_IP:-127.0.0.1}:3478?transport=tcp
+      TURN_SECRET: ${TURN_SECRET:-change-me-local-only}
+      TURN_CREDENTIAL_TTL_S: ${TURN_CREDENTIAL_TTL_S:-}
+    ports:
+      - "${SERVER_PORT:-8000}:8000"
+
+  coturn:
+    image: coturn/coturn:4.19.2-alpine
+    # Peers in private ranges are refused, except coturn itself: two relayed peers meet at its container
+    # address (coturn translates external-ip to it). The image's entrypoint expands $(hostname -i).
+    command:
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET:-change-me-local-only}
+      - --realm=zippy.local
+      - --external-ip=${TURN_EXTERNAL_IP:-127.0.0.1}
+      - --listening-port=3478
+      - --min-port=49160
+      - --max-port=49200
+      - --fingerprint
+      - --no-tls
+      - --no-tcp-relay
+      - --no-multicast-peers
+      - --allowed-peer-ip=$$(hostname -i)
+      - --denied-peer-ip=0.0.0.0-0.255.255.255
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=100.64.0.0-100.127.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+      - --denied-peer-ip=169.254.0.0-169.254.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --denied-peer-ip=::1
+      - --denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      - --denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      - --log-file=stdout
+    # Bound to the advertised address only, so the default secret is not usable from the network
+    ports:
+      - "${TURN_EXTERNAL_IP:-127.0.0.1}:3478:3478/udp"
+      - "${TURN_EXTERNAL_IP:-127.0.0.1}:3478:3478/tcp"
+      - "${TURN_EXTERNAL_IP:-127.0.0.1}:49160-49200:49160-49200/udp"

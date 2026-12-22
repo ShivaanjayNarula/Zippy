@@ -133,6 +133,10 @@ jobs:
         run: docker build -f Server/Dockerfile .
         working-directory: .
 
+      - name: Docker compose config and build
+        run: docker compose config -q && docker compose build
+        working-directory: .
+
   guards:
     name: Guards (unused code, duplication, links)
     runs-on: ubuntu-latest

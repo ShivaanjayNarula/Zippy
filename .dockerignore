@@ -3,7 +3,9 @@
 **/.next
 **/.env*
 .git
-Client
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
 docs
 graphify-out
 progress
