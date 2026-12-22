@@ -1,136 +1,136 @@
 # Zippy
 
-Zippy is a peer to peer file sharing application built with Next.js, allowing users to share files quickly and efficiently. The application leverages WebRTC for real-time communication and socket.io for signaling, providing a seamless user experience.
+Send files straight from one browser to another, with no account and no upload to a file server.
 
-## Features
+**Live demo: <https://zippy-iota.vercel.app>** (the signaling server runs on a free plan, so the first connection after a quiet spell can take a while).
 
-- **P2P File Sharing**: Share files directly between users without the need for a central server.
-- **Real-time Chat**: Communicate with peers while sharing files.
-- **Responsive Design**: Works on various devices and screen sizes.
-- **Easy to Use**: Intuitive interface for quick file sharing.
+![Two Zippy windows side by side. The sender types the receiver's room code and connects, the receiver accepts, then accepts holiday-video.mp4; progress bars fill on both sides and both end with "verified".](docs/assets/demo.gif)
+
+## What it does
+
+- **Pair two browsers** with a short room code (`ZIP-XXXX`), a share link or a QR code. The other side has to accept before anything connects.
+- **Send files and folders**, by picker or drag and drop. The receiver accepts or declines before any bytes are sent.
+- **Pause, resume or cancel** from either side. If the connection drops, pair again and the transfer continues where it stopped.
+- **Check integrity**: both sides compute a SHA-256 of each file, and the receiver is told if they differ.
+- **Compare a safety code**: six words derived from the encrypted connection. Compare them by phone or in person, not in the chat: if they match, nobody is sitting in between.
+- **Chat** over the same connection.
+- **Install it** as an app from the browser.
+
+Limits:
+
+- Both tabs must stay open for the whole transfer. Reloading a page ends it for good.
+- Received files are written to disk as they arrive. If a browser supports neither the save dialog nor the streaming download, the file is held in memory, up to 500 MB.
+- A received folder keeps its subfolders in Chrome and Edge. Firefox and Safari save its files without the folder structure.
+- Automated tests run in Chrome and Firefox. Safari is not covered by them.
+- On strict networks a direct connection can fail unless the server has a TURN relay configured.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["Sender's browser"]
+    B["Receiver's browser"]
+    S["Signaling server<br/>(Socket.io)"]
+    T["TURN relay<br/>(fallback)"]
+
+    A <-- "connection setup" --> S
+    S <-- "connection setup" --> B
+    A <== "files and chat, direct (WebRTC)" ==> B
+    A <-. "if no direct path" .-> T
+    T <-. "if no direct path" .-> B
+```
+
+1. Each browser registers with the signaling server and gets a room code.
+2. The server passes the WebRTC setup messages (offer, answer, network candidates) between the two, and tells them which STUN and TURN servers to use.
+3. Files and chat then travel over an encrypted WebRTC data channel, directly between the browsers, or through a TURN relay when no direct path exists.
+
+The signaling server never sees file contents, file names or chat messages, and there is no database. It does see who connects to whom, their IP addresses and the connection setup messages. A TURN relay forwards only encrypted data. As with any direct connection, the other person's browser can see your IP address, and so can the STUN server, which is Google's public one.
 
 ## Performance
 
-Before and after Phase 1 (the transfer engine rewrite), measured with the same harness on the same machine: Apple M2, 8 GB RAM, macOS (Darwin 24.6.0). Before: Chrome 158, Zippy v0.1 (`51562fa`). After: Chrome 159 (`172a4cd`). Both are two headless browsers on one machine, paired through the real signaling server.
+Median speed, and the receiver's extra memory over idle (worst run):
 
-Speed, median MB/s:
+| File | Speed, v0.1 | Speed now | Memory, v0.1 | Memory now |
+|---|---|---|---|---|
+| 10 MB | 6.1 MB/s | 12.5 MB/s | 181 MiB | 175 MiB |
+| 100 MB | 6.7 MB/s | 15.1 MB/s | 343 MiB | 232 MiB |
+| 500 MB | not measured | 16.1 MB/s | not measured | 316 MiB |
+| 1 GB, not saved to disk | | | 1 379 MiB | 98 MiB |
+| 4 GB, not saved to disk | | | not measured | 163 MiB |
 
-| File | Before (v0.1) | After Phase 1 | Change |
-|---|---|---|---|
-| 10 MB | 6.1 | 12.5 | about 2× |
-| 100 MB | 6.7 | 15.1 | about 2.3× |
-| 500 MB | not measured | 16.1 | |
+How this was measured: two headless Chrome browsers on one machine (Apple M2, 8 GB RAM), so real networks will be slower. "v0.1" kept files in memory, so the comparison is not like for like. In the runs up to 500 MB the receiver writes to disk, and memory still grows with file size. The 1 GB and 4 GB runs only hash the received bytes, use less memory for that reason, and were run once each. "Now" means after the transfer engine rewrite. Full tables, commands and caveats: [docs/Benchmarks.md](docs/Benchmarks.md#after-phase-1).
 
-Receiver peak memory (extra RAM over idle, worst run):
-
-| File | Before (v0.1) | After Phase 1 | Change |
-|---|---|---|---|
-| 1 GB | 1 379 MiB | 98 MiB | about 14× less |
-| 4 GB | not measured | 163 MiB | |
-
-- **Speed** is measured in save mode: the receiver writes the file to disk. v0.1 kept the file in memory, so its speed is not a like-for-like comparison.
-- **Memory** is measured in hash mode: the receiver hashes the bytes and stores nothing, so the numbers show the transfer engine alone. Hash-mode speed is capped at about 10 MB/s by the test stub, so only its memory is compared.
-
-Reproduce from `Client/` (needs Google Chrome; about 22 minutes on an M2):
+## Run it yourself
 
 ```bash
-BENCH_SAVE_MODE=save BENCH_SIZES=10,100,500 BENCH_RUNS=3 BENCH_LABEL=after-phase-1-save npm run bench
-BENCH_SIZES=1024,4096 BENCH_RUNS=1 BENCH_LABEL=after-phase-1 npm run bench
+git clone https://github.com/ShivaanjayNarula/Zippy.git
+cd Zippy
 ```
 
-Full tables, caveats and raw data: [docs/Benchmarks.md](docs/Benchmarks.md).
+### With Docker Compose
 
-## Getting Started
+Starts the client, the signaling server and a TURN relay:
 
-To get started with z1ppie, follow these steps. For the whole local stack (client, server and TURN relay) in one step, run `docker compose up` from the repo root; settings are in [.env.example](.env.example).
+```bash
+docker compose up
+```
 
-### Prerequisites
+Then open <http://localhost:3000/share> in two windows. The defaults are for this machine only. To change ports, the TURN secret or the relay address, copy [`.env.example`](.env.example) to `.env`, edit it, and run `docker compose up --build` (the client has the server's address built in).
 
-Make sure you have the following installed:
+### Without Docker
 
-- Node.js 22 or later (24 LTS recommended)
-- npm (v6 or later) or Yarn
+You need Node.js 24 (22.12 or a later 22.x also works).
 
-# Zippy-Client
+Terminal 1, the server on port 8000:
 
-### Installation
+```bash
+cd Server
+npm ci
+npm run dev
+```
 
-1. Clone the repository:
+Terminal 2, the client on port 3000:
 
-   ```bash
-   git clone https://github.com/ShivaanjayNarula/Zippy.git
-   cd client
-   ```
+```bash
+cd Client
+npm ci
+echo "NEXT_PUBLIC_SOCKET_SERVER_URL=http://localhost:8000" > .env
+npm run dev
+```
 
-2. Install the dependencies:
+Then open <http://localhost:3000/share> in two windows.
 
-   ```bash
-   npm install
-   # or
-   yarn install
-   ```
+The server URL in `.env` must start with `http://` or `https://`, or the build fails. Server settings (all optional) are listed in [Server/README.md](Server/README.md#configuration).
 
-3. Set up your environment variables. Create a `.env` file in the root directory and add your socket server URL:
+## Tests
 
-   ```
-   NEXT_PUBLIC_SOCKET_SERVER_URL=your_socket_server_url
-   ```
-   > You can use http://localhost:8000 as the socket server url for a local environment.
+```bash
+# in Client/
+npm run lint
+npm run typecheck
+npm test               # unit tests
+npm run build
+npx playwright install firefox   # once
+npm run e2e            # end-to-end tests; needs Google Chrome
+npm run bench          # transfer benchmark; needs Google Chrome
 
-4. Run the development server:
+# in Server/
+npm run typecheck && npm run build && npm test
+```
 
-   ```bash
-   npm run dev
-   # or
-   yarn dev
-   ```
+## Project layout
 
-5. Open [http://localhost:3000](http://localhost:3000) in your browser to see the application in action.
-
-# Zippy-Server
-
-### Installation
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/ShivaanjayNarula/zippy.git
-   cd server
-   ```
-
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-
-3. Build and start the server:
-   ```bash
-   npm run build
-   npm start
-   ```
-
-4. 5. Open [http://localhost:8000](http://localhost:8000) in your browser to see the application in action.
-
-## Usage
-  > Note that both the peers should be on the same network to communicate.
-- Navigate to the home page and click on "Start sharing" to begin.
-- Enter the peer's code (or token) to connect and start sharing files.
-- Use the chat feature to communicate with your peers during the file transfer.
-
-## Technologies Used
-
-- **Next.js**: A React framework for building server-rendered applications.
-- **WebRTC**: For real-time peer-to-peer communication.
-- **Socket.io**: For signaling and real-time event handling.
-- **React**: A JavaScript library for building user interfaces.
-- **Tailwind CSS**: For styling the application.
-- **Aceternity & Shadcn**: For beautiful components.
+| Path | Contents |
+|---|---|
+| [`Client/`](Client) | Next.js and React web app |
+| [`Server/`](Server) | Express and Socket.io signaling server |
+| [`shared/`](shared) | Event names and payload types used by both |
+| [`docs/`](docs) | [Architecture](docs/Architecture.md), [API](docs/API.md), [events](docs/Events.md), [decisions](docs/Technical_Decisions.md), [state](docs/Database.md), [requirements](docs/PRD.md), [roadmap](docs/ROADMAP.md), [benchmarks](docs/Benchmarks.md) |
 
 ## Contributing
 
-Contributions are welcome! If you have suggestions for improvements or new features, feel free to open an issue or submit a pull request.
+Issues and pull requests are welcome. Branch from `main`, keep one change per pull request, run the tests above, and update the matching page in `docs/` when behaviour changes.
 
-1. Fork the repository.
-2. Create a new branch (`git checkout -b feature/YourFeature`).
-3. Make your changes and commit them (`git commit -m 'Add some feature'`).
-4. Push to the branch (`git push origin feature/YourFeature`).
-5. Open a pull request.
+## Licence
+
+[MIT](LICENSE) for Zippy's own code. The UI components copied from shadcn/ui, Aceternity UI and others keep their own terms: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
