@@ -186,7 +186,7 @@ Landing "/" ──"Start sharing files"──► /share
 | R2 | Large files crash low-memory mobile browsers | Mitigated in 1.3: files stream to disk; the in-memory fallback is capped at 500 MB |
 | R3 | Share links hard-coded `zippy-two.vercel.app`, which is no longer active (the live client is `zippy-iota.vercel.app`) | Fixed in B15 ([#93](https://github.com/ShivaanjayNarula/Zippy/issues/93)): links use `zippy-iota.vercel.app`. CORS part done in 2.3: `CORS_ORIGINS` lists the allowed origins. ✅ 3.3 builds links from `window.location.origin` |
 | Q1 | Should tokens persist across reloads? | Better for repeat pairs, but tokens become linkable |
-| Q2 | Is "same network only" the intended positioning, or a TURN workaround? | Affects marketing copy and infrastructure spend |
+| Q2 | Is "same network only" the intended positioning, or a TURN workaround? | ✅ Answered: a workaround. TURN (1.5) connects different networks, so the app no longer says it (B18, [#125](https://github.com/ShivaanjayNarula/Zippy/issues/125)) |
 | Q3 | Should a receiver be able to auto-accept from a known peer? | Convenience vs consent |
 | R4 | File System Access API is Chromium-only | Firefox and Safari use our own same-origin download service worker ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)); Firefox is measured, Safari is not checked yet |
 | R5 | TURN relaying costs bandwidth | Track how many sessions relay ([§7](#7-success-metrics)); cap or rate-limit if costs grow |

@@ -144,7 +144,7 @@ sequenceDiagram
                 R-->>S: 0x01 {type:"ack", fileId, bytes: size}
                 R-->>S: 0x01 {type:"file-verified", fileId, ok: true}
                 Note over R: progress 100%, "Received · verified ✓", toast "File received successfully"
-                Note over S: toast "Sended file successfully", "Sent · verified ✓"
+                Note over S: toast "File sent", "Sent · verified ✓"
             else digest differs
                 R->>D: abort() (partial file removed)
                 R-->>S: 0x01 {type:"file-verified", fileId, ok: false}
@@ -172,7 +172,7 @@ sequenceDiagram
 
 Sender-side handling of the receiver's replies (`handleFrame`): `file-accept` starts the data loop, `file-reject` stops it (toast "<partner> declined the file" before data, "<partner> stopped the transfer" during), and `ack` raises the acknowledged count that the sender waits on. `file-verified` sets the result the sender waits on: `ok: true` gives the success toast and "Sent · verified ✓", `ok: false` gives "<partner> received a damaged file".
 
-Sender-side UI events during upload: `fileSending` is true from the offer until the transfer ends; `awaitingAccept` shows "Waiting for <partner> to accept…" until `file-accept` or `file-reject`; `uploadProgress` is updated per data frame and set to 100 once `file-verified` arrives with `ok: true`, then the "Sended file successfully" toast follows (single files only).
+Sender-side UI events during upload: `fileSending` is true from the offer until the transfer ends; `awaitingAccept` shows "Waiting for <partner> to accept…" until `file-accept` or `file-reject`; `uploadProgress` is updated per data frame and set to 100 once `file-verified` arrives with `ok: true`, then the "File sent" toast follows (single files only).
 
 Batches (3.1 A): the sender's queue (`runQueue` in `lib/transfer/batch.ts`) sends one file at a time and keeps a status per file (queued, sending, verified, failed) for the list under the card. A declined first file, or a lost connection, marks the rest failed. When every file is verified the sender shows "Sent N files successfully". The receiver's batch card (`BatchDownload`) shows "Receiving i of N: name" with the progress bar, then the summary "N received, verified ✓", or "X of N received, K failed". Those are text in the card, not toasts; each received file still shows "File received successfully".
 
@@ -260,7 +260,7 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 | The other side runs a different version of Zippy. Please reload the page. | error | `hello` with `v` ≠ 6; connection ended |
 | You cancelled the transfer | success | Either side's Cancel button (3.2 A); the file and the rest of the batch stop |
 | <id> cancelled the transfer | error | Peer's `cancel` (3.2 A) |
-| Sent N files successfully | success | Sender: every file of a batch verified (single files use "Sended file successfully") |
+| Sent N files successfully | success | Sender: every file of a batch verified (single files use "File sent") |
 | File transfer was incomplete | error | `file-end` arrives with fewer bytes than the offer; sink aborted, partial file removed |
 | The file arrived damaged and was deleted | error | Receiver: digest ≠ `sha256` at `file-end`; sink aborted (file removed), `file-verified` with `ok: false` sent |
 | Could not verify the file | error | Receiver: the hash worker fails at `file-end`; sink aborted, `file-reject` sent |
@@ -270,7 +270,7 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 | <id> stopped the transfer | error | Sender: `file-reject` during the data frames |
 | <id> received a damaged file | error | Sender: `file-verified` with `ok: false` |
 | Could not read the file | error | Sender's file read or hash fails mid-send (1.2, 1.4); sending stops, state resets so the user can retry |
-| Sended file successfully | success | `file-verified` with `ok: true` received: the receiver has closed the file and checked its hash |
+| File sent | success | `file-verified` with `ok: true` received: the receiver has closed the file and checked its hash |
 | File received successfully | success | `file-end` digest matched; sink closed |
 
 ---

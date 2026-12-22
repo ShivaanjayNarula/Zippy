@@ -88,7 +88,7 @@ const Home = () => {
       ) : (
         <TypewriterEffectSmooth words={words} />
       )}
-      A P2P file sharing app over the same network.
+      Peer-to-peer file sharing, straight from browser to browser.
       <div className="mt-8 gap-3 flex justify-center z-10">
         <Link href="/share">
           <EyeCatchingButton_v1>Start sharing files</EyeCatchingButton_v1>
