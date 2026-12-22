@@ -1,7 +1,7 @@
 # Graph Report - Zippy  (2026-12-22)
 
 ## Corpus Check
-- 167 files · ~108,932 words
+- 167 files · ~108,918 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 12 file(s) not represented in the graph (top: (none) 8, .example 2, .ico 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 290,805 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `3628841e`
+- Built from commit: `b30ef566`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -116,14 +116,14 @@
 ## Surprising Connections (you probably didn't know these)
 - `Zippy-Client README` --semantically_similar_to--> `Zippy README (P2P file sharing app)`  [INFERRED] [semantically similar]
   Client/README.md → README.md
-- `/graphify skill trigger` --semantically_similar_to--> `graphify usage rule`  [INFERRED] [semantically similar]
-  .claude/CLAUDE.md → CLAUDE.md
 - `Simplicity first` --semantically_similar_to--> `Engineering principles: no duplication, optimised by default`  [INFERRED] [semantically similar]
   .claude/skills/karpathy-guidelines/SKILL.md → CLAUDE.md
+- `/graphify skill trigger` --semantically_similar_to--> `graphify usage rule`  [INFERRED] [semantically similar]
+  .claude/CLAUDE.md → CLAUDE.md
 - `API Reference doc` --references--> `Zippy Backend Server README`  [EXTRACTED]
   docs/API.md → Server/README.md
-- `Zippy Backend Server README` --conceptually_related_to--> `Socket.io signaling server`  [INFERRED]
-  Server/README.md → CLAUDE.md
+- `Findings F1-F25 (doc/code inconsistencies)` --conceptually_related_to--> `docs/ as source of truth`  [INFERRED]
+  docs/superpowers/plans/2026-12-07-roadmap-revision.md → CLAUDE.md
 
 ## Import Cycles
 - None detected.
@@ -414,16 +414,16 @@ Nodes (5): CLIENT_PORT, e2eProject, SERVER_PORT, firefoxLaunchOptions, webrtcLau
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `@playwright/test` connect `@playwright/test` to `smoke.spec.ts`, `Client/package.json`, `Client Dev Tooling`, `batch.spec.ts`, `turn.spec.ts`, `resume.spec.ts`, `transfer.bench.ts`, `playwright.config.ts`?**
-  _High betweenness centrality (0.122) - this node is a cross-community bridge._
+  _High betweenness centrality (0.103) - this node is a cross-community bridge._
 - **What connects `UX flow: landing, share, pair, transfer`, `2.8 Security headers`, `B6 Download before file complete` to the rest of the system?**
   _69 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `compilerOptions` be split into smaller, more focused modules?**
   _Cohesion score 0.13333333333333333 - nodes in this community are weakly interconnected._
 - **Why does `react` connect `react` to `ShareLink.tsx`, `app/page.tsx`, `ref_vitest`, `ShareCard.tsx`, `Client/package.json`, `Button`, `react`, `layout.tsx`?**
-  _High betweenness centrality (0.058) - this node is a cross-community bridge._
+  _High betweenness centrality (0.057) - this node is a cross-community bridge._
 - **Should `Server/package.json` be split into smaller, more focused modules?**
   _Cohesion score 0.06219512195121951 - nodes in this community are weakly interconnected._
 - **Why does `SharePage` connect `SharePage` to `@playwright/test`, `smoke.spec.ts`, `batch.spec.ts`, `turn.spec.ts`, `resume.spec.ts`, `transfer.bench.ts`, `runOnce`?**
-  _High betweenness centrality (0.043) - this node is a cross-community bridge._
+  _High betweenness centrality (0.038) - this node is a cross-community bridge._
 - **Should `Client/package.json` be split into smaller, more focused modules?**
   _Cohesion score 0.0563265306122449 - nodes in this community are weakly interconnected._
