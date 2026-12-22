@@ -45,7 +45,10 @@ flowchart LR
 
 ```
 Zippy/
-├── README.md                   Project README (still says "z1ppie" / Node 14; rewrite in ROADMAP 5.3)
+├── README.md                   Project front page: demo, diagram, benchmarks, setup (5.3)
+├── LICENSE                     MIT licence for Zippy's own code (5.3)
+├── THIRD_PARTY_NOTICES.md      Notices for copied shadcn and Aceternity code (5.3)
+├── docs/assets/demo.gif        Transfer GIF used in the README (5.3)
 ├── CLAUDE.md                   Guide for Claude Code / contributors working in this repo
 ├── .github/workflows/ci.yml    CI: client lint, type-check, build; server install + syntax check
 ├── .gitignore                  Root ignore file (.DS_Store, .idea/, .env*, node_modules/ …)
@@ -366,7 +369,10 @@ Memory on both sides stays bounded by the buffers (a few MiB), not the file size
 
 ```
 Zippy/
-├── README.md                     rewritten: demo, diagram, benchmarks, GIF, setup (5.3)
+├── README.md                     demo, diagram, benchmarks, GIF, setup (5.3, done)
+├── LICENSE                       MIT licence for Zippy's own code (5.3)
+├── THIRD_PARTY_NOTICES.md        notices for copied third-party code (5.3)
+├── docs/assets/demo.gif          transfer GIF for the README (5.3)
 ├── CLAUDE.md
 ├── .gitignore                    root ignore file (5.1)
 ├── .nvmrc                        Node 24 LTS (5.4 B, done)

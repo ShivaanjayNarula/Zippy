@@ -205,4 +205,4 @@ Landing "/" ──"Start sharing files"──► /share
 | v0.2 | 1.1–1.4 (done; 1.6 not needed per the 1.2 benchmark gate), Firefox E2E (4.2 B), benchmark after (4.5 B) | Faster transfers, multi-GB files, "verified ✓" |
 | v0.3 | Server in TypeScript (2.1), origin allowlist incl. WebSockets (2.3), ICE + trickle (1.5), 2.2, 2.4 (done), 2.5–2.8, server tests (4.1 B), bundle and render performance (5.6), early server wake-up (5.7) | Cross-network connections, clear error messages, a safer server |
 | v0.4 | Phase 3 (3.1–3.9) | Multi-file and folder queue, pause/resume, room codes, speed and ETA, decline/busy, safety code, keep-alive, installable app |
-| v1.0 | docker compose (4.4, done), README rewrite (5.3) | Public-ready project with demo, diagram and benchmarks |
+| v1.0 | docker compose (4.4, done), README rewrite (5.3, done: demo, diagram, benchmarks) | Public-ready project with demo, diagram and benchmarks |
