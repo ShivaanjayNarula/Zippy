@@ -37,6 +37,7 @@ test("/share links the manifest and a 180px Apple touch icon, with no CSP violat
   await page.goto("/share");
 
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", /manifest\.webmanifest/);
+  await expect(page.locator('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute("content", "black");
   const apple = page.locator('link[rel="apple-touch-icon"]');
   await expect(apple).toHaveCount(1);
   expect(await pngSize(request, (await apple.getAttribute("href"))!)).toBe("180x180");

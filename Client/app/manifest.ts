@@ -1,10 +1,11 @@
 import type { MetadataRoute } from "next";
+import { APP_DESCRIPTION, APP_NAME } from "@/lib/appInfo";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Zippy",
-    short_name: "Zippy",
-    description: "P2P file sharing app.",
+    name: APP_NAME,
+    short_name: APP_NAME,
+    description: APP_DESCRIPTION,
     start_url: "/share",
     scope: "/",
     display: "standalone",
