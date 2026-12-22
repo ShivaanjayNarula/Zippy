@@ -16,6 +16,11 @@ export const metadata: Metadata = {
       url: "https://github.com/ShivaanjayNarula",
     },
   ],
+  appleWebApp: {
+    capable: true,
+    title: "Zippy",
+    statusBarStyle: "black-translucent",
+  },
 };
 
 export default function RootLayout({
