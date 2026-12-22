@@ -1,36 +1,16 @@
-# Zippy Backend Server
+# Zippy signaling server
 
-## Features
+Introduces two browsers so they can connect directly. It never receives file bytes and has no database. See the [root README](../README.md) for the whole app.
 
-- Real-time messaging
-- CORS enabled for specific origins
-- RESTful API endpoints
+## Run
 
-## Getting Started
+```bash
+npm ci
+npm run dev                  # http://localhost:8000, rebuilds on change
+npm run build && npm start   # production
+```
 
-### Prerequisites
-
-- Node.js
-- npm
-
-### Installation
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/ShivaanjayNarula/zippy.git
-   cd server
-   ```
-
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-
-3. Build and start the server:
-   ```bash
-   npm run build
-   npm start
-   ```
+Run `npm run build` before `npm test`: the server tests start `dist/`.
 
 ## Configuration
 
@@ -64,11 +44,7 @@ The server deploys from the repo root because it imports `shared/protocol.ts`. C
 
 Set `CORS_ORIGINS` before deploying a build that includes 2.3: the default only covers local dev, so without it the live client is refused.
 
-## Usage
-
-The server runs on `http://localhost:8000` by default. You can connect to it using your frontend application.
+## Health and shutdown
 
 - `GET /health` returns `200 {"status":"ok","uptime":<seconds>,"connections":<n>}`. Requests with no `Origin` (curl, Render) get 200; an unlisted `Origin` gets 403.
 - On `SIGTERM` or `SIGINT` the server closes its connections and exits 0 within 5 s (exit 1 if it can't). Browsers reconnect to the next server by themselves.
-
-Run `npm run build` before `npm test`: the server tests start `dist/`.
