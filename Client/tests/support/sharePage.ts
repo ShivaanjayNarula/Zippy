@@ -194,7 +194,7 @@ export class SharePage {
   }
 
   /** Either side: a toast with this text is shown. */
-  async expectToast(text: string, timeout = 30_000) {
+  async expectToast(text: string | RegExp, timeout = 30_000) {
     await expect(this.page.getByText(text)).toBeVisible({ timeout });
   }
 

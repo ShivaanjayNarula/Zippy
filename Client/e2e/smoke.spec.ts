@@ -9,6 +9,9 @@ import { corruptNextDataFrame, installFrameCorruptor } from "../tests/support/co
 import { cspViolation, installCspGuard } from "../tests/support/csp";
 import { clearSavedFiles, filesOnDisk, savedFiles, setPickerMode, sha256OfSavedFile, stubSavePicker, type PickerMode } from "../tests/support/savePicker";
 
+// Anchored: a plain string would match any text containing it, in any case.
+const SENT_TOAST = /^File sent$/;
+
 // B is the receiver in every test. A's picker is never used.
 type Peers = { a: SharePage; b: SharePage; pageErrors: string[] };
 
@@ -72,9 +75,16 @@ async function sendAndExpectSaved(sender: SharePage, receiver: SharePage, file: 
   await expectSavedMatches(receiver, file);
 }
 
+test("/share and the landing page describe the app (B18)", async ({ page }) => {
+  await page.goto("/share");
+  await expect(page.getByText("Send files straight to another browser.")).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByText("Peer-to-peer file sharing, straight from browser to browser.")).toBeVisible();
+});
+
 test("sends a 1 MB file intact", async ({ peers: { a, b } }) => {
   await sendAndExpectSaved(a, b, await randomFile(1));
-  await a.expectToast("Sended file successfully");
+  await a.expectToast(SENT_TOAST);
   await b.expectToast("File received successfully");
   const [save] = await savedFiles(b.page);
   expect(save).toMatchObject({ name: "zippy-1MB.bin", closed: true, aborted: false, removed: false });
@@ -99,7 +109,7 @@ async function sendAndExpectDownloaded(sender: SharePage, receiver: SharePage, f
   expect(await sha256OfStream(await download.createReadStream())).toBe(file.sha256);
   await receiver.waitUntilReceived(file.name);
   await expect.poll(() => receiver.receiveProgress()).toBe(100); // progress updates are throttled
-  await sender.expectToast("Sended file successfully");
+  await sender.expectToast(SENT_TOAST);
 }
 
 test("sends a 1 MB file intact through the service-worker download", { tag: "@firefox" }, async ({ swPeers: { a, b } }) => {
@@ -128,7 +138,7 @@ test("receiver write failure tells both sides and removes the file", async ({ fa
   await offerAndAccept(a, b, file);
   await b.expectToast("Could not save the file");
   await a.expectToast(`${await b.token()} stopped the transfer`);
-  await expect(a.page.getByText("Sended file successfully")).toHaveCount(0);
+  await expect(a.page.getByText("File sent")).toHaveCount(0);
   await expect.poll(() => savedFiles(b.page)).toEqual([expect.objectContaining({ aborted: true, removed: true, closed: false })]);
   expect(await filesOnDisk(b.page)).toEqual([]);
 });
@@ -138,9 +148,9 @@ test("sender reports success only after the receiver has saved the file (F1)", a
   await offerAndAccept(a, b, file);
   await expect.poll(() => b.receiveProgress()).toBe(100);
   expect(await b.isReceived(file.name)).toBe(false);
-  await expect(a.page.getByText("Sended file successfully")).toHaveCount(0);
+  await expect(a.page.getByText("File sent")).toHaveCount(0);
   await b.waitUntilReceived(file.name);
-  await a.expectToast("Sended file successfully");
+  await a.expectToast(SENT_TOAST);
 });
 
 async function startReceivingBig(sender: SharePage, receiver: SharePage) {
@@ -164,7 +174,7 @@ async function terminateMidReceive(a: SharePage, b: SharePage) {
 
 test("sends an empty file intact", async ({ peers: { a, b } }) => {
   await sendAndExpectSaved(a, b, await randomFile(0));
-  await a.expectToast("Sended file successfully");
+  await a.expectToast(SENT_TOAST);
 });
 
 test("sender waits until the receiver accepts", async ({ peers: { a, b } }) => {
@@ -313,7 +323,7 @@ test("terminate while the sender is mid-send stops it, next transfer works (1.2)
   await startReceivingBig(a, b);
   await b.terminate();
   await Promise.all([a.waitUntilDisconnected(), b.waitUntilDisconnected()]);
-  await expect(a.page.getByText("Sended file successfully")).toHaveCount(0);
+  await expect(a.page.getByText("File sent")).toHaveCount(0);
   await expect(a.page.getByText("Could not read the file")).toHaveCount(0);
   await pair(a, b);
   await sendAndExpectSaved(a, b, await randomFile(1));
@@ -371,7 +381,7 @@ async function sendCorruptedAndExpectDamage(a: SharePage, b: SharePage, file: Te
   await offerAndAccept(a, b, file);
   await b.expectToast("The file arrived damaged and was deleted");
   await a.expectToast(`${await b.token()} received a damaged file`);
-  await expect(a.page.getByText("Sended file successfully")).toHaveCount(0);
+  await expect(a.page.getByText("File sent")).toHaveCount(0);
   await expect(b.page.getByText("File received successfully")).toHaveCount(0);
   await expect(a.page.getByText(/verified ✓/)).toHaveCount(0);
   await expect(b.page.getByText(/verified ✓/)).toHaveCount(0);
@@ -384,7 +394,7 @@ test("one corrupted byte is caught, nothing is kept, next transfer works", async
   expect(await filesOnDisk(b.page)).toEqual([]);
   await expect(a.page.getByRole("button", { name: "Send file" })).toBeEnabled();
   await sendAndExpectSaved(a, b, file);
-  await a.expectToast("Sended file successfully");
+  await a.expectToast(SENT_TOAST);
 });
 
 test("one corrupted byte is caught on the service-worker path", { tag: "@firefox" }, async ({ corruptSwPeers: { a, b } }) => {

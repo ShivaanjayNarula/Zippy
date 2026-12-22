@@ -165,7 +165,7 @@ Last updated: 2026-12-22.
 
 **Consequences.**
 - ➕ Zero cost.
-- ➖ Free public relays are unreliable. `numb.viagenie.ca` no longer works, and the `openrelayproject` demo credentials can stop at any time. The UI works around this by telling users to "connect to the same network".
+- ➖ Free public relays are unreliable. `numb.viagenie.ca` no longer works, and the `openrelayproject` demo credentials can stop at any time. The UI worked around this by telling users to "connect to the same network" (text removed in B18).
 - ➖ The configuration differs between caller and callee: the caller's list replaces simple-peer's default, so it has TURN but no STUN; the callee has simple-peer's default STUN (Google, Twilio) but no TURN.
 - **Superseded by** [ADR-017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) (1.5).
 

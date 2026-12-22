@@ -915,7 +915,7 @@ const ShareCard = () => {
           uploadProgress.set(file.size, file.size);
           if (!batch) {
             setsentVerified(true);
-            toast.success("Sended file successfully");
+            toast.success("File sent");
           }
           return "verified";
         } else {
@@ -1041,7 +1041,7 @@ const ShareCard = () => {
         <CardHeader>
           <CardTitle>Zippy</CardTitle>
           <CardDescription>
-            Connect to the same network for P2P to work.
+            Send files straight to another browser.
           </CardDescription>
         </CardHeader>
         {}

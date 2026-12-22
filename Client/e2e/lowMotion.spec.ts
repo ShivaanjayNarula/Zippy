@@ -15,7 +15,7 @@ for (const path of ["/", "/share"]) {
     await expect(page.getByText("Zippy").first()).toBeVisible();
     if (path === "/") {
       await expect(page.getByText("blazingly")).toBeVisible();
-      await expect(page.getByText("A P2P file sharing app")).toBeVisible();
+      await expect(page.getByText("Peer-to-peer file sharing")).toBeVisible();
     } else {
       await expect(page.getByLabel("Your code")).toBeVisible();
     }
