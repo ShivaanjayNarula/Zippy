@@ -205,6 +205,6 @@ Each structure is still per process, so the single-instance limit in §3 still a
 | Per-file send state: `offset`, `ackedBytes` | Sender | Until `file-verified` or `cancel` | [1.2](./ROADMAP.md#12-backpressure), [3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection) |
 | Per-file receive state: open sink (FSA writable or service-worker stream), `written` | Receiver | Until `file-end` + verify, or `cancel` | [1.3](./ROADMAP.md#13-stream-received-files-to-disk) (done), 3.2 |
 | Queued ICE candidates from a not-yet-accepted caller | Callee | Until Accept or timeout | [1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) |
-| PWA cache (app shell) | Service worker | Persistent, until the next deploy | [3.6](./ROADMAP.md#36-pwa-optional) |
+| PWA install (manifest, icons) | Static files, no service worker or cache | Served by the Client on each request | [3.6](./ROADMAP.md#36-pwa-optional) |
 
 Resume after a dropped connection ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) relies on the sender's `File` and the receiver's open sink staying in page memory. Neither survives a reload, and IndexedDB would not help: a `File` from an `<input>` can't be reopened later without the user picking it again. So resume across reloads is out of scope.

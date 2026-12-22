@@ -303,7 +303,7 @@ Last updated: 2026-12-22.
 - ➕ Receiver memory no longer grows with the file in the Chrome benchmark (bounded, not flat; see the outcome below).
 - ➕ The accept step makes multi-file queues and pause/resume straightforward.
 - ➖ One more click for the receiver per file or batch. Accept-all ([ROADMAP 3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue)) can't open one save picker per file, because each picker needs its own user gesture: Chromium opens one `showDirectoryPicker()` for the batch; other browsers get one StreamSaver download per file (the browser may ask once to allow multiple downloads). Zip streaming is out of scope.
-- ➖ The download service worker is ours to keep up to date. Its scope is `/zippy-download/`, so it never controls other pages. The PWA worker ([ROADMAP 3.6](./ROADMAP.md#36-pwa-optional)) must not claim that scope.
+- ➖ The download service worker is ours to keep up to date. Its scope is `/zippy-download/`, so it never controls other pages. The PWA ([ROADMAP 3.6](./ROADMAP.md#36-pwa-optional)) shipped without a worker, so no other worker claims a scope; a future one must not claim `/zippy-download/`.
 
 **Outcome (1.3).**
 - Sink order: File System Access save picker, then the service worker, then an in-memory Blob up to 500 MB. With neither of the first two, a larger file is declined with the toast "This browser can't save files this large".
