@@ -306,9 +306,9 @@
     "semantic_hash": "568fe33228692e85543530ce376f695f"
   },
   "CLAUDE.md": {
-    "mtime": 1798020135.9370522,
-    "seen": 1798022181.169821,
-    "ast_hash": "865e8eab6756443ee8c458dad232436f",
+    "mtime": 1798049823.0288568,
+    "seen": 1798052732.100518,
+    "ast_hash": "6f133b6c293da8508850be87db00d930",
     "semantic_hash": ""
   },
   "Client/README.md": {
@@ -336,15 +336,15 @@
     "semantic_hash": ""
   },
   "docs/API.md": {
-    "mtime": 1798020135.9413128,
-    "seen": 1798022181.169843,
-    "ast_hash": "760bc68b965a6c28b370d628b9f74cd2",
+    "mtime": 1798049823.024656,
+    "seen": 1798052732.10054,
+    "ast_hash": "d66a8f21131202ee4d9544f61bb3df79",
     "semantic_hash": ""
   },
   "docs/Architecture.md": {
-    "mtime": 1798020135.9420338,
-    "seen": 1798022181.169844,
-    "ast_hash": "056b4b89893776b3793c317bd314d8fb",
+    "mtime": 1798049823.0251422,
+    "seen": 1798052732.1005409,
+    "ast_hash": "cb7224afbc2454c7afb6847250c108c6",
     "semantic_hash": ""
   },
   "docs/Benchmarks.md": {
@@ -360,9 +360,9 @@
     "semantic_hash": ""
   },
   "docs/Events.md": {
-    "mtime": 1798009199.9705799,
-    "seen": 1798015220.2754261,
-    "ast_hash": "11fda63964219f9ee1d1aa6845074ed2",
+    "mtime": 1798049823.0278306,
+    "seen": 1798052732.100544,
+    "ast_hash": "eadd2e02938833f0614add48a4f994ab",
     "semantic_hash": ""
   },
   "docs/PRD.md": {
@@ -372,15 +372,15 @@
     "semantic_hash": ""
   },
   "docs/ROADMAP.md": {
-    "mtime": 1798020135.943208,
-    "seen": 1798022181.16985,
-    "ast_hash": "11248e80189b6d82ae8ce7d98dc82184",
+    "mtime": 1798049823.028376,
+    "seen": 1798052732.1005461,
+    "ast_hash": "ac53b55e36ab9ff76b45413e222d9732",
     "semantic_hash": ""
   },
   "docs/Technical_Decisions.md": {
-    "mtime": 1798009199.9724967,
-    "seen": 1798015220.275429,
-    "ast_hash": "14899c1ba0a2c0b652b91f68791f3f5c",
+    "mtime": 1798049823.0254111,
+    "seen": 1798052732.100547,
+    "ast_hash": "2a3cfb2b88e3302d372afee2ec932f17",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-12-07-1.0-one-peer-module.md": {
@@ -852,9 +852,9 @@
     "semantic_hash": ""
   },
   "Client/e2e/keepAlive.spec.ts": {
-    "mtime": 1798044511.7121694,
-    "seen": 1798045570.976363,
-    "ast_hash": "23e74541644db58089f9f01cd06b457b",
+    "mtime": 1798052628.258537,
+    "seen": 1798052732.100427,
+    "ast_hash": "0a3549c5cf4b27c7ce011d2366bf0453",
     "semantic_hash": ""
   },
   "Client/tests/unit/useKeepAlive.test.ts": {
