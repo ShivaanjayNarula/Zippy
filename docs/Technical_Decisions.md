@@ -87,7 +87,7 @@ Last updated: 2026-12-22.
 
 **Update (3.4).** Partly superseded by [ADR-019](#adr-019-server-issued-short-room-codes). Users now see the server-issued code, not the token. The token stays the server's internal identity (the 2.4 reclaim and the 3.2 resume), and old tabs still pair by it.
 
-**Decision.** Each browser generates `nanoid(10)` on page load ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L40-L42)) and registers it with `details`. The client checks only that a token is 10 characters long.
+**Decision.** Each browser generates `nanoid(10)` on page load ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L69-L74)) and registers it with `details`. The client checks only that a token is 10 characters long.
 
 **Consequences.**
 - ➕ No server round-trip to get an identity. Easy to put in a URL or QR code.
@@ -161,7 +161,7 @@ Last updated: 2026-12-22.
 
 **Context.** Peers behind symmetric NAT or strict firewalls can't connect directly.
 
-**Decision.** The caller's `Peer` config lists two free public TURN servers with credentials in the source (`ICE_SERVERS` in [peer.ts](../Client/lib/transfer/peer.ts#L3-L15)). The callee uses `simple-peer`'s defaults. One `createPeer()` ([peer.ts](../Client/lib/transfer/peer.ts#L30-L36)) builds both, and passes the list only when `initiator` is true. Giving the callee the list would make it wait for simple-peer's ICE timeout (about 5 s) on every accept ([ROADMAP 1.0](./ROADMAP.md#10-one-peer-module-shared-by-caller-and-callee)).
+**Decision.** The caller's `Peer` config lists two free public TURN servers with credentials in the source (`ICE_SERVERS` in [peer.ts](../Client/lib/transfer/peer.ts#L3-L15)). The callee uses `simple-peer`'s defaults. One `createPeer()` ([peer.ts](../Client/lib/transfer/peer.ts#L14)) builds both, and passes the list only when `initiator` is true. Giving the callee the list would make it wait for simple-peer's ICE timeout (about 5 s) on every accept ([ROADMAP 1.0](./ROADMAP.md#10-one-peer-module-shared-by-caller-and-callee)).
 
 **Consequences.**
 - ➕ Zero cost.
