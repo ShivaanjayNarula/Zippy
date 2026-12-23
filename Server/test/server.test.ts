@@ -649,15 +649,15 @@ describe("rate limiting (2.5)", () => {
   });
 
   describe("per-IP socket cap", () => {
-    const raw = (headers: Record<string, string> = {}) => {
-      const c: Client = connect(url, { forceNew: true, reconnection: false, transports: ["websocket"], extraHeaders: { Origin: ORIGIN, ...headers } });
+    const raw = (headers: Record<string, string> = {}, transport = "websocket") => {
+      const c: Client = connect(url, { forceNew: true, reconnection: false, transports: [transport], extraHeaders: { Origin: ORIGIN, ...headers } });
       clients.push(c);
       return c;
     };
-    const fill = async (n: number, headers: Record<string, string> = {}) => {
+    const fill = async (n: number, headers: Record<string, string> | ((i: number) => Record<string, string>) = {}, transport?: string) => {
       const cs: Client[] = [];
       for (let i = 0; i < n; i++) {
-        const c = raw(headers);
+        const c = raw(typeof headers === "function" ? headers(i) : headers, transport);
         await new Promise<void>((r) => c.on("connect", r));
         cs.push(c);
       }
@@ -700,6 +700,35 @@ describe("rate limiting (2.5)", () => {
       expect(other.connected).toBe(true);
       const same = raw({ "X-Forwarded-For": "1.1.1.1, 5.5.5.5" });
       expect((await refused(same))[0]?.code).toBe("RATE_LIMITED");
+    });
+
+    it.each(["websocket", "polling"])("with trustProxy, a new fake X-Forwarded-For each time does not get past the cap on CF-Connecting-IP (%s)", async (transport) => {
+      await restart({ trustProxy: true });
+      const headers = (i: number) => ({ "CF-Connecting-IP": "4.4.4.4", "X-Forwarded-For": `10.0.0.${i}` });
+      await fill(50, headers, transport);
+      expect((await refused(raw(headers(50), transport)))[0]?.code).toBe("RATE_LIMITED");
+    });
+
+    it("with trustProxy different CF-Connecting-IP values with the same X-Forwarded-For do not share the cap", async () => {
+      await restart({ trustProxy: true });
+      await fill(50, { "CF-Connecting-IP": "4.4.4.4", "X-Forwarded-For": "1.1.1.1" });
+      const [other] = await fill(1, { "CF-Connecting-IP": "5.5.5.5", "X-Forwarded-For": "1.1.1.1" });
+      await wait(150);
+      expect(other.connected).toBe(true);
+    });
+
+    it("with trustProxy and neither header the socket address is the key", async () => {
+      await restart({ trustProxy: true });
+      await fill(50);
+      expect((await refused(raw()))[0]?.code).toBe("RATE_LIMITED");
+      const [other] = await fill(1, { "CF-Connecting-IP": "4.4.4.4" });
+      await wait(150);
+      expect(other.connected).toBe(true);
+    });
+
+    it("without trustProxy CF-Connecting-IP is ignored", async () => {
+      await fill(50, (i) => ({ "CF-Connecting-IP": `10.0.1.${i}` }));
+      expect((await refused(raw({ "CF-Connecting-IP": "3.3.3.3" })))[0]?.code).toBe("RATE_LIMITED");
     });
 
     it("without trustProxy X-Forwarded-For is ignored", async () => {
