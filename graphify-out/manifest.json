@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "Client/app/ShareCard.tsx": {
-    "mtime": 1798023960.2822254,
-    "seen": 1798045570.9763079,
-    "ast_hash": "5cc59122d68c45178accbf57c0ab273f",
+    "mtime": 1798047928.688713,
+    "seen": 1798048124.268898,
+    "ast_hash": "254b89b475170ddf63846165c22c5704",
     "semantic_hash": ""
   },
   "Client/app/ShareLink.tsx": {
@@ -438,9 +438,9 @@
     "semantic_hash": ""
   },
   "Client/lib/transfer/peer.ts": {
-    "mtime": 1797889452.424819,
-    "seen": 1797909221.508391,
-    "ast_hash": "98646509f519ad77676e2e261666a1ce",
+    "mtime": 1798047928.6882133,
+    "seen": 1798048124.268977,
+    "ast_hash": "b5a8ca0d37a68849de4ae5cf6418128a",
     "semantic_hash": ""
   },
   "Client/tests/unit/truncate.test.ts": {
@@ -906,9 +906,9 @@
     "semantic_hash": ""
   },
   "Client/e2e/resume.spec.ts": {
-    "mtime": 1798022621.2118511,
-    "seen": 1798045570.9763682,
-    "ast_hash": "df653e1d2ea96c1a720d229713c5595d",
+    "mtime": 1798048265.5690243,
+    "seen": 1798048438.270178,
+    "ast_hash": "466101b10944e741c35b6830e785839a",
     "semantic_hash": ""
   },
   "Client/tests/support/dropConnection.ts": {
