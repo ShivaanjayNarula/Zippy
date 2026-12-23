@@ -148,3 +148,93 @@ test("partner gone right after accepting: a late ICE candidate frees the caller"
   await expect(prompt(a.share)).toContainText(c.token, { timeout: 30_000 });
   await Promise.all([a.close(), c.close()]);
 });
+
+// B23: A holds B's request and does something else first. Accept must still mean B.
+const accepts: [string, (a: SharePage, c: SharePage, cToken: string) => Promise<void>, ((a: SharePage, c: SharePage, aToken: string) => Promise<void>)?, boolean?][] = [
+  ["typing another code", async (a, _c, cToken) => a.page.getByLabel("Peer's code").fill(cToken)],
+  [
+    "calling C, who then declines",
+    (a, _c, cToken) => a.connectTo(cToken),
+    async (_a, c) => declineConnection(c).click(),
+    true,
+  ],
+  [
+    "calling C, who then accepts",
+    (a, _c, cToken) => a.connectTo(cToken),
+    async (a, c) => {
+      await c.acceptIncoming();
+      await a.page.waitForTimeout(3000);
+    },
+  ],
+  ["calling C, who never answers", (a, _c, cToken) => a.connectTo(cToken), (a) => a.page.waitForTimeout(31_000), true],
+];
+
+for (const [what, before, after, freed] of accepts) {
+  test(`accept after ${what}: connects to the caller in the prompt`, async ({ browser, baseURL }) => {
+    const [a, b, c] = await Promise.all([peer(browser, baseURL!), peer(browser, baseURL!), peer(browser, baseURL!)]);
+    await b.share.connectTo(a.token);
+    await expect(prompt(a.share)).toContainText(b.token, { timeout: 30_000 });
+    await before(a.share, c.share, c.token);
+    // C's prompt first, so the call really is under way.
+    if (after) await expect(prompt(c.share)).toContainText(a.token, { timeout: 30_000 });
+    await a.share.acceptIncoming();
+    await Promise.all([a.share.waitUntilConnected(b.token), b.share.waitUntilConnected(a.token)]);
+    await after?.(a.share, c.share, a.token);
+    await a.share.sendMessage("still-here");
+    await b.share.waitForMessage("still-here");
+    await a.share.waitUntilConnected(b.token);
+    if (freed) {
+      await b.share.terminate();
+      await a.share.waitUntilDisconnected();
+      await c.share.connectTo(a.token);
+      await expect(prompt(a.share)).toContainText(c.token, { timeout: 30_000 });
+    }
+    await Promise.all([a.close(), b.close(), c.close()]);
+  });
+}
+
+test("the box edited after calling C: the status still names C", async ({ browser, baseURL }) => {
+  const [a, c] = await Promise.all([peer(browser, baseURL!), peer(browser, baseURL!)]);
+  await a.share.connectTo(c.token);
+  await expect(prompt(c.share)).toContainText(a.token, { timeout: 30_000 });
+  await a.share.page.getByLabel("Peer's code").fill("ZIP-0000");
+  await c.share.acceptIncoming();
+  await Promise.all([a.share.waitUntilConnected(c.token), c.share.waitUntilConnected(a.token)]);
+  await Promise.all([a.close(), c.close()]);
+});
+
+test("a request still waiting when your own call connects is answered 'busy'", async ({ browser, baseURL }) => {
+  const [a, b, c] = await Promise.all([peer(browser, baseURL!), peer(browser, baseURL!), peer(browser, baseURL!)]);
+  await b.share.connectTo(a.token);
+  await expect(prompt(a.share)).toContainText(b.token, { timeout: 30_000 });
+  await a.share.connectTo(c.token);
+  await c.share.acceptIncoming();
+  await Promise.all([a.share.waitUntilConnected(c.token), c.share.waitUntilConnected(a.token)]);
+  await b.share.expectToast(`${a.token} is busy`, 2000);
+  await expect(prompt(a.share)).toHaveCount(0);
+  await expect(declineConnection(a.share)).toHaveCount(0);
+  await a.share.sendMessage("still-here");
+  await c.share.waitForMessage("still-here");
+  await Promise.all([a.close(), b.close(), c.close()]);
+});
+
+for (const when of ["before", "after"] as const) {
+  test(`an old request declined ${when} C answers: the screen still names C (B23)`, async ({ browser, baseURL }) => {
+    const [a, b, c] = await Promise.all([peer(browser, baseURL!, deadIce), peer(browser, baseURL!), peer(browser, baseURL!, deadIce)]);
+    await b.share.connectTo(a.token);
+    await expect(prompt(a.share)).toContainText(b.token, { timeout: 30_000 });
+    await a.share.connectTo(c.token);
+    await expect(prompt(c.share)).toContainText(a.token, { timeout: 30_000 });
+    if (when === "before") {
+      await declineConnection(a.share).click();
+      await expect(a.share.page.getByLabel("Peer's code")).toHaveValue(c.token);
+    }
+    await c.share.acceptIncoming();
+    // Terminate shows once the answer arrived; deadIce keeps the channel from opening.
+    await expect(a.share.page.getByRole("button", { name: "Terminate" })).toBeVisible({ timeout: 30_000 });
+    if (when === "after") await declineConnection(a.share).click();
+    await expect(a.share.page.getByLabel("Peer's code")).toHaveValue(c.token);
+    await expect(a.share.page.getByRole("status", { name: "Connection Status" })).toHaveText(`Connecting to ${c.token}…`);
+    await Promise.all([a.close(), b.close(), c.close()]);
+  });
+}
