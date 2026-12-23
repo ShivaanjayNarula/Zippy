@@ -355,6 +355,11 @@ const ShareCard = () => {
     };
     const onSignal = (data: IncomingSignalPayload) => {
       const signal = data.data as Peer.SignalData;
+      // Their answer to our call makes their own waiting request dead (B23).
+      if (signal.type === "answer" && calledId.current === data.from && pendingSignals.current?.from === data.from) {
+        pendingSignals.current = null;
+        setacceptCaller(false);
+      }
       if (signal.type === "offer") {
         const pending = pendingSignals.current;
         const live = peerRef.current && !peerRef.current.peer.destroyed;
