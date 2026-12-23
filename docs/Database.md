@@ -50,11 +50,11 @@ Defined in [Server/src/server.ts](../Server/src/server.ts#L55-L59). All four are
 
 | Key | Value |
 |---|---|
-| `ip: string`: the first `X-Forwarded-For` entry when `TRUST_PROXY=1`, else the socket address | `count: number` of live sockets |
+| `ip: string`: `CF-Connecting-IP`, else the first `X-Forwarded-For` entry, when `TRUST_PROXY=1`; else the socket address | `count: number` of live sockets |
 
 - **Written:** on `connection`, +1 after the cap check (`MAX_SOCKETS_PER_IP`, 50). A refused socket returns before the increment and its `disconnect` handler is never attached
 - **Read:** on `connection`, to refuse the 51st socket with `RATE_LIMITED`
-- **Deleted:** on `disconnect`, −1; the entry is removed when it reaches 0. Never logged. The key is best effort: the header can be faked (see [API.md §2](./API.md#rate-limits-25))
+- **Deleted:** on `disconnect`, −1; the entry is removed when it reaches 0. Never logged. Without Cloudflare in front the key is best effort: the header can be faked (see [API.md §2](./API.md#rate-limits-25))
 
 ### Room codes: `codes` (3.4)
 
@@ -70,7 +70,7 @@ Built by `createCodes()` in [codes.ts](../Server/src/codes.ts) and held in one i
 - **Expired:** on `disconnect`, or when the socket registers another token, `release()` gives the entry a 10-minute timer (`CODE_EXPIRY_MS`, [config.ts](../Server/src/config.ts)). A lookup of an expired code gives `CODE_EXPIRED`. Reclaiming the code (same token and secret) before the timer cancels it. When the timer fires, both maps drop the entry. The timer is `unref()`'d.
 - **Cap:** at most `MAX_EXPIRED_CODES` (10 000, [config.ts](../Server/src/config.ts)) expired entries. At the cap a released code is dropped at once, with no tombstone, so a later lookup gives `PEER_NOT_FOUND`. The cost measured in review was about 575 bytes per entry, so the cap bounds the expired part to a few MB.
 - **Size:** live entries are at most the number of live sockets. Codes are never logged.
-- **Failed lookups:** `createFailureLimit` ([rateLimit.ts](../Server/src/rateLimit.ts)) keeps one window per client address, with 20 failed lookups (unknown or expired code) a minute (`CODE_LOOKUP_FAIL_LIMIT`, `CODE_LOOKUP_WINDOW_MS`). The key is the same address as `socketsPerIp`, so the same `X-Forwarded-For` caveat applies ([API.md §2](./API.md#rate-limits-25); follow-up [#119](https://github.com/ShivaanjayNarula/Zippy/issues/119)).
+- **Failed lookups:** `createFailureLimit` ([rateLimit.ts](../Server/src/rateLimit.ts)) keeps one window per client address, with 20 failed lookups (unknown or expired code) a minute (`CODE_LOOKUP_FAIL_LIMIT`, `CODE_LOOKUP_WINDOW_MS`). The key is the same address as `socketsPerIp`, so the same caveat applies ([API.md §2](./API.md#rate-limits-25)).
 - **Restarts:** the whole store is lost on a restart. Pages reconnect and get new codes ([ADR-019](./Technical_Decisions.md#adr-019-server-issued-short-room-codes)).
 
 ### Per-socket signaling bucket (not a map, 2.5)

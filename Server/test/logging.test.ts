@@ -15,6 +15,7 @@ const SECRET_A = "sec-AAAA-private-1";
 const SECRET_OTHER = "sec-ZZZZ-private-9";
 const SDP = "v=0 o=- 4611 IN IP4 10.9.8.7 a=candidate:842163049 1 udp 1677729535 198.51.100.23 54321 typ srflx";
 const FORWARDED_IP = "203.0.113.77";
+const CF_IP = "203.0.113.88";
 const PAYLOAD_VALUE = "payload-value-never-logged";
 
 let app: ReturnType<typeof createServer> | undefined;
@@ -37,7 +38,7 @@ async function setup(level: Level, opts: { trustProxy?: boolean } = {}) {
 }
 
 function noPrivateData(text: string) {
-  for (const s of [TOKEN_A, TOKEN_B, SECRET_A, SECRET_OTHER, SDP, "candidate", "srflx", "198.51.100.23", "10.9.8.7", FORWARDED_IP, PAYLOAD_VALUE, "127.0.0.1", "::1"]) {
+  for (const s of [TOKEN_A, TOKEN_B, SECRET_A, SECRET_OTHER, SDP, "candidate", "srflx", "198.51.100.23", "10.9.8.7", FORWARDED_IP, CF_IP, PAYLOAD_VALUE, "127.0.0.1", "::1"]) {
     expect(text).not.toContain(s);
   }
 }
@@ -52,7 +53,7 @@ afterEach(async () => {
 describe("structured logging (2.6 B)", () => {
   it("a full pairing with old and new names logs only JSON at info/debug, no private data", async () => {
     const { open, parsed, text } = await setup("debug", { trustProxy: true });
-    const a = await open({ "X-Forwarded-For": FORWARDED_IP });
+    const a = await open({ "X-Forwarded-For": FORWARDED_IP, "CF-Connecting-IP": CF_IP });
     const b = await open({ "X-Forwarded-For": FORWARDED_IP });
     a.emit("details", { uniqueId: TOKEN_A, secret: SECRET_A });
     b.emit("details", { uniqueId: TOKEN_B, secret: SECRET_OTHER });
@@ -79,7 +80,7 @@ describe("structured logging (2.6 B)", () => {
 
   it("error paths log at the agreed levels and leak nothing", async () => {
     const { open, parsed, text } = await setup("debug", { trustProxy: true });
-    const hdr = { "X-Forwarded-For": FORWARDED_IP };
+    const hdr = { "X-Forwarded-For": FORWARDED_IP, "CF-Connecting-IP": CF_IP };
     const a = await open(hdr);
     const b = await open(hdr);
     a.emit("details", { uniqueId: TOKEN_A, secret: SECRET_A });
@@ -102,11 +103,11 @@ describe("structured logging (2.6 B)", () => {
     noPrivateData(text());
   });
 
-  it("the per-IP cap logs a warn without the forwarded IP", async () => {
+  it("the per-IP cap logs a warn without the forwarded or Cloudflare IP", async () => {
     const { open, parsed, text } = await setup("info", { trustProxy: true });
-    for (let i = 0; i < 50; i++) await open({ "X-Forwarded-For": FORWARDED_IP });
+    for (let i = 0; i < 50; i++) await open({ "X-Forwarded-For": FORWARDED_IP, "CF-Connecting-IP": CF_IP });
     const extra = connect(`http://localhost:${(app!.httpServer.address() as AddressInfo).port}`, {
-      forceNew: true, reconnection: false, transports: ["websocket"], extraHeaders: { Origin: ORIGIN, "X-Forwarded-For": FORWARDED_IP },
+      forceNew: true, reconnection: false, transports: ["websocket"], extraHeaders: { Origin: ORIGIN, "X-Forwarded-For": FORWARDED_IP, "CF-Connecting-IP": CF_IP },
     });
     sockets.push(extra);
     await new Promise<void>((r) => extra.on("disconnect", () => r()));
