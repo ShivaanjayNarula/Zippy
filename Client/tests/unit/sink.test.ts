@@ -392,3 +392,105 @@ describe("directory sink with subfolders", () => {
     expect(link.download).toBe("a.txt");
   });
 });
+
+describe("delete retry for a locked file (B17)", () => {
+  const target = { name: "a.bin", size: 1, mime: "" };
+  const locked = () => new DOMException("locked", "NoModificationAllowedError");
+
+  async function openPicked(remove: () => Promise<void> = async () => Promise.reject(locked())) {
+    vi.useFakeTimers();
+    const { writable, handle } = fileHandle();
+    handle.remove.mockImplementation(remove);
+    stubBrowser(async () => handle);
+    const sink = await openSink(target);
+    return { sink, writable, remove: handle.remove };
+  }
+  async function abort(sink: { abort(): Promise<void> }) {
+    const done = sink.abort();
+    await vi.runAllTimersAsync();
+    await done;
+  }
+
+  it("deletes it on a later try", async () => {
+    let tries = 0;
+    const { sink, remove } = await openPicked(async () => {
+      if (++tries < 3) throw locked();
+    });
+    await abort(sink);
+    expect(remove).toHaveBeenCalledTimes(3);
+    await expect(remove.mock.results[2].value).resolves.toBeUndefined();
+  });
+
+  it("gives up quietly after the last try", async () => {
+    const { sink, remove } = await openPicked();
+    await abort(sink);
+    expect(remove).toHaveBeenCalledTimes(5);
+  });
+
+  it("does not retry another error, and abort() never throws", async () => {
+    const { sink, writable, remove } = await openPicked(async () => {
+      throw new DOMException("gone", "NotFoundError");
+    });
+    writable.abort.mockRejectedValueOnce(new Error("already errored"));
+    await abort(sink);
+    expect(remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops retrying once a newer sink with the same name opens", async () => {
+    const { sink, remove } = await openPicked();
+    const done = sink.abort();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(remove).toHaveBeenCalledTimes(2);
+    const newer = fileHandle();
+    stubBrowser(async () => newer.handle);
+    await openSink(target);
+    await vi.runAllTimersAsync();
+    await done;
+    expect(remove).toHaveBeenCalledTimes(2);
+    expect(newer.handle.remove).not.toHaveBeenCalled();
+  });
+
+  it("stops retrying when that newer sink has already closed", async () => {
+    const { sink, remove } = await openPicked();
+    const done = sink.abort();
+    await vi.advanceTimersByTimeAsync(100);
+    stubBrowser(async () => fileHandle().handle);
+    await (await openSink(target)).close();
+    await vi.runAllTimersAsync();
+    await done;
+    expect(remove).toHaveBeenCalledTimes(2);
+  });
+
+  // A sink that has let go of its name no longer owns the file, so a later abort() gets one try only.
+  it("lets go of the name after close and after abort", async () => {
+    const closed = await openPicked();
+    await closed.sink.close();
+    await abort(closed.sink);
+    expect(closed.remove).toHaveBeenCalledTimes(1);
+
+    const aborted = await openPicked();
+    await abort(aborted.sink);
+    await abort(aborted.sink);
+    expect(aborted.remove).toHaveBeenCalledTimes(5 + 1);
+  });
+
+  it("keeps the name through a failed close, so the abort() after it still retries", async () => {
+    const { sink, writable, remove } = await openPicked();
+    writable.close.mockRejectedValueOnce(new Error("disk"));
+    await expect(sink.close()).rejects.toThrow("disk");
+    await abort(sink);
+    expect(remove).toHaveBeenCalledTimes(5);
+  });
+
+  it("reports a failing createWritable at once and retries the delete afterwards", async () => {
+    vi.useFakeTimers();
+    const { handle } = fileHandle();
+    handle.createWritable.mockRejectedValueOnce(new Error("disk"));
+    handle.remove.mockRejectedValue(locked());
+    stubBrowser(async () => handle);
+    await expect(openSink(target)).rejects.toThrow("disk"); // no timer has been advanced
+    expect(handle.remove).toHaveBeenCalledTimes(1);
+    await vi.runAllTimersAsync();
+    expect(handle.remove).toHaveBeenCalledTimes(5);
+  });
+});

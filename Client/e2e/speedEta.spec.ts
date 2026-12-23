@@ -8,7 +8,7 @@ const STATS = /^\d+\.\d MB\/s · \d+:\d{2} left$/;
 
 test("shows speed and time left on both sides during a transfer and hides them when done", async ({ browser, baseURL }) => {
   test.setTimeout(180_000);
-  const file = await randomFile(300);
+  const file = await randomFile(100);
   const contexts = await Promise.all([browser.newContext({ baseURL }), browser.newContext({ baseURL })]);
   await Promise.all(contexts.map((c) => stubSavePicker(c, "save")));
   const [a, b] = await Promise.all(contexts.map(async (c) => new SharePage(await c.newPage())));
