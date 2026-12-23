@@ -62,7 +62,7 @@ export function createServer({ corsOrigins, iceServers = STUN_SERVERS, turn, tru
   const socketsPerIp = new Map<string, number>(); // Live sockets per client address; entry deleted at 0 (address never logged)
 
   io.on("connection", (socket) => {
-    // Cloudflare sets cf-connecting-ip and refuses client-sent ones; the X-Forwarded-For fallback can be faked by a client.
+    // Behind Cloudflare (Render) a client can't send its own cf-connecting-ip; without Cloudflare, and for X-Forwarded-For, it can.
     const forwarded = trustProxy ? socket.handshake.headers["cf-connecting-ip"] || socket.handshake.headers["x-forwarded-for"] : undefined;
     const ip = (typeof forwarded === "string" ? forwarded.split(",")[0].trim() : "") || socket.handshake.address;
     const open = socketsPerIp.get(ip) ?? 0;
