@@ -1,7 +1,7 @@
 # Graph Report - Zippy  (2026-12-23)
 
 ## Corpus Check
-- 168 files · ~111,580 words
+- 168 files · ~111,665 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 13 file(s) not represented in the graph (top: (none) 9, .example 2, .ico 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 290,805 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `eeb79a72`
+- Built from commit: `390d5fcf`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -402,16 +402,16 @@ Nodes (15): page(), Share(), ShootingStars, StarsBackground, SocketProvider(), D
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `@playwright/test` connect `@playwright/test` to `Client Dev Tooling`, `batch.spec.ts`, `transfer.bench.ts`, `resume.spec.ts`, `transfer.bench.ts`, `runOnce`?**
-  _High betweenness centrality (0.118) - this node is a cross-community bridge._
+  _High betweenness centrality (0.123) - this node is a cross-community bridge._
 - **What connects `UX flow: landing, share, pair, transfer`, `2.8 Security headers`, `B6 Download before file complete` to the rest of the system?**
   _69 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `compilerOptions` be split into smaller, more focused modules?**
   _Cohesion score 0.13333333333333333 - nodes in this community are weakly interconnected._
 - **Why does `react` connect `Navbar.tsx` to `ShareLink.tsx`, `app/page.tsx`, `ref_vitest`, `bundle-report.mjs`, `Client Dev Tooling`, `dependencies`, `react`, `layout.tsx`, `button.tsx`, `Share.tsx`?**
-  _High betweenness centrality (0.063) - this node is a cross-community bridge._
+  _High betweenness centrality (0.064) - this node is a cross-community bridge._
 - **Should `ref_vitest` be split into smaller, more focused modules?**
   _Cohesion score 0.09057971014492754 - nodes in this community are weakly interconnected._
-- **Why does `ShareCard()` connect `ShareCard` to `ShareLink.tsx`, `ref_vitest`, `bundle-report.mjs`, `react`, `Share.tsx`?**
-  _High betweenness centrality (0.035) - this node is a cross-community bridge._
+- **Why does `SharePage` connect `SharePage` to `@playwright/test`, `batch.spec.ts`, `transfer.bench.ts`, `resume.spec.ts`, `transfer.bench.ts`, `runOnce`?**
+  _High betweenness centrality (0.045) - this node is a cross-community bridge._
 - **Should `Navbar.tsx` be split into smaller, more focused modules?**
   _Cohesion score 0.06219512195121951 - nodes in this community are weakly interconnected._
