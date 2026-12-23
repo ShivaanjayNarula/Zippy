@@ -297,7 +297,7 @@ Receiver rules:
 - A data frame with no accepted open file is ignored. Bytes beyond `size` are ignored.
 - A `file-end` whose `fileId` doesn't match the open file is ignored.
 - Bytes are written in order to one sink from `openSink()` in `lib/transfer/sink.ts`: the File System Access save picker (Chromium), else a same-origin service-worker download (scope `/zippy-download/`), else an in-memory Blob up to 500 MB. With neither the picker nor the service worker, a larger file is declined.
-- If the connection closes mid-receive, the sink is kept for a resume (3.2 B, above). An intended end or a connect to someone else aborts it and removes the partial file (File System Access: `handle.remove()`).
+- If the connection closes mid-receive, the sink is kept for a resume (3.2 B, above). An intended end or a connect to someone else aborts it and removes the partial file: `handle.remove()` for the save dialog, `removeEntry()` for a folder. If the browser still has the file locked, the delete is retried up to 4 times over about 1 s, and it stops if a newer file with the same name is opened.
 
 ---
 
