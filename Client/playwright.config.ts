@@ -15,6 +15,8 @@ const e2eProject = { testDir: "./e2e", testMatch: /.*\.spec\.ts$/, retries: 0, t
  */
 export default defineConfig({
   reporter: [["list"]],
+  // Each test drives 2 browser pages; the default (half the cores) overloads an 8-core laptop.
+  workers: 2,
   use: { baseURL: `http://localhost:${CLIENT_PORT}` },
   projects: [
     { name: "bench", testDir: "./bench", testMatch: /.*\.bench\.ts$/ },

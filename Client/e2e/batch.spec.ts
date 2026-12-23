@@ -55,6 +55,14 @@ async function sendFolder(a: SharePage, b: SharePage, folder: { path: string; fi
   await b.waitForBatchSummary(`${folder.files.length} received, verified ✓`);
 }
 
+/** One Accept all; the sender's toast lasts about 2 s, so it is watched while the batch arrives. */
+async function acceptAllAndExpectSent(a: SharePage, b: SharePage, count: number) {
+  await Promise.all([
+    a.expectToast(`Sent ${count} files successfully`, 120_000), // what waitForBatchSummary allows
+    b.acceptAllFiles().then(() => b.waitForBatchSummary(`${count} received, verified ✓`)),
+  ]);
+}
+
 /** Every status on the sender is verified; then clear the receiver's saved files and close both. */
 async function finishSavedBatch(a: Awaited<ReturnType<typeof peer>>, b: Awaited<ReturnType<typeof peer>>) {
   expect(new Set(await a.share.batchStatuses())).toEqual(new Set(["sent · verified ✓"]));
@@ -89,9 +97,7 @@ test("50 small files and one 20 MB file: one Accept all, every file verified on 
   const { a, b } = await pairedPeers(browser, baseURL!);
   const files = [...(await smallFiles(50)), await randomFile(20)];
   await offerBatch(a.share, b.share, files);
-  await b.share.acceptAllFiles();
-  await b.share.waitForBatchSummary("51 received, verified ✓");
-  await a.share.expectToast("Sent 51 files successfully");
+  await acceptAllAndExpectSent(a.share, b.share, 51);
   expect(await directoryPickCount(b.share.page)).toBe(1);
   await expect(b.share.page.getByRole("button", { name: "Accept file" })).toHaveCount(0);
   expect((await dirFiles(b.share.page)).sort()).toEqual(files.map((f) => f.name).sort());
@@ -142,6 +148,7 @@ test("sender leaves mid-batch: receiver card resets and keep-alive is released",
   test.setTimeout(240_000);
   const { a, b } = await midBatch(browser, baseURL!);
   const aToken = await a.share.token();
+  await closeAndWatch(a.share); // as a user would: a bare context close can drop the goodbye message
   await a.close();
   await b.share.expectToast(`${aToken} disconnected`);
   await expect(b.share.page.getByText(/^Receiving \d+ of \d+:/)).toHaveCount(0);
@@ -185,11 +192,9 @@ test("a 3-file batch through the service-worker downloads arrives intact", { tag
   const downloads: Download[] = [];
   b.share.page.on("download", (d) => downloads.push(d));
   await offerBatch(a.share, b.share, files);
-  await b.share.acceptAllFiles();
-  await b.share.waitForBatchSummary("3 received, verified ✓");
+  await acceptAllAndExpectSent(a.share, b.share, 3);
   await expect.poll(() => downloads.length).toBe(3);
   await expectDownloads(downloads, files);
-  await a.share.expectToast("Sent 3 files successfully");
   await Promise.all([a.close(), b.close()]);
 });
 
