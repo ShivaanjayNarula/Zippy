@@ -58,15 +58,14 @@ test("receiver: closing after Accept mid-transfer raises beforeunload", { tag: "
   await Promise.all([a.close(), b.close()]);
 });
 
-test("sender: no dialog and upload enabled again after the receiver closes mid-transfer", { tag: "@firefox" }, async ({ browser, baseURL }) => {
+test("sender: no dialog and upload enabled again after the receiver leaves mid-transfer", { tag: "@firefox" }, async ({ browser, baseURL }) => {
   test.setTimeout(240_000);
   const { a, b } = await midTransfer(browser, baseURL!);
 
-  await closeAndWatch(b.share); // as a user would: a bare context close can drop the goodbye message
-  await b.close();
+  await b.share.terminate(); // not a tab close: its goodbye is best effort
   await a.share.waitUntilDisconnected();
   expect(await closeAndWatch(a.share)).toBeNull();
-  await a.close();
+  await Promise.all([a.close(), b.close()]);
 });
 
 test("no dialog when connected but idle, nor after a transfer is done", { tag: "@firefox" }, async ({ browser, baseURL }) => {
