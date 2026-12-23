@@ -36,7 +36,7 @@ flowchart LR
 |---|---|
 | Identity | The browser makes a `nanoid(10)` token ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L69-L74)); the server issues the room code `ZIP-XXXX` that users see (3.4) |
 | Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L55-L216)) |
-| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L878) sender, [#L658](../Client/app/ShareCard.tsx#L658) receiver) |
+| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L885) sender, [#L658](../Client/app/ShareCard.tsx#L659) receiver) |
 | File saving | Streamed to disk through `lib/transfer/sink.ts`: save picker (File System Access), else a same-origin service-worker download, else an in-memory Blob up to 500 MB ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)) |
 | Chat | Same WebRTC data channel, sent through the same `peer.write` queue as file chunks ([Chat.tsx](../Client/app/Chat.tsx)) |
 | Persistence | None. See [Database.md](./Database.md) |
