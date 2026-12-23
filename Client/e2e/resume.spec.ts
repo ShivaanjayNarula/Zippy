@@ -299,6 +299,44 @@ test("slow connection, the receiver leaves mid-file by Terminate: the sender see
   await close();
 });
 
+test("slow connection, a late ICE candidate on the peer being left does not lock the card", async ({ browser, baseURL }) => {
+  const { a, b, close } = await peers(browser, baseURL!);
+  await acceptedAndMidFile(a, b, await randomFile(30));
+  await holdSendQueue(b.page);
+  await b.terminate();
+  await b.waitUntilDisconnected();
+  await b.page.evaluate(() => {
+    const candidate = new RTCIceCandidate({ candidate: "candidate:1 1 udp 1 192.0.2.1 9 typ host", sdpMid: "0", sdpMLineIndex: 0 });
+    (window as unknown as { __zippyPcs: RTCPeerConnection[] }).__zippyPcs.at(-1)!.dispatchEvent(new RTCPeerConnectionIceEvent("icecandidate", { candidate }));
+  });
+  await b.page.waitForTimeout(500); // toBeEnabled would pass before the card re-renders
+  await expect(b.page.getByRole("button", { name: "Connect", exact: true })).toBeEnabled({ timeout: 2000 });
+  await close();
+});
+
+test("Terminate mid-file: the leaver's data channel has closed before its connection does", { tag: ["@firefox"] }, async ({ browser, baseURL }) => {
+  const { a, b, close } = await peers(browser, baseURL!);
+  await acceptedAndMidFile(a, b, await randomFile(30));
+  await a.page.evaluate(() => {
+    const w = window as unknown as { __stateAtClose?: string };
+    const used: RTCDataChannel[] = [];
+    const send = RTCDataChannel.prototype.send;
+    RTCDataChannel.prototype.send = function (this: RTCDataChannel, data: string | Blob | ArrayBuffer | ArrayBufferView) {
+      used.push(this);
+      return send.call(this, data as never);
+    };
+    const closePc = RTCPeerConnection.prototype.close;
+    RTCPeerConnection.prototype.close = function (this: RTCPeerConnection) {
+      w.__stateAtClose ??= used.at(-1)?.readyState;
+      closePc.call(this);
+    };
+  });
+  await a.terminate();
+  // Closing the connection first would cut off whatever the channel still has to deliver (B20).
+  await expect.poll(() => a.page.evaluate(() => (window as unknown as { __stateAtClose?: string }).__stateAtClose)).toBe("closed");
+  await close();
+});
+
 test("slow connection, the receiver cancels and the sender sends again at once: the file verifies", async ({ browser, baseURL }) => {
   const { a, b, close } = await peers(browser, baseURL!);
   const file = await randomFile(30);

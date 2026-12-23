@@ -8,6 +8,7 @@ export type PeerConnection = {
   sendData(bytes: Uint8Array): Promise<void>;
   subscribe(handler: (frame: Frame) => void): () => void;
   sdps(): { local: string; remote: string };
+  closeChannel(): void;
 };
 
 export function createPeer({ initiator, iceServers }: { initiator: boolean; iceServers?: IceServer[] }): PeerConnection {
@@ -19,12 +20,15 @@ export function createPeer({ initiator, iceServers }: { initiator: boolean; iceS
     if (frame) handlers.forEach((handler) => handler(frame));
   });
 
-  // simple-peer's _pc is private; it is the only way to read the descriptions the browser applied (pinned version).
+  // simple-peer's _pc and _channel are private (pinned version): the only way to read the descriptions the browser
+  // applied, and to close the channel gracefully.
   const pc = () => (peer as unknown as { _pc: RTCPeerConnection })._pc;
 
   return {
     peer,
     sdps: () => ({ local: pc().localDescription?.sdp ?? "", remote: pc().remoteDescription?.sdp ?? "" }),
+    // The browser delivers what is queued before the channel closes; its close event then destroys the peer.
+    closeChannel: () => (peer as unknown as { _channel: RTCDataChannel | null })._channel?.close(),
     send: (message) => peer.write(encodeControl(message)),
     sendData: (bytes) =>
       new Promise<void>((resolve) => {

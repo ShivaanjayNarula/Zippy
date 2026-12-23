@@ -261,7 +261,10 @@ const ShareCard = () => {
     const done = new Promise<void>((resolve) => {
       const started = Date.now();
       const timer = setInterval(() => {
-        if (!peer.destroyed && (peer.writableLength > 0 || peer.bufferSize > 0) && Date.now() - started < DRAIN_LIMIT_MS) return;
+        if (!peer.destroyed && Date.now() - started < DRAIN_LIMIT_MS) {
+          if (peer.writableLength === 0) connection.closeChannel();
+          return;
+        }
         clearInterval(timer);
         peer.destroy();
         resolve();
@@ -751,6 +754,7 @@ const ShareCard = () => {
     const { peer } = connection;
 
     peer.on("signal", (data) => {
+      if (peerRef.current !== connection) return;
       userDetails.socket.emit("signal", { to: partner, data });
       if (!initiator) {
         setacceptCaller(false);
