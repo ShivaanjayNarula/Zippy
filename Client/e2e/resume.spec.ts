@@ -81,6 +81,15 @@ async function expectResumedOffset(b: SharePage) {
   expect(accepts[1].offset).toBeGreaterThan(0);
 }
 
+/** A message sent after connecting arrives after any file offer, so no offer by then means none was made. */
+async function expectConnectedWithoutOffer(sender: SharePage, receiver: SharePage, senderToken: string, receiverToken: string) {
+  await Promise.all([sender.waitUntilConnected(receiverToken), receiver.waitUntilConnected(senderToken)]);
+  await sender.sendMessage("still-here");
+  await receiver.waitForMessage("still-here");
+  await expect(receiver.page.getByRole("button", { name: "Accept file" })).toHaveCount(0);
+  await expect(sender.page.getByRole("button", { name: "Cancel transfer" })).toHaveCount(0);
+}
+
 test("drop mid-file, Reconnect and Accept: resumes from a non-zero offset and the file verifies (save picker)", async ({ browser, baseURL }) => {
   const { a, b, file, aToken, bToken, close } = await droppedMidFile(browser, baseURL!);
   await reconnect(a, b, aToken, bToken);
@@ -113,6 +122,83 @@ test("drop mid-file in a batch to a folder: resumes, the rest of the batch conti
   expect(accepts.some((m) => (m.offset ?? 0) > 0)).toBe(true);
   await clearSavedFiles(b.page);
   await close();
+});
+
+test("the receiver types another code, then accepts the Reconnect: the file resumes (B23)", async ({ browser, baseURL }) => {
+  const { a, b, file, aToken, bToken, close } = await droppedMidFile(browser, baseURL!);
+  await a.page.getByRole("button", { name: "Reconnect" }).click();
+  await expect(b.page.getByRole("button", { name: /Click here to connect to/ })).toBeVisible({ timeout: 30_000 });
+  await b.page.getByLabel("Peer's code").fill("ZIP-0000");
+  await b.acceptIncoming();
+  await Promise.all([a.waitUntilConnected(bToken), b.waitUntilConnected(aToken)]);
+  await b.waitUntilReceived(file.name);
+  expect(await sha256OfSavedFile(b.page, file.name)).toEqual({ sha256: file.sha256, bytes: file.bytes });
+  await expectResumedOffset(b);
+  await close();
+});
+
+test("the sender accepts someone else while reconnecting: the suspended file is not offered to them (B23)", async ({ browser, baseURL }) => {
+  const [{ a, b, aToken, close }, c] = await Promise.all([droppedMidFile(browser, baseURL!), page(browser, baseURL!, "save")]);
+  const cToken = await c.share.token();
+  await c.share.connectTo(aToken);
+  await expect(a.page.getByRole("button", { name: /Click here to connect to/ })).toBeVisible({ timeout: 30_000 });
+  // The request filled the box with C's code, so the first click only puts the lost partner back.
+  const reconnectButton = a.page.getByRole("button", { name: "Reconnect" });
+  await reconnectButton.click();
+  await reconnectButton.click();
+  await expect(b.page.getByRole("button", { name: /Click here to connect to/ })).toBeVisible({ timeout: 30_000 });
+  await a.acceptIncoming();
+  await expectConnectedWithoutOffer(a, c.share, aToken, cToken);
+  await Promise.all([close(), c.close()]);
+});
+
+test("a declined Reconnect, then a call to someone else: the suspended file is not offered to them (B23)", async ({ browser, baseURL }) => {
+  const [{ a, b, close }, c] = await Promise.all([droppedMidFile(browser, baseURL!), page(browser, baseURL!, "save")]);
+  const [aToken, cToken] = await Promise.all([a.token(), c.share.token()]);
+  await a.page.getByRole("button", { name: "Reconnect" }).click();
+  await b.page.getByRole("button", { name: "Decline connection" }).click();
+  await a.expectToast(/ declined$/);
+  await a.connectTo(cToken);
+  await c.share.acceptIncoming();
+  await expectConnectedWithoutOffer(a, c.share, aToken, cToken);
+  await Promise.all([close(), c.close()]);
+});
+
+test("the sender cancels while disconnected with another code typed: the receiver still drops the file (B23)", async ({ browser, baseURL }) => {
+  const { a, b, aToken, bToken, close } = await droppedMidFile(browser, baseURL!);
+  await a.page.getByLabel("Peer's code").fill("ZIP-0000");
+  await a.page.getByRole("button", { name: "Cancel transfer" }).click();
+  await a.connectTo(bToken);
+  await b.acceptIncoming();
+  await Promise.all([a.waitUntilConnected(bToken), b.waitUntilConnected(aToken)]);
+  await expect.poll(() => savedFiles(b.page)).toEqual([expect.objectContaining({ aborted: true, removed: true, closed: false })]);
+  await close();
+});
+
+test("paused, dropped, another code typed: 'Paused by' still names the partner (B23)", async ({ browser, baseURL }) => {
+  const { a, b, close } = await peers(browser, baseURL!);
+  await acceptedAndMidFile(a, b, await randomFile(30));
+  await b.page.getByRole("button", { name: "Pause transfer" }).click();
+  await expect(a.page.getByText(`Paused by ${await b.token()}`)).toBeVisible();
+  const { bToken } = await dropAndExpectLost(a, b);
+  await a.page.getByLabel("Peer's code").fill("ZIP-0000");
+  await expect(a.page.getByText(`Paused by ${bToken}`)).toBeVisible();
+  await close();
+});
+
+test("an old request declined while disconnected puts the partner back, and the resumed controls name them (B23)", async ({ browser, baseURL }) => {
+  const [{ a, b, close }, c] = await Promise.all([peers(browser, baseURL!), page(browser, baseURL!, "save")]);
+  const file = await randomFile(30);
+  await acceptedAndMidFile(a, b, file);
+  await b.page.getByRole("button", { name: "Pause transfer" }).click();
+  const { aToken, bToken } = await dropAndExpectLost(a, b);
+  await c.share.connectTo(aToken);
+  await expect(a.page.getByRole("button", { name: /Click here to connect to/ })).toBeVisible({ timeout: 30_000 });
+  await a.page.getByRole("button", { name: "Decline connection" }).click();
+  await expect(a.page.getByLabel("Peer's code")).toHaveValue(bToken);
+  await reconnect(a, b, aToken, bToken);
+  await expect(a.page.getByText(`Paused by ${bToken}`)).toBeVisible();
+  await Promise.all([close(), c.close()]);
 });
 
 for (const side of ["sender", "receiver"] as const) {

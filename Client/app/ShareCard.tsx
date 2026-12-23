@@ -276,14 +276,14 @@ const ShareCard = () => {
   const sideOf = (fileId: string): Side | null =>
     outgoingRef.current?.fileId === fileId ? "up" : downFileId() === fileId ? "down" : null;
 
-  const cancelTransfer = (side: Side, byMe: boolean) => {
+  const cancelTransfer = (side: Side, byMe: boolean, partner = partnerId) => {
     const connection = peerRef.current;
     const outgoing = outgoingRef.current;
     const fileId = side === "up" ? outgoing?.fileId : downFileId();
     if (!connection || !fileId) return;
     if (byMe && !connection.peer.destroyed) connection.send({ type: "cancel", fileId });
     else if (byMe) {
-      pendingCancel.current = { fileId, partner: partnerId };
+      pendingCancel.current = { fileId, partner: suspendedRef.current?.partner ?? partner };
       setSuspended(null);
     }
     if (side === "up") {
@@ -294,7 +294,7 @@ const ShareCard = () => {
       downloadProgress.reset();
     }
     setPause(side, null);
-    toast(byMe ? "You cancelled the transfer" : `${partnerId} cancelled the transfer`);
+    toast(byMe ? "You cancelled the transfer" : `${partner} cancelled the transfer`);
   };
 
   const pauseTransfer = (side: Side, paused: boolean) => {
@@ -355,6 +355,11 @@ const ShareCard = () => {
     };
     const onSignal = (data: IncomingSignalPayload) => {
       const signal = data.data as Peer.SignalData;
+      // Their answer to our call makes their own waiting request dead (B23).
+      if (signal.type === "answer" && calledId.current === data.from && pendingSignals.current?.from === data.from) {
+        pendingSignals.current = null;
+        setacceptCaller(false);
+      }
       if (signal.type === "offer") {
         const pending = pendingSignals.current;
         const live = peerRef.current && !peerRef.current.peer.destroyed;
@@ -376,6 +381,7 @@ const ShareCard = () => {
         peer.signal(signal);
         clearTimeout(callTimer.current);
         setterminateCall(true);
+        setpartnerId(data.from);
       }
     };
     const onDeclined = (data: DeclinedPayload) => {
@@ -421,10 +427,17 @@ const ShareCard = () => {
   }, []);
 
   // Both sides: the data channel is open, so the connection is real (B4).
-  const onPeerConnected = (connection: PeerConnection) => {
+  const onPeerConnected = (connection: PeerConnection, partner: string) => {
     clearTimeout(callTimer.current);
     calledId.current = "";
     setisLoading(false);
+    // A request still waiting now comes from someone we're too busy for (B23).
+    const waiting = pendingSignals.current;
+    if (waiting && !waiting.claimed) {
+      userDetails.socket.emit("decline", { to: waiting.from, reason: "busy" });
+      pendingSignals.current = null;
+      setacceptCaller(false);
+    }
     if (!suspendedRef.current) {
       sendingRef.current = false;
       setfileSending(false);
@@ -444,12 +457,12 @@ const ShareCard = () => {
       });
     connection.send({ type: "hello", features: [] });
     const cancelled = pendingCancel.current;
-    if (cancelled?.partner === partnerId) {
+    if (cancelled?.partner === partner) {
       connection.send({ type: "cancel", fileId: cancelled.fileId });
       pendingCancel.current = null;
     }
     outgoingRef.current?.wake?.();
-    toast.success(`Successful connection with ${partnerId}`);
+    toast.success(`Successful connection with ${partner}`);
   };
 
   const shownName = ({ name, relativePath }: { name: string; relativePath?: string }) => {
@@ -457,7 +470,7 @@ const ShareCard = () => {
     return folder ? `${folder}/${name}` : name;
   };
 
-  const handleFrame = (connection: PeerConnection, frame: Frame) => {
+  const handleFrame = (connection: PeerConnection, frame: Frame, partner: string) => {
     if (frame.kind === "data") {
       receiveData(connection, frame.bytes);
       return;
@@ -474,7 +487,7 @@ const ShareCard = () => {
         return;
       }
       const held = incomingRef.current;
-      const resume = isResumeOffer(held, suspendedRef.current?.partner, partnerId, message);
+      const resume = isResumeOffer(held, suspendedRef.current?.partner, partner, message);
       if (suspendedRef.current) setSuspended(null);
       if (!held && verifiedId.current === message.fileId) {
         connection.send({ type: "file-verified", fileId: message.fileId, ok: true });
@@ -537,7 +550,7 @@ const ShareCard = () => {
       clearTimeout(partnerEndingTimer.current);
       partnerEndingTimer.current = setTimeout(() => (partnerEnding.current = false), 2000);
       const side = sideOf(message.fileId);
-      if (side) cancelTransfer(side, false);
+      if (side) cancelTransfer(side, false, partner);
     } else if (message.type === "file-end") {
       finishIncoming(connection, message.fileId, message.sha256);
     } else if (message.type === "file-verified") {
@@ -728,7 +741,7 @@ const ShareCard = () => {
     });
   };
 
-  const startPeer = async (initiator: boolean, pending?: PendingOffer, partner = partnerId): Promise<PeerConnection | undefined> => {
+  const startPeer = async (initiator: boolean, pending: PendingOffer | undefined, partner: string): Promise<PeerConnection | undefined> => {
     const iceServers = await userDetails.socket
       .timeout(5000)
       .emitWithAck("ice-servers")
@@ -741,7 +754,8 @@ const ShareCard = () => {
     const connection = createPeer({ initiator, iceServers });
     const previous = peerRef.current;
     peerRef.current = connection;
-    if (previous) {
+    // A given-up call leaves no previous peer, but may leave a transfer suspended with someone else.
+    if (previous || suspendedRef.current) {
       if (suspendedRef.current?.partner !== partner) {
         if (suspendedRef.current) dropSuspended();
         else {
@@ -750,24 +764,20 @@ const ShareCard = () => {
         }
       }
       outgoingRef.current?.wake?.();
-      previous.peer.destroy();
+      previous?.peer.destroy();
     }
     const { peer } = connection;
 
     peer.on("signal", (data) => {
       if (peerRef.current !== connection) return;
       userDetails.socket.emit("signal", { to: partner, data });
-      if (!initiator) {
-        setacceptCaller(false);
-        setterminateCall(true);
-      }
     });
 
     connection.subscribe((frame) => {
-      if (peerRef.current === connection) handleFrame(connection, frame);
+      if (peerRef.current === connection) handleFrame(connection, frame, partner);
     });
 
-    peer.on("connect", () => onPeerConnected(connection));
+    peer.on("connect", () => onPeerConnected(connection, partner));
 
     const onClose = () => {
       if (peerRef.current !== connection) return;
@@ -826,7 +836,11 @@ const ShareCard = () => {
     if (!pending || pending.claimed) return;
     pending.claimed = true;
     setacceptCaller(false);
-    const connection = await startPeer(false, pending);
+    // Accepting ends a call of our own, so its decline or timeout can't end this one (B23).
+    if (calledId.current) giveUpCall();
+    setterminateCall(true);
+    setpartnerId(pending.from);
+    const connection = await startPeer(false, pending, pending.from);
     if (!connection) return;
     pending.connection = connection;
     connection.peer.signal(pending.offer);
@@ -839,7 +853,8 @@ const ShareCard = () => {
     userDetails.socket.emit("decline", { to: pending.from, reason: "declined" });
     pendingSignals.current = null;
     setacceptCaller(false);
-    setpartnerId(suspendedRef.current?.partner ?? "");
+    // A call of our own keeps its name in the box.
+    if (!calledId.current) setpartnerId(suspendedRef.current?.partner ?? "");
   };
 
   const handleConnectionMaking = () => {
@@ -1065,6 +1080,9 @@ const ShareCard = () => {
     if (batch && results.every((r) => r === "verified")) toast.success(`Sent ${queue.length} files successfully`);
   };
 
+  // While suspended the box can hold another code; the controls still name the lost partner.
+  const controlsPartner = lost?.partner ?? partnerId;
+
   return (
     <>
       <Card
@@ -1225,7 +1243,7 @@ const ShareCard = () => {
                     handleClick={() => void handleWebRTCUpload()}
                     disabled={!currentConnection || fileSending}
                     showProgress={fileSending && !awaitingAccept}
-                    controls={{ pausedBy: uploadPaused, partner: partnerId, onAct: (a) => act("up", a) }}
+                    controls={{ pausedBy: uploadPaused, partner: controlsPartner, onAct: (a) => act("up", a) }}
                     status={resuming ? "Resuming…" : awaitingAccept ? `Waiting for ${partnerId} to accept…` : sentVerified ? "Sent · verified ✓" : undefined}
                   />
                 ) : null}
@@ -1233,7 +1251,7 @@ const ShareCard = () => {
 
               {/* download file */}
               {batchView ? (
-                <BatchDownload view={batchView} onAccept={() => void acceptBatch()} onDecline={declineOffer} controls={{ pausedBy: downloadPaused, partner: partnerId, onAct: (a) => act("down", a) }} />
+                <BatchDownload view={batchView} onAccept={() => void acceptBatch()} onDecline={declineOffer} controls={{ pausedBy: downloadPaused, partner: controlsPartner, onAct: (a) => act("down", a) }} />
               ) : incomingView ? (
                 <>
                   <FileDownload
@@ -1242,7 +1260,7 @@ const ShareCard = () => {
                     phase={incomingView.phase}
                     onAccept={() => void acceptOffer()}
                     onDecline={declineOffer}
-                    controls={{ pausedBy: downloadPaused, partner: partnerId, onAct: (a) => act("down", a) }}
+                    controls={{ pausedBy: downloadPaused, partner: controlsPartner, onAct: (a) => act("down", a) }}
                   />
                 </>
               ) : null}

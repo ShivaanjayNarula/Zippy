@@ -121,11 +121,11 @@ socket.timeout(5000).emitWithAck("ice-servers"): Promise<{
 - Rate limit: 10 calls per minute per socket (fixed window). From the 11th call the ack carries STUN only. No `error` event is sent.
 - Static TURN credentials (no `TURN_SECRET`) can be read by any allowed-origin page: rotate them at the provider if they are abused. Short-lived credentials (`TURN_SECRET`, 4.4) limit that to one TTL. coturn checks expiry only when an allocation is created, so a relay already running is not cut when its credential expires.
 - Client timeout 5 s. With no ack (old server, slow cold start), the client builds the peer with no ICE config, so simple-peer's default STUN applies.
-- Client call in [ShareCard.tsx](../Client/app/ShareCard.tsx#L732-L736), made before each new peer.
+- Client call in [ShareCard.tsx](../Client/app/ShareCard.tsx#L745-L749), made before each new peer.
 
 #### `decline`
 
-The callee refuses a request ([3.9](./ROADMAP.md#39-decline-and-busy)). Sent when the user clicks Decline (`reason: "declined"`), or automatically when the callee is already connected, calling someone or showing another caller's prompt (`reason: "busy"`).
+The callee refuses a request ([3.9](./ROADMAP.md#39-decline-and-busy)). Sent when the user clicks Decline (`reason: "declined"`), or automatically when the callee is already connected, calling someone or showing another caller's prompt (`reason: "busy"`). A request still waiting when a call connects is declined the same way (B23).
 
 ```ts
 socket.emit("decline", {
@@ -177,7 +177,7 @@ socket.on("registered", (data: {
 }) => { ... });
 ```
 
-Sent to the socket after a successful `details`. The client shows the code in "Your code" (with copy, QR and share link). Until it arrives the box shows `LoadingDots`. If no `registered` arrives within 5 s (an old server, which sends none), the client shows the token instead. Restarting the server issues new codes: a code read out before a restart is no longer valid, and a resume across a restart needs the new code (a known limit; see [ADR-019](./Technical_Decisions.md#adr-019-server-issued-short-room-codes)).
+Sent to the socket after a successful `details`. The client shows the code in "Your code" (with copy, QR and share link). Until it arrives the box shows `LoadingDots`. If no `registered` arrives within 5 s (an old server, which sends none), the client shows the token instead. Restarting the server issues new codes: a code read out before a restart is no longer valid, and a suspended transfer can't resume across a restart: calling the new code drops it, and the file must be picked again (a known limit; see [ADR-019](./Technical_Decisions.md#adr-019-server-issued-short-room-codes)).
 
 #### `signal`
 
@@ -188,10 +188,10 @@ socket.on("signal", (data: {
 }) => { ... });
 ```
 
-Client behaviour ([ShareCard.tsx#L356-L380](../Client/app/ShareCard.tsx#L356-L380)), routed by `from`:
+Client behaviour ([ShareCard.tsx#L356-L386](../Client/app/ShareCard.tsx#L356-L386)), routed by `from`:
 - An offer (`data.type === "offer"`) is answered at once with `decline {reason: "busy"}` and changes nothing else when the user is connected, is calling someone, or already shows a prompt from another caller ([3.9](./ROADMAP.md#39-decline-and-busy)). Otherwise it shows the prompt "Click here to connect to …" (with a Decline button, which sends `decline {reason: "declined"}`), stores it as pending and sets the partner token to `from`. A repeat offer from the same caller replaces an unclaimed prompt, and any offer replaces an unclaimed prompt older than 30 s.
 - Other messages from the pending caller are queued and fed to the peer after Accept. A candidate never re-opens the prompt.
-- A message from the partner the user called goes to the caller's peer and stops the call timer.
+- A message from the partner the user called goes to the caller's peer, stops the call timer and sets the partner to `from`. An `answer` from that partner also drops their own waiting request, so calling back someone whose call timed out connects (B23).
 - Anything else is ignored.
 
 #### `declined`
@@ -203,7 +203,7 @@ socket.on("declined", (data: {
 }) => { ... });
 ```
 
-Sent only to the caller's socket when the callee sends `decline` ([3.9](./ROADMAP.md#39-decline-and-busy)). Client behaviour ([ShareCard.tsx#L381-L385](../Client/app/ShareCard.tsx#L381-L385)): ignored unless `from` is the partner being called. Otherwise the caller shows the toast "<id> declined" or "<id> is busy", stops the call timer and spinner, clears "Connecting to…", and gives up the call at once.
+Sent only to the caller's socket when the callee sends `decline` ([3.9](./ROADMAP.md#39-decline-and-busy)). Client behaviour ([ShareCard.tsx#L387-L391](../Client/app/ShareCard.tsx#L387-L391)): ignored unless `from` is the partner being called. Otherwise the caller shows the toast "<id> declined" or "<id> is busy", stops the call timer and spinner, clears "Connecting to…", and gives up the call at once.
 
 #### `error`
 
@@ -215,7 +215,7 @@ socket.on("error", (data: {
 }) => { ... });
 ```
 
-Sent only to the socket that caused it. Client behaviour ([ShareCard.tsx#L386-L393](../Client/app/ShareCard.tsx#L386-L393)): one toast per code (toast id = code), so repeats don't stack. A `PEER_NOT_FOUND`, `CODE_EXPIRED` or `RATE_LIMITED` for `signal` ends the caller's call at once. `RATE_LIMITED` with `event: "connection"` has its own message.
+Sent only to the socket that caused it. Client behaviour ([ShareCard.tsx#L392-L399](../Client/app/ShareCard.tsx#L392-L399)): one toast per code (toast id = code), so repeats don't stack. A `PEER_NOT_FOUND`, `CODE_EXPIRED` or `RATE_LIMITED` for `signal` ends the caller's call at once. `RATE_LIMITED` with `event: "connection"` has its own message.
 
 #### `signaling` and `callAccepted` (deprecated)
 
@@ -266,9 +266,9 @@ Resume after a dropped connection (3.2 B). A drop is a close that is not an inte
 - The sender re-hashes bytes 0..`offset` in the hash worker (card status "Resuming…"), then sends from `offset` with the ack window starting at `offset`. The receiver's hash state already covers those bytes, so the `file-end` digest still verifies the whole file. The re-hash is bounded: the sender waits on `hasher.ready()`, so at most 4 MiB batches wait in the worker. Measured: 1 GB re-hashes in about 4.3 s ([ADR-016](./Technical_Decisions.md#adr-016-incremental-sha-256-integrity-check)).
 - A re-offer of a file the receiver already verified gets `file-verified {ok: true}` instead of data, so a lost final `file-verified` does not stall or duplicate the batch.
 - Cancel while disconnected takes effect at once: the sender stops the queue and the receiver removes the partial file. The side that cancelled remembers the `fileId` and sends `cancel {fileId}` right after the next connect to the same partner, so the other side drops its suspended file too. A re-offer of a cancelled file gets `file-reject`.
-- Connecting to someone else drops the suspended transfer and removes the partial file.
+- Calling someone else drops the suspended transfer and removes the partial file. This happens when the call starts, also after a declined or timed-out Reconnect, not only once connected (B23).
 - An intended end wipes the transfer as before. Terminate and leaving `/share` in the app stop sending file data, send `cancel {fileId}`, and reset the leaver's screen at once. The old connection closes in the background: once its send queue is empty the data channel is closed, so the browser delivers what is queued first. After 10 s the connection is closed anyway, and then the partner can still show "Connection lost". Calling the same partner again waits until the old connection has closed. Only closing the tab (`pagehide`) is best effort. A `cancel` received within 2 s before a close marks that close as an intended end, so only a real drop or crash suspends.
-- There is no timeout. A suspended transfer lasts until the tab closes, someone cancels, or the user connects to someone else.
+- There is no timeout. A suspended transfer lasts until the tab closes, someone cancels, or the user calls someone else.
 
 Known limits (3.2 B):
 - If the connection drops right after the receiver accepts the first file, before the sender sees `file-accept`, the receiver waits for the partner and the sender gives up on the file (it is not resumable on the sender). The receiver must press Cancel.
@@ -346,7 +346,7 @@ const {
 | Peer disconnects or Terminate clicked | `close` event: toast "<token> disconnected", state reset, partial incoming file discarded. The sender stops sending data frames (no success toast) |
 | Peer error (ICE failure etc.) | `console.log(err)` only |
 | Local file can't be read mid-send (moved or deleted) | Toast "Could not read the file"; sending stops and the user can retry. No `file-end` is sent, so the receiver's partial file is discarded when the connection closes |
-| Peer runs a different protocol version (`hello` with `v` ≠ 4) | Toast "The other side runs a different version of Zippy. Please reload the page.", connection ended |
+| Peer runs a different protocol version (`hello` with `v` ≠ 6) | Toast "The other side runs a different version of Zippy. Please reload the page.", connection ended |
 | Incoming file ends with fewer bytes than its offer | Toast "File transfer was incomplete"; no download |
 | Received bytes don't match `sha256` | Receiver toast "The file arrived damaged and was deleted"; sink aborted, `file-verified` with `ok: false` sent. Sender toast "<partner> received a damaged file" |
 | A v0.1 peer (no `hello`) | Nothing shown; its frames are ignored |
