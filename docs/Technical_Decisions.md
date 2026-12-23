@@ -405,7 +405,7 @@ Last updated: 2026-12-22.
 - **Lifetime:** a code lives while its page is connected and survives a socket reconnect with the same secret. When the page leaves, the code expires 10 minutes later: a lookup gives `CODE_EXPIRED`. At most 10 000 expired codes are kept; past that cap a released code is dropped at once, and a lookup gives `PEER_NOT_FOUND`.
 - **Pairing by form:** `to` accepts a code or a token. The relayed `from` mirrors the form of the sender's `to`, so an old tab that dialled a token still matches its partner.
 - **Limits:** 20 failed code lookups per address a minute give `RATE_LIMITED`. The address is the same as the cap's (`CF-Connecting-IP` behind Cloudflare, see the 2.5 bullet above), so this limit is best effort without Cloudflare in front. The last `X-Forwarded-For` entry was rejected in [#119](https://github.com/ShivaanjayNarula/Zippy/issues/119): Cloudflare and Render's load balancer add entries, their number is not documented, and one proxy address could be shared by many users. Explicit accept is unchanged.
-- **Known limit:** a server restart issues new codes, so a resume across a restart needs the new code. A later fix could send the last code on `details` and let the server reissue it when it is free.
+- **Known limit:** a server restart issues new codes, so a suspended transfer can't resume across a restart: calling the new code drops it, and the file must be picked again. A later fix could send the last code on `details` and let the server reissue it when it is free.
 - **Rollout:** server first. A pre-3.4 tab keeps pairing by token and shows its token; a new caller reaches a pre-3.4 callee only by its token.
 
 ---
