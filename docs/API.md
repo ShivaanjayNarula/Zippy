@@ -121,7 +121,7 @@ socket.timeout(5000).emitWithAck("ice-servers"): Promise<{
 - Rate limit: 10 calls per minute per socket (fixed window). From the 11th call the ack carries STUN only. No `error` event is sent.
 - Static TURN credentials (no `TURN_SECRET`) can be read by any allowed-origin page: rotate them at the provider if they are abused. Short-lived credentials (`TURN_SECRET`, 4.4) limit that to one TTL. coturn checks expiry only when an allocation is created, so a relay already running is not cut when its credential expires.
 - Client timeout 5 s. With no ack (old server, slow cold start), the client builds the peer with no ICE config, so simple-peer's default STUN applies.
-- Client call in [ShareCard.tsx](../Client/app/ShareCard.tsx#L715-L718), made before each new peer.
+- Client call in [ShareCard.tsx](../Client/app/ShareCard.tsx#L731-L735), made before each new peer.
 
 #### `decline`
 
@@ -188,7 +188,7 @@ socket.on("signal", (data: {
 }) => { ... });
 ```
 
-Client behaviour ([ShareCard.tsx#L157-L174](../Client/app/ShareCard.tsx#L157-L174)), routed by `from`:
+Client behaviour ([ShareCard.tsx#L355-L379](../Client/app/ShareCard.tsx#L355-L379)), routed by `from`:
 - An offer (`data.type === "offer"`) is answered at once with `decline {reason: "busy"}` and changes nothing else when the user is connected, is calling someone, or already shows a prompt from another caller ([3.9](./ROADMAP.md#39-decline-and-busy)). Otherwise it shows the prompt "Click here to connect to …" (with a Decline button, which sends `decline {reason: "declined"}`), stores it as pending and sets the partner token to `from`. A repeat offer from the same caller replaces an unclaimed prompt, and any offer replaces an unclaimed prompt older than 30 s.
 - Other messages from the pending caller are queued and fed to the peer after Accept. A candidate never re-opens the prompt.
 - A message from the partner the user called goes to the caller's peer and stops the call timer.
@@ -203,7 +203,7 @@ socket.on("declined", (data: {
 }) => { ... });
 ```
 
-Sent only to the caller's socket when the callee sends `decline` ([3.9](./ROADMAP.md#39-decline-and-busy)). Client behaviour ([ShareCard.tsx#L185-L189](../Client/app/ShareCard.tsx#L185-L190)): ignored unless `from` is the partner being called. Otherwise the caller shows the toast "<id> declined" or "<id> is busy", stops the call timer and spinner, and gives up the call at once.
+Sent only to the caller's socket when the callee sends `decline` ([3.9](./ROADMAP.md#39-decline-and-busy)). Client behaviour ([ShareCard.tsx#L380-L384](../Client/app/ShareCard.tsx#L380-L384)): ignored unless `from` is the partner being called. Otherwise the caller shows the toast "<id> declined" or "<id> is busy", stops the call timer and spinner, and gives up the call at once.
 
 #### `error`
 
@@ -215,7 +215,7 @@ socket.on("error", (data: {
 }) => { ... });
 ```
 
-Sent only to the socket that caused it. Client behaviour ([ShareCard.tsx#L178-L185](../Client/app/ShareCard.tsx#L178-L185)): one toast per code (toast id = code), so repeats don't stack. A `PEER_NOT_FOUND` or `RATE_LIMITED` for `signal` ends the caller's call at once. `RATE_LIMITED` with `event: "connection"` has its own message.
+Sent only to the socket that caused it. Client behaviour ([ShareCard.tsx#L385-L392](../Client/app/ShareCard.tsx#L385-L392)): one toast per code (toast id = code), so repeats don't stack. A `PEER_NOT_FOUND` or `RATE_LIMITED` for `signal` ends the caller's call at once. `RATE_LIMITED` with `event: "connection"` has its own message.
 
 #### `signaling` and `callAccepted` (deprecated)
 
@@ -256,7 +256,7 @@ Control messages (`type` in the JSON):
 | `chat` | `text` | both | `Chat`: subscribed through `PeerConnection.subscribe`, appends a bubble |
 | `file-end` | `fileId`, `sha256` (64 lowercase hex, SHA-256 of all the file's bytes) | sender, after the last data frame | `ShareCard` (receiver): if received bytes ≠ `size`, aborts the sink and toasts "File transfer was incomplete". Otherwise waits for all writes, computes its digest and compares. Equal: closes the sink, sends the final `ack` and `file-verified {ok: true}`, shows "Received · verified ✓". Different: aborts the sink (partial file removed), sends `file-verified {ok: false}`, toasts "The file arrived damaged and was deleted". A hash worker failure: `file-reject`, toast "Could not verify the file" |
 | `file-verified` | `fileId`, `ok` (boolean) | receiver, after the digest comparison (1.4) | `ShareCard` (sender): `ok: true` completes the upload (progress 100%, "Sent · verified ✓", toast "File sent"). `ok: false` toasts "<partner> received a damaged file" |
-| `pause`, `resume`, `cancel` | `fileId` | either side, for the file in flight (3.2 A) | The other side's `ShareCard`, for the file with that `fileId`; a message for any other file is ignored. `pause` holds the sender before its next chunk and the receiver shows "Paused by <partner>"; `resume` lets either side resume a pause made by the other. `cancel` stops the current file and the rest of the batch: the sender marks the rest failed, and the receiver removes the partial file, as on a disconnect. Each side toasts "You cancelled the transfer" or "<partner> cancelled the transfer". Nothing is sent while paused; the ack window is unchanged |
+| `pause`, `resume`, `cancel` | `fileId` | either side, for the file in flight (3.2 A) | The other side's `ShareCard`, for the file with that `fileId`; a message for any other file is ignored. `pause` holds the sender before its next chunk and the receiver shows "Paused by <partner>"; `resume` lets either side resume a pause made by the other. `cancel` stops the current file and the rest of the batch: the sender marks the rest failed, and the receiver removes the partial file, as on a disconnect. Each side toasts "You cancelled the transfer" or "<partner> cancelled the transfer". Nothing is sent while paused; the ack window is unchanged. A `cancel` takes effect on the sender at once, also while its send queue is full |
 
 Known limits (3.2 A): between two batch files, Pause and Cancel clicks are ignored (the card has no file in flight to act on). A Pause during the save step of a later batch file is ignored too (Cancel works). A Pause clicked during the verify step after the last chunk is ignored, and the next batch file starts unpaused. A tab that sends and receives at once shows two controls with the same labels.
 
@@ -267,7 +267,7 @@ Resume after a dropped connection (3.2 B). A drop is a close that is not an inte
 - A re-offer of a file the receiver already verified gets `file-verified {ok: true}` instead of data, so a lost final `file-verified` does not stall or duplicate the batch.
 - Cancel while disconnected takes effect at once: the sender stops the queue and the receiver removes the partial file. The side that cancelled remembers the `fileId` and sends `cancel {fileId}` right after the next connect to the same partner, so the other side drops its suspended file too. A re-offer of a cancelled file gets `file-reject`.
 - Connecting to someone else drops the suspended transfer and removes the partial file.
-- An intended end wipes the transfer as before. Terminate sends `cancel {fileId}` and waits up to 500 ms for it to leave before it closes the peer. Closing the tab or leaving `/share` in the app sends a best-effort `cancel` on `pagehide` or leave. A `cancel` received within 2 s before a close marks that close as an intended end, so only a real drop or crash suspends.
+- An intended end wipes the transfer as before. Terminate and leaving `/share` in the app stop sending file data, send `cancel {fileId}`, and reset the leaver's screen at once. The old connection closes in the background: once its send queue is empty the data channel is closed, so the browser delivers what is queued first. After 10 s the connection is closed anyway, and then the partner can still show "Connection lost". Calling the same partner again waits until the old connection has closed. Only closing the tab (`pagehide`) is best effort. A `cancel` received within 2 s before a close marks that close as an intended end, so only a real drop or crash suspends.
 - There is no timeout. A suspended transfer lasts until the tab closes, someone cancels, or the user connects to someone else.
 
 Known limits (3.2 B):

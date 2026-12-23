@@ -34,9 +34,9 @@ flowchart LR
 
 | Concern | Where it happens |
 |---|---|
-| Identity | The browser makes a `nanoid(10)` token ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L40-L42)); the server issues the room code `ZIP-XXXX` that users see (3.4) |
+| Identity | The browser makes a `nanoid(10)` token ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L69-L74)); the server issues the room code `ZIP-XXXX` that users see (3.4) |
 | Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L55-L216)) |
-| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L714) sender, [#L266](../Client/app/ShareCard.tsx#L268) receiver) |
+| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L878) sender, [#L658](../Client/app/ShareCard.tsx#L658) receiver) |
 | File saving | Streamed to disk through `lib/transfer/sink.ts`: save picker (File System Access), else a same-origin service-worker download, else an in-memory Blob up to 500 MB ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)) |
 | Chat | Same WebRTC data channel, sent through the same `peer.write` queue as file chunks ([Chat.tsx](../Client/app/Chat.tsx)) |
 | Persistence | None. See [Database.md](./Database.md) |
@@ -224,8 +224,8 @@ The wire format is done ([1.1](./ROADMAP.md#11-send-raw-bytes-not-json)): frame 
 | Part | Host | Evidence in repo |
 |---|---|---|
 | Client | Vercel | Live at `https://zippy-iota.vercel.app`. Share links use the page's origin since [ROADMAP 3.3](./ROADMAP.md#33-qr-code-and-share-link-fixes) (`buildShareUrl` in [ShareLink.tsx](../Client/app/ShareLink.tsx#L26)); before that they used the live domain ([B15](./ROADMAP.md#bugs-found-in-code-review)) |
-| Server | Render.com free plan, Docker | Waking toast in [SocketProvider.tsx](../Client/app/SocketProvider.tsx#L28); landing page wake-up in [page.tsx](../Client/app/page.tsx#L66-L71); [Dockerfile](../Server/Dockerfile) exposes 8000 |
-| STUN/TURN | Server: `stun:stun.l.google.com:19302` plus TURN from env, handed out by `ice-servers`: short-lived credentials with `TURN_SECRET` (4.4), else static `TURN_USERNAME`/`TURN_CREDENTIAL` (1.5). Client: no ICE config in the bundle; one `createPeer()` for both sides ([peer.ts](../Client/lib/transfer/peer.ts#L13-L14)) | [config.ts](../Server/src/config.ts#L1-L47) |
+| Server | Render.com free plan, Docker | Waking toast in [SocketProvider.tsx](../Client/app/SocketProvider.tsx#L42); landing page wake-up in [page.tsx](../Client/app/page.tsx#L66-L71); [Dockerfile](../Server/Dockerfile) exposes 8000 |
+| STUN/TURN | Server: `stun:stun.l.google.com:19302` plus TURN from env, handed out by `ice-servers`: short-lived credentials with `TURN_SECRET` (4.4), else static `TURN_USERNAME`/`TURN_CREDENTIAL` (1.5). Client: no ICE config in the bundle; one `createPeer()` for both sides ([peer.ts](../Client/lib/transfer/peer.ts#L14)) | [config.ts](../Server/src/config.ts#L1-L47) |
 
 Render's free plan sleeps idle services, so the first socket connection after idle can take several seconds. The landing page sends one request to wake the server while the visitor reads it, and `/share` shows "Waking up the server…" only if the socket hasn't connected within 2 s ([ROADMAP 5.7](./ROADMAP.md#57-wake-the-server-early)). Render checks `/health` (Health Check Path, set after the 2.7 merge) and sends `SIGTERM` to the old instance on each deploy; traffic moves only once the new instance answers.
 
