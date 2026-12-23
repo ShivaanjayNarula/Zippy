@@ -327,6 +327,7 @@ const ShareCard = () => {
     peerRef.current = undefined;
     connection?.peer.destroy();
     setisLoading(false);
+    setterminateCall(false);
   };
 
   async function CopyToClipboard(value: string) {
@@ -785,6 +786,12 @@ const ShareCard = () => {
       setterminateCall(false);
       userDetails.setpeerState(undefined);
       outgoing?.wake?.();
+      // Ended before it connected (B21); a newer call to someone else stays.
+      if (calledId.current === partner) {
+        clearTimeout(callTimer.current);
+        calledId.current = "";
+        setisLoading(false);
+      }
       if (keep) {
         setSuspended({ partner: partner, caller: initiator });
         toast.error(`Connection to ${partner} lost`);
