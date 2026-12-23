@@ -482,6 +482,27 @@ describe("delete retry for a locked file (B17)", () => {
     expect(remove).toHaveBeenCalledTimes(5);
   });
 
+  it("still retries when the pending close finishes during the abort", async () => {
+    let tries = 0;
+    const { sink, writable, remove } = await openPicked(async () => {
+      if (++tries < 3) throw locked();
+    });
+    let finishClose = () => {};
+    let finishAbort = () => {};
+    writable.close.mockImplementationOnce(() => new Promise<void>((resolve) => (finishClose = resolve)));
+    writable.abort.mockImplementationOnce(() => new Promise<void>((resolve) => (finishAbort = resolve)));
+    const closing = sink.close();
+    await vi.advanceTimersByTimeAsync(0); // close() flushes before it reaches writable.close()
+    const done = sink.abort();
+    finishClose();
+    await closing;
+    finishAbort();
+    await vi.runAllTimersAsync();
+    await done;
+    expect(remove).toHaveBeenCalledTimes(3);
+    await expect(remove.mock.results[2].value).resolves.toBeUndefined();
+  });
+
   it("reports a failing createWritable at once and retries the delete afterwards", async () => {
     vi.useFakeTimers();
     const { handle } = fileHandle();

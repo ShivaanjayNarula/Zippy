@@ -127,10 +127,7 @@ async function sinkFromHandle(handle: SaveHandle, name: string, remove: () => Pr
     if (latestSink.get(name) === owner) latestSink.delete(name);
   };
   let discarding = false;
-  const discard = () => {
-    discarding = true;
-    return removeUnlocked(remove, () => latestSink.get(name) !== owner).finally(release);
-  };
+  const discard = () => removeUnlocked(remove, () => latestSink.get(name) !== owner).finally(release);
   let writable: WritableFile;
   try {
     writable = await handle.createWritable();
@@ -161,10 +158,11 @@ async function sinkFromHandle(handle: SaveHandle, name: string, remove: () => Pr
     async close() {
       await flush();
       await writable.close();
-      // A failed close is followed by abort(), which needs the entry for its retries and then drops it.
+      // After a failed close, or an abort() during this one, abort() needs the entry for its retries and then drops it.
       if (!discarding) release();
     },
     async abort() {
+      discarding = true;
       await writable.abort().catch(() => undefined);
       await discard();
     },
