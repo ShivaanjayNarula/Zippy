@@ -66,6 +66,7 @@ const CONNECTION_LIMITED = "Too many connections from your network. Please try a
 const CALL_TIMEOUT_MS = 30_000;
 const REGISTERED_WAIT_MS = 5000;
 const REHASH_BYTES = 1024 * 1024;
+const DRAIN_LIMIT_MS = 10_000;
 type Pauser = TransferControlsProps["pausedBy"];
 type Side = "up" | "down";
 
@@ -240,21 +241,33 @@ const ShareCard = () => {
     }
   };
 
-  const terminating = useRef(false);
+  // The close handler of the current peer, so an intended end resets the screen without waiting for the close.
+  const endRef = useRef<() => void>(undefined);
+  // A peer we left, still sending its goodbye.
+  const drainingRef = useRef<{ partner: string; done: Promise<void> } | null>(null);
   const terminate = () => {
-    if (terminating.current) return;
-    terminating.current = true;
+    const connection = peerRef.current;
+    if (!connection || connection.peer.destroyed) return;
+    const { peer } = connection;
     userEnded.current = true;
     sendEndNotice();
-    const peer = peerRef.current?.peer;
-    const started = Date.now();
-    const timer = setInterval(() => {
-      if (!peer || peer.destroyed || (peer.bufferSize === 0 || Date.now() - started > 500)) {
+    endRef.current?.();
+    peerRef.current = undefined;
+    if (!peer.connected) {
+      peer.destroy();
+      return;
+    }
+    // `cancel` may still wait in the stream behind file data while the channel's own buffer is empty.
+    const done = new Promise<void>((resolve) => {
+      const started = Date.now();
+      const timer = setInterval(() => {
+        if (!peer.destroyed && (peer.writableLength > 0 || peer.bufferSize > 0) && Date.now() - started < DRAIN_LIMIT_MS) return;
         clearInterval(timer);
-        peer?.destroy();
-        terminating.current = false;
-      }
-    }, 25);
+        peer.destroy();
+        resolve();
+      }, 25);
+    });
+    drainingRef.current = { partner: partnerId, done };
   };
 
   const sideOf = (fileId: string): Side | null =>
@@ -717,6 +730,8 @@ const ShareCard = () => {
       .emitWithAck("ice-servers")
       .then((response) => response.iceServers as IceServer[] | undefined)
       .catch(() => undefined);
+    // The partner calls us busy until our goodbye reaches it, so calling it again waits for that.
+    if (initiator && drainingRef.current?.partner === partner) await drainingRef.current.done;
     if (unmounted.current || (pending && pendingSignals.current !== pending)) return undefined;
     if (initiator && calledId.current !== partner) return undefined;
     const connection = createPeer({ initiator, iceServers });
@@ -743,11 +758,13 @@ const ShareCard = () => {
       }
     });
 
-    connection.subscribe((frame) => handleFrame(connection, frame));
+    connection.subscribe((frame) => {
+      if (peerRef.current === connection) handleFrame(connection, frame);
+    });
 
     peer.on("connect", () => onPeerConnected(connection));
 
-    peer.on("close", () => {
+    const onClose = () => {
       if (peerRef.current !== connection) return;
       if (pendingSignals.current?.connection === connection) pendingSignals.current = null;
       const outgoing = outgoingRef.current;
@@ -772,7 +789,9 @@ const ShareCard = () => {
       wipeTransfer();
       toast.error(`${partner} disconnected`);
       setpartnerId("");
-    });
+    };
+    endRef.current = onClose;
+    peer.on("close", onClose);
 
     peer.on("error", (err) => {
       console.log(err);
@@ -967,9 +986,15 @@ const ShareCard = () => {
           if (peer.destroyed) return "suspended";
           if (isRejected()) break;
           const bytes = new Uint8Array(await file.slice(offset, offset + MAX_DATA_BYTES).arrayBuffer());
+          if (outgoing.cancelled) return "aborted";
           if (peer.destroyed) return "suspended";
           hasher.update(bytes);
-          await connection.sendData(bytes);
+          // A cancel must not wait for a full queue to drain.
+          await Promise.race([
+            connection.sendData(bytes),
+            new Promise<void>((resolve) => (outgoing.wake = () => outgoing.cancelled && resolve())),
+          ]);
+          if (outgoing.cancelled) return "aborted";
           if (peer.destroyed) return "suspended";
           offset += bytes.length;
           uploadProgress.set(offset, file.size);

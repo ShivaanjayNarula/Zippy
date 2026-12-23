@@ -62,6 +62,7 @@ test("sender: no dialog and upload enabled again after the receiver closes mid-t
   test.setTimeout(240_000);
   const { a, b } = await midTransfer(browser, baseURL!);
 
+  await closeAndWatch(b.share); // as a user would: a bare context close can drop the goodbye message
   await b.close();
   await a.share.waitUntilDisconnected();
   expect(await closeAndWatch(a.share)).toBeNull();

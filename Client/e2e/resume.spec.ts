@@ -2,6 +2,7 @@
 import { expect, test, type Browser } from "@playwright/test";
 import { randomFile, sha256OfStream, smallFiles, type TestFile } from "../tests/support/files";
 import { dropConnection, installConnectionDrop, sentControl } from "../tests/support/dropConnection";
+import { holdSendQueue, installSlowChannel } from "../tests/support/slowChannel";
 import { pair, SharePage } from "../tests/support/sharePage";
 import { clearSavedFiles, dirFiles, filesOnDisk, savedFiles, sha256OfSavedFile, stubDirectoryPicker, stubSavePicker, type PickerMode } from "../tests/support/savePicker";
 
@@ -10,6 +11,7 @@ async function page(browser: Browser, baseURL: string, picker: PickerMode, dir =
   await stubSavePicker(context, picker);
   if (dir) await stubDirectoryPicker(context);
   await installConnectionDrop(context);
+  await installSlowChannel(context);
   const share = new SharePage(await context.newPage());
   await share.open();
   return { share, close: () => context.close() };
@@ -31,6 +33,20 @@ async function acceptedAndMidFile(a: SharePage, b: SharePage, file: TestFile) {
   await b.acceptFile();
   await expect.poll(() => percent(b.page), { timeout: 20_000, intervals: [50] }).toBeGreaterThanOrEqual(3);
   expect(await percent(b.page)).toBeLessThan(95);
+}
+
+/** a sends a 30 MB file and two small ones as a batch; returns once b is part-way into the first. */
+async function batchMidFile(a: SharePage, b: SharePage) {
+  const big = await randomFile(30);
+  const small = await smallFiles(2);
+  await a.chooseFiles([big.path, ...small.map((f) => f.path)]);
+  await a.startBatchUpload();
+  await b.waitForBatchOffer(3);
+  await b.acceptAllFiles();
+  await b.waitForBatchReceiving();
+  await expect.poll(() => percent(b.page), { timeout: 20_000, intervals: [50] }).toBeGreaterThanOrEqual(3);
+  expect(await percent(b.page)).toBeLessThan(95);
+  return { big, small };
 }
 
 /** The receiver cuts the connection; both sides must show the lost state with the partner kept. */
@@ -85,15 +101,7 @@ test("drop mid-file on the service-worker path: the same download resumes and ve
 
 test("drop mid-file in a batch to a folder: resumes, the rest of the batch continues, all verified", async ({ browser, baseURL }) => {
   const { a, b, close } = await peers(browser, baseURL!, "save", true);
-  const big = await randomFile(30);
-  const small = await smallFiles(2);
-  await a.chooseFiles([big.path, ...small.map((f) => f.path)]);
-  await a.startBatchUpload();
-  await b.waitForBatchOffer(3);
-  await b.acceptAllFiles();
-  await b.waitForBatchReceiving();
-  await expect.poll(() => percent(b.page), { timeout: 20_000, intervals: [50] }).toBeGreaterThanOrEqual(3);
-  expect(await percent(b.page)).toBeLessThan(95);
+  const { big, small } = await batchMidFile(a, b);
   const { aToken, bToken } = await dropAndExpectLost(a, b);
   await reconnect(a, b, aToken, bToken);
   await b.waitForBatchSummary("3 received, verified ✓");
@@ -199,6 +207,111 @@ test("the drop hits right after the receiver verified a file, before the sender 
   await b.waitForBatchSummary("3 received, verified ✓");
   expect((await dirFiles(b.page)).sort()).toEqual(files.map((f) => f.name).sort());
   expect(new Set(await a.batchStatuses())).toEqual(new Set(["sent · verified ✓"]));
+  await clearSavedFiles(b.page);
+  await close();
+});
+
+async function expectNotSuspended(partner: SharePage, leaverToken: string) {
+  await partner.expectToast(`${leaverToken} disconnected`);
+  await partner.waitUntilDisconnected();
+  await expect(partner.page.getByText(/Connection lost|Reconnect/)).toHaveCount(0);
+}
+
+/** B20: the goodbye has to leave a slow connection before it closes. */
+for (const [how, leave] of [
+  ["Terminate", (s: SharePage) => s.terminate()],
+  ["in-app navigation", (s: SharePage) => s.goHome()],
+] as const) {
+  test(`slow connection, the sender leaves by ${how}: the partner sees a disconnect, not a lost connection`, async ({ browser, baseURL }) => {
+    const { a, b, close } = await peers(browser, baseURL!);
+    const aToken = await a.token();
+    await acceptedAndMidFile(a, b, await randomFile(30));
+    await holdSendQueue(a.page);
+    await leave(a);
+    await expectNotSuspended(b, aToken);
+    await close();
+  });
+}
+
+test("slow connection, Terminate: the leaver resets at once and can call the same partner while the old peer drains", async ({ browser, baseURL }) => {
+  const { a, b, close } = await peers(browser, baseURL!);
+  const [aToken, bToken] = await Promise.all([a.token(), b.token()]);
+  await holdSendQueue(a.page);
+  await a.terminate();
+  await expect(a.page.getByRole("status", { name: "Connection Status" })).toHaveText("No connection", { timeout: 1000 });
+  await a.connectTo(bToken);
+  await b.expectToast(`${aToken} disconnected`);
+  await b.acceptIncoming();
+  await Promise.all([a.waitUntilConnected(bToken), b.waitUntilConnected(aToken)]);
+  await expect(b.page.getByText(/Connection lost|is busy/)).toHaveCount(0);
+  await close();
+});
+
+test("slow connection, Terminate then call someone else: the old peer's late close leaves the new connection alone", async ({ browser, baseURL }) => {
+  const { a, b, close } = await peers(browser, baseURL!);
+  const c = await page(browser, baseURL!, "save");
+  const [aToken, bToken, cToken] = await Promise.all([a.token(), b.token(), c.share.token()]);
+  await holdSendQueue(a.page);
+  await a.terminate();
+  await a.expectToast(`${bToken} disconnected`);
+  await a.connectTo(cToken);
+  await c.share.acceptIncoming();
+  await a.waitUntilConnected(cToken);
+  await b.expectToast(`${aToken} disconnected`);
+  await a.waitUntilConnected(cToken);
+  await expect(a.page.getByText(`${cToken} disconnected`)).toHaveCount(0);
+  await expect(a.page.getByRole("button", { name: "Terminate" })).toBeVisible();
+  await Promise.all([close(), c.close()]);
+});
+
+test("slow connection, the receiver cancels: the sender's transfer controls clear at once", async ({ browser, baseURL }) => {
+  const { a, b, close } = await peers(browser, baseURL!);
+  await acceptedAndMidFile(a, b, await randomFile(30));
+  await holdSendQueue(a.page, 15_000);
+  await a.page.waitForTimeout(500); // let the send loop run into the full queue
+  await b.page.getByRole("button", { name: "Cancel transfer" }).click();
+  await a.expectToast(`${await b.token()} cancelled the transfer`);
+  await expect(a.page.getByRole("button", { name: "Cancel transfer" })).toHaveCount(0);
+  await expect(a.page.getByRole("button", { name: "Send file" })).toBeEnabled();
+  await close();
+});
+
+test("slow connection, Terminate mid-batch: the partner sees a disconnect and its partial file is removed", async ({ browser, baseURL }) => {
+  const { a, b, close } = await peers(browser, baseURL!, "save", true);
+  const aToken = await a.token();
+  await batchMidFile(a, b);
+  await holdSendQueue(a.page);
+  await a.terminate();
+  await expectNotSuspended(b, aToken);
+  await expect.poll(() => dirFiles(b.page)).toEqual([]);
+  await expect(a.page.getByRole("list", { name: "Files to send" })).toHaveCount(0);
+  await close();
+});
+
+test("slow connection, the receiver leaves mid-file by Terminate: the sender sees a disconnect", async ({ browser, baseURL }) => {
+  const { a, b, close } = await peers(browser, baseURL!);
+  const bToken = await b.token();
+  await acceptedAndMidFile(a, b, await randomFile(30));
+  await holdSendQueue(b.page);
+  await b.terminate();
+  await expectNotSuspended(a, bToken);
+  await expect(a.page.getByRole("button", { name: "Cancel transfer" })).toHaveCount(0);
+  await close();
+});
+
+test("slow connection, the receiver cancels and the sender sends again at once: the file verifies", async ({ browser, baseURL }) => {
+  const { a, b, close } = await peers(browser, baseURL!);
+  const file = await randomFile(30);
+  await acceptedAndMidFile(a, b, file);
+  await holdSendQueue(a.page);
+  await a.page.waitForTimeout(500); // let the send loop run into the full queue
+  await b.page.getByRole("button", { name: "Cancel transfer" }).click();
+  await a.startUpload();
+  await b.waitForOffer(file.name);
+  await b.acceptFile();
+  await b.waitUntilReceived(file.name);
+  await a.expectToast("File sent");
+  expect(await sha256OfSavedFile(b.page, file.name)).toEqual({ sha256: file.sha256, bytes: file.bytes });
   await clearSavedFiles(b.page);
   await close();
 });
