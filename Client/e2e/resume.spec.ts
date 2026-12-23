@@ -1,7 +1,8 @@
 /** Resume after a dropped connection (ROADMAP 3.2 part B). */
 import { expect, test, type Browser } from "@playwright/test";
 import { randomFile, sha256OfStream, smallFiles, type TestFile } from "../tests/support/files";
-import { dropConnection, installConnectionDrop, sentControl } from "../tests/support/dropConnection";
+import { cutIce } from "../tests/support/deadIce";
+import { dropConnection, installConnectionDrop, lateCandidate, sentControl } from "../tests/support/dropConnection";
 import { holdSendQueue, installSlowChannel } from "../tests/support/slowChannel";
 import { pair, SharePage } from "../tests/support/sharePage";
 import { clearSavedFiles, dirFiles, filesOnDisk, savedFiles, sha256OfSavedFile, stubDirectoryPicker, stubSavePicker, type PickerMode } from "../tests/support/savePicker";
@@ -264,6 +265,23 @@ test("slow connection, Terminate then call someone else: the old peer's late clo
   await Promise.all([close(), c.close()]);
 });
 
+test("a Reconnect that fails to connect leaves Reconnect usable", async ({ browser, baseURL }) => {
+  const { a, b, bToken, close } = await droppedMidFile(browser, baseURL!);
+  await Promise.all([a.page.evaluate(cutIce), b.page.evaluate(cutIce)]);
+  const retry = a.page.getByRole("button", { name: "Reconnect" });
+  await retry.click();
+  await b.acceptIncoming();
+  const terminate = a.page.getByRole("button", { name: "Terminate" });
+  await expect(terminate).toBeVisible({ timeout: 30_000 });
+  await expect(terminate).toHaveCount(0, { timeout: 40_000 });
+  await expect(a.page.getByText(`Connection lost. Reconnect to ${bToken} to resume.`)).toBeVisible();
+  await expect(retry).toBeEnabled();
+  await expect(a.page.getByRole("button", { name: "Connect", exact: true })).toHaveText("Connect");
+  await retry.click();
+  await expect(b.page.getByRole("button", { name: /Click here to connect to/ })).toBeVisible({ timeout: 30_000 });
+  await close();
+});
+
 test("slow connection, the receiver cancels: the sender's transfer controls clear at once", async ({ browser, baseURL }) => {
   const { a, b, close } = await peers(browser, baseURL!);
   await acceptedAndMidFile(a, b, await randomFile(30));
@@ -305,10 +323,7 @@ test("slow connection, a late ICE candidate on the peer being left does not lock
   await holdSendQueue(b.page);
   await b.terminate();
   await b.waitUntilDisconnected();
-  await b.page.evaluate(() => {
-    const candidate = new RTCIceCandidate({ candidate: "candidate:1 1 udp 1 192.0.2.1 9 typ host", sdpMid: "0", sdpMLineIndex: 0 });
-    (window as unknown as { __zippyPcs: RTCPeerConnection[] }).__zippyPcs.at(-1)!.dispatchEvent(new RTCPeerConnectionIceEvent("icecandidate", { candidate }));
-  });
+  await lateCandidate(b.page);
   await b.page.waitForTimeout(500); // toBeEnabled would pass before the card re-renders
   await expect(b.page.getByRole("button", { name: "Connect", exact: true })).toBeEnabled({ timeout: 2000 });
   await close();

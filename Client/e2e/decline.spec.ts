@@ -1,11 +1,14 @@
 /** Decline and busy (ROADMAP 3.9). */
-import { expect, test, type Browser } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
+import { deadIce } from "../tests/support/deadIce";
+import { installConnectionDrop, lateCandidate } from "../tests/support/dropConnection";
 import { randomFile } from "../tests/support/files";
 import { pair, SharePage } from "../tests/support/sharePage";
 import { sha256OfSavedFile, stubSavePicker } from "../tests/support/savePicker";
 
-async function peer(browser: Browser, baseURL: string) {
+async function peer(browser: Browser, baseURL: string, prepare?: (context: BrowserContext) => Promise<void>) {
   const context = await browser.newContext({ baseURL, acceptDownloads: true });
+  await prepare?.(context);
   await stubSavePicker(context, "save");
   const share = new SharePage(await context.newPage());
   await share.open();
@@ -89,4 +92,59 @@ test("after Decline the token box is empty and Decline is centred under connect"
   await declineConnection(b.share).click();
   await expect(b.share.page.getByLabel("Peer's code")).toHaveValue("");
   await Promise.all([a.close(), b.close()]);
+});
+
+const endings: [string, (caller: SharePage, calleeToken: string) => Promise<void>][] = [
+  ["Terminate", (caller) => caller.terminate()],
+  ["a failed connection", (caller, calleeToken) => caller.expectToast(`${calleeToken} disconnected`, 40_000)],
+];
+
+for (const [ending, end] of endings) {
+  test(`after ${ending} between answer and connect, the caller is not busy`, async ({ browser, baseURL }) => {
+    const [a, b, c] = await Promise.all([
+      peer(browser, baseURL!, deadIce),
+      peer(browser, baseURL!, deadIce),
+      peer(browser, baseURL!),
+    ]);
+    await a.share.connectTo(b.token);
+    await b.share.acceptIncoming();
+    // Terminate shows once the answer arrived.
+    await expect(a.share.page.getByRole("button", { name: "Terminate" })).toBeVisible({ timeout: 30_000 });
+    await end(a.share, b.token);
+    // Text, not name: the button is labelled "Connect" even while it shows the loading dots.
+    await expect(a.share.page.getByRole("button", { name: "Connect", exact: true })).toHaveText("Connect");
+    await c.share.connectTo(a.token);
+    await expect(prompt(a.share)).toContainText(c.token, { timeout: 30_000 });
+    await expect(c.share.page.getByText(`${a.token} is busy`)).toHaveCount(0);
+    await Promise.all([a.close(), b.close(), c.close()]);
+  });
+}
+
+test("partner gone right after accepting: a late ICE candidate frees the caller", async ({ browser, baseURL }) => {
+  const [a, b, c] = await Promise.all([
+    peer(browser, baseURL!, async (context) => {
+      await deadIce(context);
+      await installConnectionDrop(context);
+    }),
+    peer(browser, baseURL!, deadIce),
+    peer(browser, baseURL!),
+  ]);
+  await a.share.connectTo(b.token);
+  await b.share.acceptIncoming();
+  const terminate = a.share.page.getByRole("button", { name: "Terminate" });
+  await expect(terminate).toBeVisible({ timeout: 30_000 });
+  await b.close();
+  // Repeat until the server has dropped b. The toast needs a live peer on a, so ICE failing first cannot pass this.
+  await expect(async () => {
+    await lateCandidate(a.share.page);
+    await a.share.expectToast("This code has expired. Ask for a new one.", 500);
+  }).toPass({ timeout: 10_000 });
+  await expect(a.share.page.getByText("No connection")).toBeVisible();
+  await expect(terminate).toHaveCount(0);
+  const connect = a.share.page.getByRole("button", { name: "Connect", exact: true });
+  await expect(connect).toBeEnabled();
+  await expect(connect).toHaveText("Connect");
+  await c.share.connectTo(a.token);
+  await expect(prompt(a.share)).toContainText(c.token, { timeout: 30_000 });
+  await Promise.all([a.close(), c.close()]);
 });

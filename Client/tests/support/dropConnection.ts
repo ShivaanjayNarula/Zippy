@@ -5,6 +5,7 @@ import type { BrowserContext, Page } from "@playwright/test";
  * Install with `installConnectionDrop(context)` before the page loads. `dropConnection(page)` closes every
  * RTCPeerConnection of that page, which the other side sees as a closed data channel. `sentControl(page)`
  * lists the control messages (frame type 0x01, JSON) this page sent, in order.
+ * `lateCandidate(page)` fires one `icecandidate` event on the page's newest connection.
  */
 export async function installConnectionDrop(context: BrowserContext) {
   await context.addInitScript(() => {
@@ -37,6 +38,14 @@ export async function dropConnection(page: Page) {
   await page.evaluate(() => {
     const w = window as unknown as { __zippyPcs: RTCPeerConnection[] };
     for (const pc of w.__zippyPcs) pc.close();
+  });
+}
+
+/** Makes the page's newest connection report one more ICE candidate, as a slow network would. */
+export async function lateCandidate(page: Page) {
+  await page.evaluate(() => {
+    const candidate = new RTCIceCandidate({ candidate: "candidate:1 1 udp 1 192.0.2.1 9 typ host", sdpMid: "0", sdpMLineIndex: 0 });
+    (window as unknown as { __zippyPcs: RTCPeerConnection[] }).__zippyPcs.at(-1)!.dispatchEvent(new RTCPeerConnectionIceEvent("icecandidate", { candidate }));
   });
 }
 
