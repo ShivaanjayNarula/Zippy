@@ -252,7 +252,7 @@ coturn uses `use-auth-secret` with the same `TURN_SECRET` as the server, so the 
 | `TURN_SECRET` | Server | none | Shared with coturn (`use-auth-secret`). Set: each `ice-servers` reply carries a short-lived TURN credential, and `TURN_USERNAME`/`TURN_CREDENTIAL` are ignored (4.4). Letters, digits and dashes only, because the compose coturn image evaluates its arguments. Never set it on Render with a provider's static credentials |
 | `TURN_CREDENTIAL_TTL_S` | Server | `86400` | Lifetime of those credentials in seconds; empty or invalid falls back to the default (4.4) |
 | `TURN_USERNAME`, `TURN_CREDENTIAL` | Server | none | Static TURN credentials (1.5), used when `TURN_SECRET` is unset. Visible to any allowed-origin page |
-| `TRUST_PROXY` | Server | unset (socket address) | Set `1` on Render (2.5): the per-IP cap then uses the first `X-Forwarded-For` entry. That entry can be faked, so the cap is best effort |
+| `TRUST_PROXY` | Server | unset (socket address) | Set `1` on Render, behind Cloudflare (2.5): the per-IP cap then uses `CF-Connecting-IP`, else the first `X-Forwarded-For` entry. Without Cloudflare in front a client can fake either, so the cap is best effort |
 | `NODE_ENV` | Server | none | Only passed to `dotenv`'s `silent` option |
 | `LOG_LEVEL` | Server | `info` | pino level, lowercase: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. An unknown value stops the server at startup (2.6 B) |
 
