@@ -23,15 +23,15 @@ Payload types are in [API.md](./API.md).
 
 | Event | Direction | Emitted in | Handled in | Used by client? |
 |---|---|---|---|---|
-| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:399](../Client/app/ShareCard.tsx#L399) | ✅ |
+| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:400](../Client/app/ShareCard.tsx#L400) | ✅ |
 | `details` | C → S | [ShareCard.tsx:346](../Client/app/ShareCard.tsx#L346) | [server.ts:146](../Server/src/server.ts#L146) | ✅ |
 | `registered` (3.4) | S → C | [server.ts:176](../Server/src/server.ts#L176) | [ShareCard.tsx:351](../Client/app/ShareCard.tsx#L351) | ✅ 3.4 |
-| `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:747](../Client/app/ShareCard.tsx#L747) | [server.ts:80](../Server/src/server.ts#L80) | ✅ |
-| `signal` | C → S | [ShareCard.tsx:773](../Client/app/ShareCard.tsx#L773) | [server.ts:179](../Server/src/server.ts#L179) | ✅ |
+| `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:748](../Client/app/ShareCard.tsx#L748) | [server.ts:80](../Server/src/server.ts#L80) | ✅ |
+| `signal` | C → S | [ShareCard.tsx:774](../Client/app/ShareCard.tsx#L774) | [server.ts:179](../Server/src/server.ts#L179) | ✅ |
 | `signal` | S → C | [server.ts:181](../Server/src/server.ts#L181) | [ShareCard.tsx:355](../Client/app/ShareCard.tsx#L355) | ✅ |
-| `decline` | C → S | [ShareCard.tsx:366](../Client/app/ShareCard.tsx#L366) (`busy`), [ShareCard.tsx:436](../Client/app/ShareCard.tsx#L436) (`busy`, a waiting request when a call connects), [ShareCard.tsx:853](../Client/app/ShareCard.tsx#L853) (`declined`) | [server.ts:185](../Server/src/server.ts#L185) | ✅ 3.9 |
-| `declined` | S → C | [server.ts:187](../Server/src/server.ts#L187) | [ShareCard.tsx:386](../Client/app/ShareCard.tsx#L386) | ✅ 3.9 |
-| `error` | S → C | [server.ts:71](../Server/src/server.ts#L71), [server.ts:95](../Server/src/server.ts#L95) | [ShareCard.tsx:391](../Client/app/ShareCard.tsx#L391) | ✅ |
+| `decline` | C → S | [ShareCard.tsx:366](../Client/app/ShareCard.tsx#L366) (`busy`), [ShareCard.tsx:437](../Client/app/ShareCard.tsx#L437) (`busy`, a waiting request when a call connects), [ShareCard.tsx:854](../Client/app/ShareCard.tsx#L854) (`declined`) | [server.ts:185](../Server/src/server.ts#L185) | ✅ 3.9 |
+| `declined` | S → C | [server.ts:187](../Server/src/server.ts#L187) | [ShareCard.tsx:387](../Client/app/ShareCard.tsx#L387) | ✅ 3.9 |
+| `error` | S → C | [server.ts:71](../Server/src/server.ts#L71), [server.ts:95](../Server/src/server.ts#L95) | [ShareCard.tsx:392](../Client/app/ShareCard.tsx#L392) | ✅ |
 | `send-signal` | C → S (old name) | not sent by the current client | [server.ts:191](../Server/src/server.ts#L191) | Relay only, one release |
 | `signaling` | S → C (old name) | [server.ts:193](../Server/src/server.ts#L193) | not listened to | Relay only, one release |
 | `accept-signal` | C → S (old name) | not sent by the current client | [server.ts:196](../Server/src/server.ts#L196) | Relay only, one release |
@@ -90,7 +90,7 @@ sequenceDiagram
     B->>A: hello {v:6}
 ```
 
-Only the offer shows the prompt. Messages from other tokens are ignored. A callee that is connected, calling someone, or showing another caller's prompt answers the offer with `decline {reason: "busy"}` at once, and the caller sees "<token> is busy" instead of waiting 30 s. Clicking Decline sends `decline {reason: "declined"}`. Two people who call each other at the same moment both get "busy", since each is calling when the other's offer arrives. An unknown `to` gets `error {code: "PEER_NOT_FOUND"}` at once, and the caller's spinner stops. If the callee never accepts, the caller gives up after 30 s (client timer, `CALL_TIMEOUT_MS`) and shows "<token> didn't answer"; the callee's prompt stays. The callee's `ice-servers` call is made after Accept, so the list is fresh for each peer. Accept ends an own call first and answers the caller in the prompt, never the text in the box. An `answer` from the person you called drops their own waiting request, so calling back someone whose call timed out connects (B23).
+Only the offer shows the prompt. Messages from other tokens are ignored. A callee that is connected, calling someone, or showing another caller's prompt answers the offer with `decline {reason: "busy"}` at once, and the caller sees "<token> is busy" instead of waiting 30 s. Clicking Decline sends `decline {reason: "declined"}`. Two people who call each other at the same moment both get "busy", since each is calling when the other's offer arrives. Only an `answer` stops the caller's 30 s timer, so candidates from the refused call do not; if nobody accepts, the first caller still gets "didn't answer" (B25). An unknown `to` gets `error {code: "PEER_NOT_FOUND"}` at once, and the caller's spinner stops. If the callee never accepts, the caller gives up after 30 s (client timer, `CALL_TIMEOUT_MS`) and shows "<token> didn't answer"; the callee's prompt stays. The callee's `ice-servers` call is made after Accept, so the list is fresh for each peer. Accept ends an own call first and answers the caller in the prompt, never the text in the box. An `answer` from the person you called drops their own waiting request, so calling back someone whose call timed out connects (B23).
 
 Socket lifecycle: `SocketProvider` connects the socket when `/share` mounts and disconnects it on unmount, so leaving `/share` frees the token on the server ([ROADMAP B13](./ROADMAP.md#bugs-found-in-code-review)). Automatic reconnection after a network drop is unchanged.
 
@@ -102,7 +102,7 @@ Both peers are created by `createPeer()` in `lib/transfer/peer.ts` with `trickle
 
 | Event | Caller (`callUser()`, `startPeer(true)`) | Callee (`acceptUser()`, `startPeer(false)`) |
 |---|---|---|
-| `signal` | Emit `signal` `{to, data}` with the offer, then with each candidate ([ShareCard.tsx#L773](../Client/app/ShareCard.tsx#L773)) | Emit `signal` `{to, data}` with the answer, then with each candidate ([ShareCard.tsx#L773](../Client/app/ShareCard.tsx#L773)); Accept shows Terminate at once ([ShareCard.tsx#L841](../Client/app/ShareCard.tsx#L841)) |
+| `signal` | Emit `signal` `{to, data}` with the offer, then with each candidate ([ShareCard.tsx#L774](../Client/app/ShareCard.tsx#L774)) | Emit `signal` `{to, data}` with the answer, then with each candidate ([ShareCard.tsx#L774](../Client/app/ShareCard.tsx#L774)); Accept shows Terminate at once ([ShareCard.tsx#L842](../Client/app/ShareCard.tsx#L842)) |
 | `data` | `createPeer` decodes each binary frame once (`decodeFrame`) and fans it out to subscribers: `ShareCard` handles `hello` and file frames, `Chat` takes `chat` | Same |
 | `close` | Intended end (3.2 B: a `cancel` within 2 s before the close, or Terminate): reset partner, connection, upload state and transfer; toast "<id> disconnected"; `setpeerState(undefined)`. A close during a transfer that is not an intended end is a drop: keep the transfer, toast "Connection to <id> lost", show "Connection lost with <id>". A close before the connection opened (Terminate or a failed connection) also ends the call (B21): the call timer, `calledId`, "Connecting to…" and the Connect spinner are cleared, so the next caller gets the prompt, not "busy" | Same. A `close` from a replaced peer is ignored. The leaver resets at once on Terminate or leaving `/share`, not on `close`; frames, signals and the close of the old peer are then ignored |
 | `error` | `console.log(err)` | Same |
