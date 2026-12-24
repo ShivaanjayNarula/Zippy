@@ -255,12 +255,32 @@ test("call back after their call timed out: both connect (B23)", async ({ browse
   await Promise.all([a.close(), c.close()]);
 });
 
-test("calling someone who is still calling you: 'busy', then Accept connects (B23)", async ({ browser, baseURL }) => {
-  const [a, c] = await Promise.all([peer(browser, baseURL!), peer(browser, baseURL!)]);
+// C calls A; A calls C back while still being called, so A gets "busy".
+async function callEachOther(browser: Browser, baseURL: string) {
+  const [a, c] = await Promise.all([peer(browser, baseURL), peer(browser, baseURL)]);
   await c.share.connectTo(a.token);
   await expect(prompt(a.share)).toContainText(c.token, { timeout: 30_000 });
   await a.share.connectTo(c.token);
   await a.share.expectToast(`${c.token} is busy`, 2000);
+  return [a, c];
+}
+
+test("calling someone who is still calling you: 'busy', then Accept connects (B23)", async ({ browser, baseURL }) => {
+  const [a, c] = await callEachOther(browser, baseURL!);
+  await a.share.acceptIncoming();
+  await bothConnected(a, c);
+  await Promise.all([a.close(), c.close()]);
+});
+
+test("both call, nobody accepts: the first caller gets 'didn't answer' and can call again (B25)", async ({ browser, baseURL }) => {
+  const [a, c] = await callEachOther(browser, baseURL!);
+  // A's ICE candidates from its refused call reach C after the "busy".
+  await c.share.page.waitForTimeout(3000);
+  await expect(c.share.page.getByRole("button", { name: "Terminate" })).toHaveCount(0);
+  await c.share.expectToast(`${a.token} didn't answer`, 40_000);
+  await c.share.connectTo(a.token);
+  // The old prompt looks the same: give the new offer time to replace it.
+  await a.share.page.waitForTimeout(2000);
   await a.share.acceptIncoming();
   await bothConnected(a, c);
   await Promise.all([a.close(), c.close()]);
