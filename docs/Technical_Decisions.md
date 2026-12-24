@@ -87,7 +87,7 @@ Last updated: 2026-12-22.
 
 **Update (3.4).** Partly superseded by [ADR-019](#adr-019-server-issued-short-room-codes). Users now see the server-issued code, not the token. The token stays the server's internal identity (the 2.4 reclaim and the 3.2 resume), and old tabs still pair by it.
 
-**Decision.** Each browser generates `nanoid(10)` on page load ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L40-L42)) and registers it with `details`. The client checks only that a token is 10 characters long.
+**Decision.** Each browser generates `nanoid(10)` on page load ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L69-L74)) and registers it with `details`. The client checks only that a token is 10 characters long.
 
 **Consequences.**
 - ➕ No server round-trip to get an identity. Easy to put in a URL or QR code.
@@ -161,11 +161,11 @@ Last updated: 2026-12-22.
 
 **Context.** Peers behind symmetric NAT or strict firewalls can't connect directly.
 
-**Decision.** The caller's `Peer` config lists two free public TURN servers with credentials in the source (`ICE_SERVERS` in [peer.ts](../Client/lib/transfer/peer.ts#L3-L15)). The callee uses `simple-peer`'s defaults. One `createPeer()` ([peer.ts](../Client/lib/transfer/peer.ts#L30-L36)) builds both, and passes the list only when `initiator` is true. Giving the callee the list would make it wait for simple-peer's ICE timeout (about 5 s) on every accept ([ROADMAP 1.0](./ROADMAP.md#10-one-peer-module-shared-by-caller-and-callee)).
+**Decision.** The caller's `Peer` config lists two free public TURN servers with credentials in the source (`ICE_SERVERS` in [peer.ts](../Client/lib/transfer/peer.ts#L3-L15)). The callee uses `simple-peer`'s defaults. One `createPeer()` ([peer.ts](../Client/lib/transfer/peer.ts#L14)) builds both, and passes the list only when `initiator` is true. Giving the callee the list would make it wait for simple-peer's ICE timeout (about 5 s) on every accept ([ROADMAP 1.0](./ROADMAP.md#10-one-peer-module-shared-by-caller-and-callee)).
 
 **Consequences.**
 - ➕ Zero cost.
-- ➖ Free public relays are unreliable. `numb.viagenie.ca` no longer works, and the `openrelayproject` demo credentials can stop at any time. The UI works around this by telling users to "connect to the same network".
+- ➖ Free public relays are unreliable. `numb.viagenie.ca` no longer works, and the `openrelayproject` demo credentials can stop at any time. The UI worked around this by telling users to "connect to the same network" (text removed in B18).
 - ➖ The configuration differs between caller and callee: the caller's list replaces simple-peer's default, so it has TURN but no STUN; the callee has simple-peer's default STUN (Google, Twilio) but no TURN.
 - **Superseded by** [ADR-017](#adr-017-ice-configuration-from-the-server-and-trickle-ice) (1.5).
 
@@ -303,7 +303,7 @@ Last updated: 2026-12-22.
 - ➕ Receiver memory no longer grows with the file in the Chrome benchmark (bounded, not flat; see the outcome below).
 - ➕ The accept step makes multi-file queues and pause/resume straightforward.
 - ➖ One more click for the receiver per file or batch. Accept-all ([ROADMAP 3.1](./ROADMAP.md#31-multiple-files-and-folders-with-a-queue)) can't open one save picker per file, because each picker needs its own user gesture: Chromium opens one `showDirectoryPicker()` for the batch; other browsers get one StreamSaver download per file (the browser may ask once to allow multiple downloads). Zip streaming is out of scope.
-- ➖ The download service worker is ours to keep up to date. Its scope is `/zippy-download/`, so it never controls other pages. The PWA worker ([ROADMAP 3.6](./ROADMAP.md#36-pwa-optional)) must not claim that scope.
+- ➖ The download service worker is ours to keep up to date. Its scope is `/zippy-download/`, so it never controls other pages. The PWA ([ROADMAP 3.6](./ROADMAP.md#36-pwa-optional)) shipped without a worker, so no other worker claims a scope; a future one must not claim `/zippy-download/`.
 
 **Outcome (1.3).**
 - Sink order: File System Access save picker, then the service worker, then an in-memory Blob up to 500 MB. With neither of the first two, a larger file is declined with the toast "This browser can't save files this large".
@@ -339,13 +339,13 @@ Last updated: 2026-12-22.
 
 ### ADR-017: ICE configuration from the server, and trickle ICE
 
-**Status.** Accepted (1.5) · [ROADMAP 1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice) · supersedes [ADR-006](#adr-006-non-trickle-ice) and [ADR-009](#adr-009-hard-coded-public-turn-servers) (both now Superseded)
+**Status.** Accepted (1.5; short-lived TURN credentials in 4.4) · [ROADMAP 1.5](./ROADMAP.md#15-ice-servers-stun-turn-from-env-trickle-ice), [ROADMAP 4.4](./ROADMAP.md#44-docker-compose) · supersedes [ADR-006](#adr-006-non-trickle-ice) and [ADR-009](#adr-009-hard-coded-public-turn-servers) (both now Superseded)
 
 **Context.** The caller has dead or demo TURN servers and no STUN; the callee has simple-peer's default STUN and no TURN; setup is slow because it's non-trickle.
 
 **Decision.**
 - **STUN:** `stun:stun.l.google.com:19302` on both sides.
-- **TURN:** configured on the server from env: `TURN_URLS`, `TURN_USERNAME` and `TURN_CREDENTIAL`. As built in 1.5 the credentials are static, so any allowed-origin page can read them; rotate them at the provider if they're abused. The server hands them out through a socket event with an ack, `ice-servers` → `{ iceServers, ttl }`, requested before each new peer. No HTTP endpoint, so no CORS and no second request to a cold server. Any `NEXT_PUBLIC_*` variable is public, so no secret goes in the bundle. Short-lived credentials (coturn `use-auth-secret` with `TURN_SECRET`, or Metered's API) come with [ROADMAP 4.4](./ROADMAP.md#44-docker-compose). Hosting: Metered's free tier, or self-hosted coturn in docker compose (4.4).
+- **TURN:** configured on the server from env: `TURN_URLS` plus either `TURN_SECRET` (short-lived credentials, 4.4) or the static `TURN_USERNAME` and `TURN_CREDENTIAL` (1.5). With `TURN_SECRET`, each `ice-servers` reply carries `<expiry>:zippy` and an HMAC-SHA1 of it (coturn `use-auth-secret`), valid for `TURN_CREDENTIAL_TTL_S` (default 24 h). The server hands them out through a socket event with an ack, `ice-servers` → `{ iceServers, ttl }`, requested before each new peer. No HTTP endpoint, so no CORS and no second request to a cold server. Any `NEXT_PUBLIC_*` variable is public, so no secret goes in the bundle. Hosting: Metered's free tier (static credentials), or self-hosted coturn in docker compose (4.4, `TURN_SECRET` shared with coturn).
 - **Limits:** `ice-servers` is answered only for allowed origins (2.3). Above 10 calls per minute per socket, the ack carries STUN only. If the ack doesn't arrive within 5 s, the client builds the peer without ICE config and simple-peer's default STUN applies.
 - **Trickle:** `trickle: true` on both peers. Signaling then has to:
   - relay any number of signal messages per side;
@@ -356,7 +356,7 @@ Last updated: 2026-12-22.
 - ➕ Faster setup (connect on the first working candidate), working cross-network transfers, no TURN secret in the repo.
 - ➕ Event names were unchanged in 1.5 (`send-signal`, `accept-signal`, `signaling`, `callAccepted`); only `ice-servers` was new. The rename to `signal` came in [ROADMAP 2.4](./ROADMAP.md#24-validate-inputs-and-report-errors) (see [API.md §2](./API.md#2-socketio-api)).
 - ➖ The signaling protocol and client state get a little more complex (see [API.md §2](./API.md#2-socketio-api)).
-- ➖ Until 4.4, TURN credentials are static: one leaked credential works until it's rotated.
+- ➖ With static credentials (no `TURN_SECRET`), one leaked credential works until it's rotated. With `TURN_SECRET` a leaked credential works only until its TTL ends; coturn checks expiry only when an allocation is created, so a relay already running is not cut at expiry.
 - ➖ Running TURN costs bandwidth; track relay usage ([PRD §7](./PRD.md#7-success-metrics)).
 
 ---
@@ -371,7 +371,7 @@ Last updated: 2026-12-22.
 - **Validation:** every incoming payload checked at the boundary (`zod`, or hand-written guards). Bad input → `error` event with a stable `code`; never a silent drop. Accepted (2.4): hand-written guards in [`Server/src/validate.ts`](../Server/src/validate.ts), no `zod`.
 - **Identity:** a socket's token is bound to `socket.id` on the server; the payload's `socketId` is ignored. Accepted (2.4): a per-page `secret` lets the same page reconnect and reclaim its token; another page gets `TOKEN_TAKEN`.
 - **CORS (Accepted, 2.3):** `CORS_ORIGINS` env, comma-separated exact origins, default `http://localhost:3000`, shared by Express and Socket.io. Socket.io also gets an `allowRequest` origin check, because browsers don't apply CORS to WebSockets and engine.io's `cors` option never rejects a connection.
-- **Rate limiting (Accepted, 2.5):** an in-memory token bucket per socket for `details` and the signaling events (100 events, refilled at 20/s); 50 dropped in a row disconnects the socket. A cap of 50 live sockets per client address is a counter, not a bucket. The address is the first `X-Forwarded-For` entry when `TRUST_PROXY=1` (Render), else the socket address. That header can be faked, so the cap is best effort; the per-socket bucket is the real guard. Limits are constants in `Server/src/config.ts`, not env.
+- **Rate limiting (Accepted, 2.5):** an in-memory token bucket per socket for `details` and the signaling events (100 events, refilled at 20/s); 50 dropped in a row disconnects the socket. A cap of 50 live sockets per client address is a counter, not a bucket. The address is `CF-Connecting-IP` when `TRUST_PROXY=1` (Render, behind Cloudflare, which refuses a client's own `CF-Connecting-IP`), else the first `X-Forwarded-For` entry, else the socket address; without `TRUST_PROXY` it is the socket address. Without Cloudflare in front either header can be faked, so the cap is best effort; the per-socket bucket limits event floods on one socket. Limits are constants in `Server/src/config.ts`, not env.
 - **Logging (Accepted, 2.6 B):** `pino` JSON lines on stdout, level from `LOG_LEVEL` (`fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`; default `info`; an unknown value stops the server at startup). `info`: startup, connection, disconnect. `warn`: `RATE_LIMITED`, `TOKEN_TAKEN`. `debug`: `INVALID_PAYLOAD`, `PEER_NOT_FOUND`, relayed event names. Logs carry only event names, socket ids, error codes and disconnect reasons: never SDP, ICE candidates, tokens, secrets, IPs or payloads, at any level. No HTTP request logging.
 - **Operations:** `GET /health`; graceful shutdown on `SIGTERM`/`SIGINT`.
 - **Dead code (done in 2.2):** the unused room feature (`joinRoom`, `message`, `userRoomMap`) is removed instead of patching its leak.
@@ -404,8 +404,8 @@ Last updated: 2026-12-22.
 - **Identity:** the token and its per-page secret stay inside the server, because the 2.4 reclaim and the 3.2 resume need them. `details` keeps its name and the server answers `registered {code}`; there is no separate `register` event. The planned `expiresAt` was dropped.
 - **Lifetime:** a code lives while its page is connected and survives a socket reconnect with the same secret. When the page leaves, the code expires 10 minutes later: a lookup gives `CODE_EXPIRED`. At most 10 000 expired codes are kept; past that cap a released code is dropped at once, and a lookup gives `PEER_NOT_FOUND`.
 - **Pairing by form:** `to` accepts a code or a token. The relayed `from` mirrors the form of the sender's `to`, so an old tab that dialled a token still matches its partner.
-- **Limits:** 20 failed code lookups per address a minute give `RATE_LIMITED`. The address is the first `X-Forwarded-For` entry when `TRUST_PROXY=1`, which a client can fake, so this limit is best effort; the fix is follow-up [#119](https://github.com/ShivaanjayNarula/Zippy/issues/119). Explicit accept is unchanged.
-- **Known limit:** a server restart issues new codes, so a resume across a restart needs the new code. A later fix could send the last code on `details` and let the server reissue it when it is free.
+- **Limits:** 20 failed code lookups per address a minute give `RATE_LIMITED`. The address is the same as the cap's (`CF-Connecting-IP` behind Cloudflare, see the 2.5 bullet above), so this limit is best effort without Cloudflare in front. The last `X-Forwarded-For` entry was rejected in [#119](https://github.com/ShivaanjayNarula/Zippy/issues/119): Cloudflare and Render's load balancer add entries, their number is not documented, and one proxy address could be shared by many users. Explicit accept is unchanged.
+- **Known limit:** a server restart issues new codes, so a suspended transfer can't resume across a restart: calling the new code drops it, and the file must be picked again. A later fix could send the last code on `details` and let the server reissue it when it is free.
 - **Rollout:** server first. A pre-3.4 tab keeps pairing by token and shows its token; a new caller reaches a pre-3.4 callee only by its token.
 
 ---

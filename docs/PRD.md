@@ -68,7 +68,7 @@ Users want something that works in any modern browser, needs no account, and kee
 | US-18 | user | have a transfer continue after a brief network drop | I don't restart a 2 GB file at 90% | ✅ 3.2 B ([3.2](./ROADMAP.md#32-pause-resume-cancel-and-resume-after-a-dropped-connection)) |
 | US-19 | user | pair with a short code like `ZIP-7K4Q` | I can read it aloud or type it on a phone | ✅ Done ([3.4](./ROADMAP.md#34-short-room-codes)) |
 | US-20 | user | see speed and time remaining | I know how long to wait | ✅ Done ([3.5](./ROADMAP.md#35-transfer-speed-and-time-remaining)) |
-| US-21 | phone user | install Zippy on my home screen | it feels like an app | ⏳ Planned, optional ([3.6](./ROADMAP.md#36-pwa-optional)) |
+| US-21 | phone user | install Zippy on my home screen | it feels like an app | ✅ Done ([3.6](./ROADMAP.md#36-pwa-optional)) |
 | US-22 | privacy-conscious user | see a safety code that matches my peer's | I can detect someone sitting between us | ✅ Done ([3.8](./ROADMAP.md#38-safety-code)) |
 | US-23 | phone user | keep my screen awake, and be warned before closing, during a transfer | a long transfer doesn't die halfway | ✅ 3.7 (Android 1 GB check pending user) ([3.7](./ROADMAP.md#37-keep-transfers-alive)) |
 | US-24 | receiver | decline a request, and have new callers told I'm busy while connected | nobody can take over my session | ✅ 3.9 (Decline button; busy while connected, calling or prompting) |
@@ -112,14 +112,14 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | FR-21 | Receiver accepts or declines each file (or a whole batch) before any bytes are sent, and picks a save location where the browser allows | — | ✅ 1.3 |
 | FR-22 | Receiver writes to disk as data arrives; memory stays roughly constant for multi-GB files | FR-11 save step | ✅ 1.3 (bounded in Chrome; Firefox multi-GB open in [#21](https://github.com/ShivaanjayNarula/Zippy/issues/21)) |
 | FR-23 | Both sides compute SHA-256; receiver shows "verified ✓" or an error | — | ✅ 1.4 |
-| FR-24 | Peers use STUN, plus TURN as a fallback with credentials from the server; both sides use the same config | — | ✅ 1.5 (static TURN credentials from env; short-lived with 4.4) |
+| FR-24 | Peers use STUN, plus TURN as a fallback with credentials from the server; both sides use the same config | — | ✅ 1.5 (static TURN credentials from env); ✅ 4.4 (short-lived credentials with `TURN_SECRET`) |
 | FR-25 | Signaling errors (unknown peer, bad input, rate limit) reach the user within 1 s; a request the callee ignores times out after ~30 s | — | ✅ 2.4; rate limit ✅ 2.5 |
 | FR-26 | Several files or a folder can be queued; each has its own progress and verification | FR-8 | ✅ 3.1 A and B |
 | FR-27 | Pause, resume and cancel from either side; resume from the last confirmed byte after a dropped connection while both tabs stay open | — | 3.2 A and B done |
 | FR-28 | Share link and QR code use the current site's origin and the room code | FR-2 link | ✅ 3.3 (origin), 3.4 (room code) |
 | FR-29 | Server issues short room codes `ZIP-XXXX`, unique among live sessions, with a TTL | FR-1, FR-4 | ✅ 3.4 |
 | FR-30 | Progress shows transfer speed and time remaining | FR-10 | ✅ 3.5 |
-| FR-31 | Installable as a PWA (optional) | — | 3.6 |
+| FR-31 | Installable as a PWA (optional) | — | ✅ 3.6 (manifest and icons; no service worker) |
 | FR-32 | During a transfer the screen stays awake where supported, and leaving the page asks for confirmation | — | ✅ 3.7 (Android 1 GB check pending user) |
 | FR-33 | Both sides show the same safety code (≥ 64 bits, e.g. six words) derived from the connection's DTLS fingerprints | — | ✅ 3.8 |
 | FR-34 | The callee can decline a request; a callee that is connected or already prompting declines new requests as busy; the caller is told within 1 s | FR-5 | ✅ 3.9 |
@@ -186,7 +186,7 @@ Landing "/" ──"Start sharing files"──► /share
 | R2 | Large files crash low-memory mobile browsers | Mitigated in 1.3: files stream to disk; the in-memory fallback is capped at 500 MB |
 | R3 | Share links hard-coded `zippy-two.vercel.app`, which is no longer active (the live client is `zippy-iota.vercel.app`) | Fixed in B15 ([#93](https://github.com/ShivaanjayNarula/Zippy/issues/93)): links use `zippy-iota.vercel.app`. CORS part done in 2.3: `CORS_ORIGINS` lists the allowed origins. ✅ 3.3 builds links from `window.location.origin` |
 | Q1 | Should tokens persist across reloads? | Better for repeat pairs, but tokens become linkable |
-| Q2 | Is "same network only" the intended positioning, or a TURN workaround? | Affects marketing copy and infrastructure spend |
+| Q2 | Is "same network only" the intended positioning, or a TURN workaround? | ✅ Answered: a workaround. TURN (1.5) connects different networks, so the app no longer says it (B18, [#125](https://github.com/ShivaanjayNarula/Zippy/issues/125)) |
 | Q3 | Should a receiver be able to auto-accept from a known peer? | Convenience vs consent |
 | R4 | File System Access API is Chromium-only | Firefox and Safari use our own same-origin download service worker ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)); Firefox is measured, Safari is not checked yet |
 | R5 | TURN relaying costs bandwidth | Track how many sessions relay ([§7](#7-success-metrics)); cap or rate-limit if costs grow |
@@ -205,4 +205,4 @@ Landing "/" ──"Start sharing files"──► /share
 | v0.2 | 1.1–1.4 (done; 1.6 not needed per the 1.2 benchmark gate), Firefox E2E (4.2 B), benchmark after (4.5 B) | Faster transfers, multi-GB files, "verified ✓" |
 | v0.3 | Server in TypeScript (2.1), origin allowlist incl. WebSockets (2.3), ICE + trickle (1.5), 2.2, 2.4 (done), 2.5–2.8, server tests (4.1 B), bundle and render performance (5.6), early server wake-up (5.7) | Cross-network connections, clear error messages, a safer server |
 | v0.4 | Phase 3 (3.1–3.9) | Multi-file and folder queue, pause/resume, room codes, speed and ETA, decline/busy, safety code, keep-alive, installable app |
-| v1.0 | docker compose (4.4), README rewrite (5.3) | Public-ready project with demo, diagram and benchmarks |
+| v1.0 | docker compose (4.4, done), README rewrite (5.3, done: demo, diagram, benchmarks) | Public-ready project with demo, diagram and benchmarks |

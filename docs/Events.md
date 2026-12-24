@@ -23,28 +23,28 @@ Payload types are in [API.md](./API.md).
 
 | Event | Direction | Emitted in | Handled in | Used by client? |
 |---|---|---|---|---|
-| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:196](../Client/app/ShareCard.tsx#L198) | ✅ |
-| `details` | C → S | [ShareCard.tsx:153](../Client/app/ShareCard.tsx#L155) | [server.ts:121](../Server/src/server.ts#L121) | ✅ |
-| `registered` (3.4) | S → C | [server.ts:174](../Server/src/server.ts#L174) | [ShareCard.tsx:376](../Client/app/ShareCard.tsx#L378) | ✅ 3.4 |
-| `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:383](../Client/app/ShareCard.tsx#L385) | [server.ts:76](../Server/src/server.ts#L76) | ✅ |
-| `signal` | C → S | [ShareCard.tsx:415](../Client/app/ShareCard.tsx#L417) | [server.ts:151](../Server/src/server.ts#L151) | ✅ |
-| `signal` | S → C | [server.ts:153](../Server/src/server.ts#L153) | [ShareCard.tsx:158](../Client/app/ShareCard.tsx#L160) | ✅ |
-| `decline` | C → S | [ShareCard.tsx:164](../Client/app/ShareCard.tsx#L166) (`busy`), [ShareCard.tsx:474](../Client/app/ShareCard.tsx#L485) (`declined`) | [server.ts:157](../Server/src/server.ts#L157) | ✅ 3.9 |
-| `declined` | S → C | [server.ts:159](../Server/src/server.ts#L159) | [ShareCard.tsx:198](../Client/app/ShareCard.tsx#L200) | ✅ 3.9 |
-| `error` | S → C | [server.ts:66](../Server/src/server.ts#L66), [server.ts:88](../Server/src/server.ts#L88) | [ShareCard.tsx:188](../Client/app/ShareCard.tsx#L190) | ✅ |
-| `send-signal` | C → S (old name) | not sent by the current client | [server.ts:157](../Server/src/server.ts#L157) | Relay only, one release |
-| `signaling` | S → C (old name) | [server.ts:159](../Server/src/server.ts#L159) | not listened to | Relay only, one release |
-| `accept-signal` | C → S (old name) | not sent by the current client | [server.ts:162](../Server/src/server.ts#L162) | Relay only, one release |
-| `callAccepted` | S → C (old name) | [server.ts:164](../Server/src/server.ts#L164) | not listened to | Relay only, one release |
-| `disconnect` | built-in, server | socket.io | [server.ts:167](../Server/src/server.ts#L167) | ✅ |
+| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:400](../Client/app/ShareCard.tsx#L400) | ✅ |
+| `details` | C → S | [ShareCard.tsx:346](../Client/app/ShareCard.tsx#L346) | [server.ts:146](../Server/src/server.ts#L146) | ✅ |
+| `registered` (3.4) | S → C | [server.ts:176](../Server/src/server.ts#L176) | [ShareCard.tsx:351](../Client/app/ShareCard.tsx#L351) | ✅ 3.4 |
+| `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:748](../Client/app/ShareCard.tsx#L748) | [server.ts:80](../Server/src/server.ts#L80) | ✅ |
+| `signal` | C → S | [ShareCard.tsx:774](../Client/app/ShareCard.tsx#L774) | [server.ts:179](../Server/src/server.ts#L179) | ✅ |
+| `signal` | S → C | [server.ts:181](../Server/src/server.ts#L181) | [ShareCard.tsx:355](../Client/app/ShareCard.tsx#L355) | ✅ |
+| `decline` | C → S | [ShareCard.tsx:366](../Client/app/ShareCard.tsx#L366) (`busy`), [ShareCard.tsx:437](../Client/app/ShareCard.tsx#L437) (`busy`, a waiting request when a call connects), [ShareCard.tsx:854](../Client/app/ShareCard.tsx#L854) (`declined`) | [server.ts:185](../Server/src/server.ts#L185) | ✅ 3.9 |
+| `declined` | S → C | [server.ts:187](../Server/src/server.ts#L187) | [ShareCard.tsx:387](../Client/app/ShareCard.tsx#L387) | ✅ 3.9 |
+| `error` | S → C | [server.ts:71](../Server/src/server.ts#L71), [server.ts:95](../Server/src/server.ts#L95) | [ShareCard.tsx:392](../Client/app/ShareCard.tsx#L392) | ✅ |
+| `send-signal` | C → S (old name) | not sent by the current client | [server.ts:191](../Server/src/server.ts#L191) | Relay only, one release |
+| `signaling` | S → C (old name) | [server.ts:193](../Server/src/server.ts#L193) | not listened to | Relay only, one release |
+| `accept-signal` | C → S (old name) | not sent by the current client | [server.ts:196](../Server/src/server.ts#L196) | Relay only, one release |
+| `callAccepted` | S → C (old name) | [server.ts:198](../Server/src/server.ts#L198) | not listened to | Relay only, one release |
+| `disconnect` | built-in, server | socket.io | [server.ts:201](../Server/src/server.ts#L201) | ✅ |
 
 ### Server-side effects
 
 | Event received | Reads | Writes | Emits |
 |---|---|---|---|
 | `details` | `uniqueIdMap`, `secretMap` (takeover check), `codes` | `userIdMap[socket.id] = uniqueId`, `uniqueIdMap[uniqueId] = socket.id`, `secretMap[uniqueId] = secret` (if sent); the socket's previous token and secret are deleted first, and its previous code is released; a room code is issued for the token (`codes`, 3.4) | `registered {code}` to the sender (3.4); `error` `TOKEN_TAKEN` or `INVALID_PAYLOAD` to the sender when refused; `RATE_LIMITED` over the per-socket bucket (2.5) |
-| `connection` (2.5) | `socketsPerIp[ip]` | `socketsPerIp[ip]` +1 after the cap check; the per-socket token bucket and drop counter are created | `error` `RATE_LIMITED` with `event: "connection"` and disconnect when the address already has 50 live sockets (the `ip` is the first `X-Forwarded-For` entry when `TRUST_PROXY=1`, else the socket address) |
-| `ice-servers` | the ICE config from `config.ts` (STUN, plus TURN from env) | per-socket call counter (fixed 60 s window, limit 10) | ack `{ iceServers, ttl }` to the sender; STUN only over the limit |
+| `connection` (2.5) | `socketsPerIp[ip]` | `socketsPerIp[ip]` +1 after the cap check; the per-socket token bucket and drop counter are created | `error` `RATE_LIMITED` with `event: "connection"` and disconnect when the address already has 50 live sockets (the `ip` is `CF-Connecting-IP`, else the first `X-Forwarded-For` entry, when `TRUST_PROXY=1`; else the socket address) |
+| `ice-servers` | the ICE config from `config.ts` (STUN, plus TURN: static from env, or with `TURN_SECRET` a fresh short-lived credential per reply) | per-socket call counter (fixed 60 s window, limit 10) | ack `{ iceServers, ttl }` to the sender (`ttl` is the TURN credential's lifetime with `TURN_SECRET`); STUN only over the limit |
 | `signal` | `userIdMap[socket.id]` (sender), `uniqueIdMap[to]`, or `codes` when `to` is a code (3.4) | the per-socket token bucket (100 events, refilled 20/s) and drop counter; a failed code lookup counts toward the per-address window (3.4) | `signal {from, data}` → target socket (every message, in order; `from` is the sender's code, or its token when `to` was a token); `error` to the sender on bad input, an unused or expired code (`PEER_NOT_FOUND`, `CODE_EXPIRED`), or a rate-limited lookup; over the bucket the event is dropped, one `error` `RATE_LIMITED` per streak, disconnect after 50 drops in a row (2.5) |
 | `decline` (3.9) | `userIdMap[socket.id]` (sender), `uniqueIdMap[to]`, or `codes` when `to` is a code (3.4) | the same token bucket and drop counter as `signal`, and the same per-address failed-lookup window | `declined {from, reason}` → target socket (`from` mirrors the form of the sender's `to`, 3.4); `error` `INVALID_PAYLOAD` to the sender on bad input or a `reason` other than `declined` or `busy`; an offline `to`, an unused or expired code is dropped silently; over the bucket as for `signal` |
 | `send-signal`, `accept-signal` (old names) | same as `signal` | the same bucket | `signaling` / `callAccepted` → target socket, same checks and errors; one release |
@@ -86,11 +86,11 @@ sequenceDiagram
     A->>S: signal {to: B, data: candidate}
     S->>B: signal {from: A, data: candidate}
     B-->>A: data channel open → peer "connect" on both sides
-    A->>B: hello {v:4}
-    B->>A: hello {v:4}
+    A->>B: hello {v:6}
+    B->>A: hello {v:6}
 ```
 
-Only the offer shows the prompt. Messages from other tokens are ignored. A callee that is connected, calling someone, or showing another caller's prompt answers the offer with `decline {reason: "busy"}` at once, and the caller sees "<token> is busy" instead of waiting 30 s. Clicking Decline sends `decline {reason: "declined"}`. Two people who call each other at the same moment both get "busy", since each is calling when the other's offer arrives. An unknown `to` gets `error {code: "PEER_NOT_FOUND"}` at once, and the caller's spinner stops. If the callee never accepts, the caller gives up after 30 s (client timer, `CALL_TIMEOUT_MS`) and shows "<token> didn't answer"; the callee's prompt stays. The callee's `ice-servers` call is made after Accept, so the list is fresh for each peer.
+Only the offer shows the prompt. Messages from other tokens are ignored. A callee that is connected, calling someone, or showing another caller's prompt answers the offer with `decline {reason: "busy"}` at once, and the caller sees "<token> is busy" instead of waiting 30 s. Clicking Decline sends `decline {reason: "declined"}`. Two people who call each other at the same moment both get "busy", since each is calling when the other's offer arrives. Only an `answer` stops the caller's 30 s timer, so candidates from the refused call do not; if nobody accepts, the first caller still gets "didn't answer" (B25). An unknown `to` gets `error {code: "PEER_NOT_FOUND"}` at once, and the caller's spinner stops. If the callee never accepts, the caller gives up after 30 s (client timer, `CALL_TIMEOUT_MS`) and shows "<token> didn't answer"; the callee's prompt stays. The callee's `ice-servers` call is made after Accept, so the list is fresh for each peer. Accept ends an own call first and answers the caller in the prompt, never the text in the box. An `answer` from the person you called drops their own waiting request, so calling back someone whose call timed out connects (B23).
 
 Socket lifecycle: `SocketProvider` connects the socket when `/share` mounts and disconnects it on unmount, so leaving `/share` frees the token on the server ([ROADMAP B13](./ROADMAP.md#bugs-found-in-code-review)). Automatic reconnection after a network drop is unchanged.
 
@@ -102,11 +102,11 @@ Both peers are created by `createPeer()` in `lib/transfer/peer.ts` with `trickle
 
 | Event | Caller (`callUser()`, `startPeer(true)`) | Callee (`acceptUser()`, `startPeer(false)`) |
 |---|---|---|
-| `signal` | Emit `signal` `{to, data}` with the offer, then with each candidate ([ShareCard.tsx#L403](../Client/app/ShareCard.tsx#L403)) | Emit `signal` `{to, data}` with the answer, then with each candidate ([ShareCard.tsx#L403](../Client/app/ShareCard.tsx#L403)); on each one hide the accept button and show Terminate ([ShareCard.tsx#L404-L407](../Client/app/ShareCard.tsx#L404-L407)) |
+| `signal` | Emit `signal` `{to, data}` with the offer, then with each candidate ([ShareCard.tsx#L774](../Client/app/ShareCard.tsx#L774)) | Emit `signal` `{to, data}` with the answer, then with each candidate ([ShareCard.tsx#L774](../Client/app/ShareCard.tsx#L774)); Accept shows Terminate at once ([ShareCard.tsx#L842](../Client/app/ShareCard.tsx#L842)) |
 | `data` | `createPeer` decodes each binary frame once (`decodeFrame`) and fans it out to subscribers: `ShareCard` handles `hello` and file frames, `Chat` takes `chat` | Same |
-| `close` | Intended end (3.2 B: a `cancel` within 2 s before the close, or Terminate): reset partner, connection, upload state and transfer; toast "<id> disconnected"; `setpeerState(undefined)`. A close during a transfer that is not an intended end is a drop: keep the transfer, toast "Connection to <id> lost", show "Connection lost with <id>" | Same. A `close` from a replaced peer is ignored |
+| `close` | Intended end (3.2 B: a `cancel` within 2 s before the close, or Terminate): reset partner, connection, upload state and transfer; toast "<id> disconnected"; `setpeerState(undefined)`. A close during a transfer that is not an intended end is a drop: keep the transfer, toast "Connection to <id> lost", show "Connection lost with <id>". A close before the connection opened (Terminate or a failed connection) also ends the call (B21): the call timer, `calledId`, "Connecting to…" and the Connect spinner are cleared, so the next caller gets the prompt, not "busy" | Same. A `close` from a replaced peer is ignored. The leaver resets at once on Terminate or leaving `/share`, not on `close`; frames, signals and the close of the old peer are then ignored |
 | `error` | `console.log(err)` | Same |
-| `connect` | `onPeerConnected`: stop spinner, status "Connected to …", publish peer via `setpeerState`, toast success | Same |
+| `connect` | `onPeerConnected`: stop spinner, status "Connected to …", publish peer via `setpeerState`, toast success; a waiting request from someone else is answered `busy` and its prompt goes (B23) | Same |
 
 Success is reported only on `connect`, when the data channel is open, on both sides (fixed in B4, [#33](https://github.com/ShivaanjayNarula/Zippy/issues/33)). Connection errors are still only logged; surfacing them is [ROADMAP 2.4](./ROADMAP.md#24-validate-inputs-and-report-errors).
 
@@ -144,7 +144,7 @@ sequenceDiagram
                 R-->>S: 0x01 {type:"ack", fileId, bytes: size}
                 R-->>S: 0x01 {type:"file-verified", fileId, ok: true}
                 Note over R: progress 100%, "Received · verified ✓", toast "File received successfully"
-                Note over S: toast "Sended file successfully", "Sent · verified ✓"
+                Note over S: toast "File sent", "Sent · verified ✓"
             else digest differs
                 R->>D: abort() (partial file removed)
                 R-->>S: 0x01 {type:"file-verified", fileId, ok: false}
@@ -172,7 +172,7 @@ sequenceDiagram
 
 Sender-side handling of the receiver's replies (`handleFrame`): `file-accept` starts the data loop, `file-reject` stops it (toast "<partner> declined the file" before data, "<partner> stopped the transfer" during), and `ack` raises the acknowledged count that the sender waits on. `file-verified` sets the result the sender waits on: `ok: true` gives the success toast and "Sent · verified ✓", `ok: false` gives "<partner> received a damaged file".
 
-Sender-side UI events during upload: `fileSending` is true from the offer until the transfer ends; `awaitingAccept` shows "Waiting for <partner> to accept…" until `file-accept` or `file-reject`; `uploadProgress` is updated per data frame and set to 100 once `file-verified` arrives with `ok: true`, then the "Sended file successfully" toast follows (single files only).
+Sender-side UI events during upload: `fileSending` is true from the offer until the transfer ends; `awaitingAccept` shows "Waiting for <partner> to accept…" until `file-accept` or `file-reject`; `uploadProgress` is updated per data frame and set to 100 once `file-verified` arrives with `ok: true`, then the "File sent" toast follows (single files only).
 
 Batches (3.1 A): the sender's queue (`runQueue` in `lib/transfer/batch.ts`) sends one file at a time and keeps a status per file (queued, sending, verified, failed) for the list under the card. A declined first file, or a lost connection, marks the rest failed. When every file is verified the sender shows "Sent N files successfully". The receiver's batch card (`BatchDownload`) shows "Receiving i of N: name" with the progress bar, then the summary "N received, verified ✓", or "X of N received, K failed". Those are text in the card, not toasts; each received file still shows "File received successfully".
 
@@ -215,8 +215,8 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 | Type in "Peer's code" | `ShareCard` | `setpartnerId` with the text as typed; it is not normalised per key (3.4) |
 | Leave "Peer's code" (blur) | `ShareCard` | `setpartnerId(normalizeCode(...))`: the box shows the normalised code (3.4) |
 | Click **Connect** | `ShareCard` | Normalises the text once (`normalizeCode`, [lib/shareCode.ts](../Client/lib/shareCode.ts)); own code or own token → toast "That's your own code" (no call); not a code or a 10-char token → toast "Invalid code entered."; otherwise `callUser(code)` (`startPeer(true)`) (3.4) |
-| Click "Click here to connect to …" | `ShareCard` footer | `acceptUser()` (`startPeer(false)`) |
-| Click **Terminate** | `ShareCard` | Sends `cancel {fileId}` (3.2 B), waits up to 500 ms for it to leave, then `peerRef.current.destroy()` → `close` on both sides |
+| Click "Click here to connect to …" | `ShareCard` footer | `acceptUser()` (`startPeer(false)`): ends an own call first and connects to the caller in the prompt, not the box text (B23) |
+| Click **Terminate** | `ShareCard` | Sends `cancel {fileId}` (3.2 B) and stops file data; resets the card at once. The old connection closes in the background: its data channel closes once the send queue is empty, and `peer.destroy()` runs after 10 s at most, which fires `close` on both sides |
 | Click **Reconnect** (`aria-label` "Reconnect", 3.2 B) | `ShareCard` | Only the original caller sees it, while a transfer is suspended: "Reconnect to <partner>" calls the same token (`callUser()`); the callee sees "Connection lost. Waiting for <partner> to reconnect." instead |
 | Click **Select files** | `FileUploadButton` | Opens hidden `<input type="file" multiple>` (3.1 A) |
 | Files chosen | `FileUploadButton` | `setfileUpload(e.target.files)`: adds to the queue |
@@ -260,7 +260,7 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 | The other side runs a different version of Zippy. Please reload the page. | error | `hello` with `v` ≠ 6; connection ended |
 | You cancelled the transfer | success | Either side's Cancel button (3.2 A); the file and the rest of the batch stop |
 | <id> cancelled the transfer | error | Peer's `cancel` (3.2 A) |
-| Sent N files successfully | success | Sender: every file of a batch verified (single files use "Sended file successfully") |
+| Sent N files successfully | success | Sender: every file of a batch verified (single files use "File sent") |
 | File transfer was incomplete | error | `file-end` arrives with fewer bytes than the offer; sink aborted, partial file removed |
 | The file arrived damaged and was deleted | error | Receiver: digest ≠ `sha256` at `file-end`; sink aborted (file removed), `file-verified` with `ok: false` sent |
 | Could not verify the file | error | Receiver: the hash worker fails at `file-end`; sink aborted, `file-reject` sent |
@@ -270,7 +270,7 @@ If nothing is consumed for 60 s, the pending write rejects. The receiver then sh
 | <id> stopped the transfer | error | Sender: `file-reject` during the data frames |
 | <id> received a damaged file | error | Sender: `file-verified` with `ok: false` |
 | Could not read the file | error | Sender's file read or hash fails mid-send (1.2, 1.4); sending stops, state resets so the user can retry |
-| Sended file successfully | success | `file-verified` with `ok: true` received: the receiver has closed the file and checked its hash |
+| File sent | success | `file-verified` with `ok: true` received: the receiver has closed the file and checked its hash |
 | File received successfully | success | `file-end` digest matched; sink closed |
 
 ---
@@ -301,8 +301,8 @@ Pause, resume, cancel and resume after a dropped connection are done (3.2 A and 
 | `cancel` (either side, 3.2 A, done) | Stops the current file and the rest of the batch; the queued files are marked failed | Aborts the writable and removes the partial file; the batch card is cleared |
 | Peer `close` mid-transfer, a drop (3.2 B, done) | Keeps the `File`, the queue and the last acked offset; card "Connection lost with <partner>", toast "Connection to <partner> lost" | Keeps the open writable and bytes written; same card and toast |
 | Reconnect to the same peer (3.2 B, done) | Original caller only: "Reconnect to <partner>" calls the same token; re-sends `file-offer` with the same `fileId`, waits for `file-accept`, re-hashes 0..offset ("Resuming…"), then sends from `offset` | Callee: "Connection lost. Waiting for <partner> to reconnect."; auto-accepts only if token, `fileId`, `name` and `size` match, and replies `file-accept {fileId, offset: <bytes written>}` |
-| Cancel while disconnected (3.2 B, done) | Stops the queue at once; sends `cancel {fileId}` after the next connect to the same peer | Removes the partial file at once; the partner drops its suspended file on that `cancel` |
-| Connect to someone else (3.2 B, done) | Drops the suspended transfer | Drops it and removes the partial file |
+| Cancel while disconnected (3.2 B, done) | Stops the queue at once, also after a declined or unanswered Reconnect or while it rings (B24); sends `cancel {fileId}` after the next connect to the same peer | Removes the partial file at once; tells the sender with `cancel` on the next connect, and answers a re-offer of that file with `cancel`; the partner drops its suspended file on that `cancel` |
+| Call someone else (3.2 B, done) | Drops the suspended transfer when the call starts, also after a declined or timed-out Reconnect (B23). After a server restart a suspended transfer can't resume: calling the new code drops it, and the file must be picked again | Drops it and removes the partial file |
 
 Resume works only while both tabs stay open. The sender's `File` and the receiver's open file live in page memory.
 
@@ -316,6 +316,6 @@ Resume works only while both tabs stay open. The sender's `File` and the receive
 | Pause / Resume / Cancel buttons (aria-labels "Pause transfer", "Resume transfer", "Cancel transfer") | Send the control message. The card shows "Paused by you" or "Paused by <partner>" (`role="status"`), and the speed line shows "Paused" in place of speed and ETA | 3.2 A (done) |
 | `file-verified` / local hash check | Show "verified ✓" or an error | 1.4 (done) |
 | Socket `error` | Toast with a readable message per `code`; stop spinners | 2.4 |
-| Click Decline on an incoming request | Send `decline {reason: "declined"}`; hide the prompt | 3.9 (done) |
-| Incoming request while connected, calling or already prompting | Send `decline {reason: "busy"}` automatically; the live connection is untouched | 3.9 (done) |
+| Click Decline on an incoming request | Send `decline {reason: "declined"}`; hide the prompt; a call of your own keeps its name in the box (B23) | 3.9 (done) |
+| Incoming request while connected, calling or already prompting | Send `decline {reason: "busy"}` automatically; the live connection is untouched. A request still waiting when a call connects gets the same `busy` (B23) | 3.9 (done) |
 | Socket `declined` | Stop the caller's spinner; toast "<id> declined" or "<id> is busy" | 3.9 (done) |

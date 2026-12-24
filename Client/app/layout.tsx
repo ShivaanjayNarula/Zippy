@@ -4,18 +4,24 @@ import "./globals.css";
 import { ThemeProvider } from "./ThemeProvider";
 import Navbar from "./Navbar";
 import { AppToaster } from "./AppToaster";
+import { APP_DESCRIPTION, APP_NAME } from "@/lib/appInfo";
 
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Zippy",
-  description: "P2P file sharing app.",
+  title: APP_NAME,
+  description: APP_DESCRIPTION,
   authors: [
     {
       name: "Shivaanjay Narula",
       url: "https://github.com/ShivaanjayNarula",
     },
   ],
+  appleWebApp: {
+    capable: true,
+    title: APP_NAME,
+    statusBarStyle: "black",
+  },
 };
 
 export default function RootLayout({

@@ -18,17 +18,17 @@ let url = "";
 let sockets: Socket[] = [];
 let raw: string[] = [];
 
-async function setup() {
+async function setup(opts: { trustProxy?: boolean } = {}) {
   raw = [];
   const logger = pino({ level: "debug" }, { write: (l: string) => void raw.push(l) });
-  app = createServer({ corsOrigins: [ORIGIN], logger });
+  app = createServer({ corsOrigins: [ORIGIN], logger, ...opts });
   await new Promise<void>((r) => app!.httpServer.listen(0, r));
   url = `http://localhost:${(app.httpServer.address() as AddressInfo).port}`;
 }
 
 /** Connects, registers with `details` and resolves with the socket and the issued code (undefined if none arrives). */
-async function user(token: string, secret?: string) {
-  const c = connect(url, { forceNew: true, reconnection: false, transports: ["websocket"], extraHeaders: { Origin: ORIGIN } });
+async function user(token: string, secret?: string, headers: Record<string, string> = {}) {
+  const c = connect(url, { forceNew: true, reconnection: false, transports: ["websocket"], extraHeaders: { Origin: ORIGIN, ...headers } });
   sockets.push(c);
   const errors: Err[] = [];
   const signals: Sig[] = [];
@@ -194,6 +194,50 @@ describe("room codes over the socket", () => {
     await wait(100);
     expect(b.signals).toEqual([]);
     expect(a.errors.at(-1)?.code).toBe("RATE_LIMITED");
+  });
+
+  // One new connection per guess, so each can carry its own headers.
+  const guess = async (i: number, headers: Record<string, string>) => {
+    const u = await user(`tok-guess-${i}`, `sec-${i}`, headers);
+    const error = new Promise<Err>((r) => u.c.once("error", r));
+    u.c.emit("signal", { to: "ZIP-0000", data: {} });
+    return (await error).code;
+  };
+  const twentyOne = async (headers: (i: number) => Record<string, string>) => {
+    const got: string[] = [];
+    for (let i = 0; i < 21; i++) got.push(await guess(i, headers(i)));
+    return got;
+  };
+  const limitedAfter20 = [...Array<string>(20).fill("PEER_NOT_FOUND"), "RATE_LIMITED"];
+
+  it("with trustProxy, a new fake X-Forwarded-For each time does not get past the lookup limit on CF-Connecting-IP", async () => {
+    await setup({ trustProxy: true });
+    expect(await twentyOne((i) => ({ "CF-Connecting-IP": "203.0.113.5", "X-Forwarded-For": `10.0.0.${i}` }))).toEqual(limitedAfter20);
+    expect(raw.join("")).not.toContain("203.0.113.5");
+  });
+
+  it("with trustProxy different CF-Connecting-IP values with the same X-Forwarded-For do not share the lookup limit", async () => {
+    await setup({ trustProxy: true });
+    const xff = { "X-Forwarded-For": "1.1.1.1" };
+    await twentyOne(() => ({ "CF-Connecting-IP": "203.0.113.5", ...xff }));
+    expect(await guess(21, { "CF-Connecting-IP": "203.0.113.6", ...xff })).toBe("PEER_NOT_FOUND");
+  });
+
+  it("with trustProxy and no CF-Connecting-IP the lookup limit keys on the first X-Forwarded-For entry", async () => {
+    await setup({ trustProxy: true });
+    expect(await twentyOne((i) => ({ "X-Forwarded-For": `1.1.1.1, 10.0.0.${i}` }))).toEqual(limitedAfter20);
+    expect(await guess(21, { "X-Forwarded-For": "2.2.2.2" })).toBe("PEER_NOT_FOUND");
+  });
+
+  it("with trustProxy and neither header the lookup limit keys on the socket address", async () => {
+    await setup({ trustProxy: true });
+    expect(await twentyOne(() => ({}))).toEqual(limitedAfter20);
+    expect(await guess(21, { "CF-Connecting-IP": "203.0.113.5" })).toBe("PEER_NOT_FOUND");
+  });
+
+  it("without trustProxy CF-Connecting-IP is ignored by the lookup limit", async () => {
+    await setup();
+    expect(await twentyOne((i) => ({ "CF-Connecting-IP": `10.0.1.${i}` }))).toEqual(limitedAfter20);
   });
 
   it("nothing logs codes, tokens or secrets", async () => {

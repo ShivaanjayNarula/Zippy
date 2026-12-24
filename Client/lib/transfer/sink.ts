@@ -9,6 +9,7 @@ const SW_URL = "/zippy-download-sw.js";
 const SW_DOWNLOAD_PREFIX = "/zippy-download/";
 const IFRAME_LIFETIME_MS = 60_000;
 const OBJECT_URL_LIFETIME_MS = 10_000;
+const REMOVE_RETRY_MS = [100, 200, 300, 400];
 
 export type SinkTarget = { name: string; size: number; mime: string; relativePath?: string };
 
@@ -29,7 +30,7 @@ type WritableFile = {
   close(): Promise<void>;
   abort(): Promise<void>;
 };
-type SaveHandle = { createWritable(): Promise<WritableFile>; remove?: () => Promise<void> };
+type SaveHandle = { name?: string; createWritable(): Promise<WritableFile>; remove?: () => Promise<void> };
 type SavePicker = (options: { suggestedName: string }) => Promise<SaveHandle>;
 
 export type DirectoryHandle = {
@@ -85,7 +86,7 @@ async function openDirectorySink(root: DirectoryHandle, { name, relativePath }: 
     ),
   );
   const handle = await dir.getFileHandle(free, { create: true });
-  return sinkFromHandle(handle, () => dir.removeEntry(free));
+  return sinkFromHandle(handle, free, () => dir.removeEntry(free));
 }
 
 async function openFileSystemSink({ name }: SinkTarget): Promise<Sink | null> {
@@ -98,15 +99,40 @@ async function openFileSystemSink({ name }: SinkTarget): Promise<Sink | null> {
     if (err instanceof DOMException && err.name === "AbortError") throw new SinkError("cancelled");
     return null;
   }
-  return sinkFromHandle(handle, () => handle.remove?.());
+  return sinkFromHandle(handle, handle.name ?? name, () => handle.remove?.());
 }
 
-async function sinkFromHandle(handle: SaveHandle, remove: () => Promise<void> | undefined): Promise<Sink> {
+const latestSink = new Map<string, symbol>();
+
+// Chrome can hold a file's lock for a moment after abort(). Best effort: never throws.
+async function removeUnlocked(remove: () => Promise<void> | undefined, reused: () => boolean) {
+  for (const delay of [...REMOVE_RETRY_MS, 0]) {
+    try {
+      await remove();
+      return;
+    } catch (err) {
+      if (!delay || !(err instanceof DOMException && err.name === "NoModificationAllowedError")) return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    // A newer sink with this name may own the file now; retrying could delete it.
+    if (reused()) return;
+  }
+}
+
+async function sinkFromHandle(handle: SaveHandle, name: string, remove: () => Promise<void> | undefined): Promise<Sink> {
+  const owner = Symbol();
+  latestSink.set(name, owner);
+  // A missing entry also counts as reused: a newer sink may have opened and finished.
+  const release = () => {
+    if (latestSink.get(name) === owner) latestSink.delete(name);
+  };
+  let discarding = false;
+  const discard = () => removeUnlocked(remove, () => latestSink.get(name) !== owner).finally(release);
   let writable: WritableFile;
   try {
     writable = await handle.createWritable();
   } catch (err) {
-    await remove()?.catch(() => undefined);
+    void discard(); // not awaited: the error must reach the user at once
     throw err;
   }
   let parts: Uint8Array[] = [];
@@ -132,10 +158,13 @@ async function sinkFromHandle(handle: SaveHandle, remove: () => Promise<void> | 
     async close() {
       await flush();
       await writable.close();
+      // After a failed close, or an abort() during this one, abort() needs the entry for its retries and then drops it.
+      if (!discarding) release();
     },
     async abort() {
+      discarding = true;
       await writable.abort().catch(() => undefined);
-      await remove()?.catch(() => undefined);
+      await discard();
     },
   };
 }

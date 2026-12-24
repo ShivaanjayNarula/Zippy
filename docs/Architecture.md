@@ -34,9 +34,9 @@ flowchart LR
 
 | Concern | Where it happens |
 |---|---|
-| Identity | The browser makes a `nanoid(10)` token ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L40-L42)); the server issues the room code `ZIP-XXXX` that users see (3.4) |
-| Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L53-L181)) |
-| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L714) sender, [#L266](../Client/app/ShareCard.tsx#L268) receiver) |
+| Identity | The browser makes a `nanoid(10)` token ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L69-L74)); the server issues the room code `ZIP-XXXX` that users see (3.4) |
+| Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L55-L216)) |
+| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L901) sender, [#L673](../Client/app/ShareCard.tsx#L673) receiver) |
 | File saving | Streamed to disk through `lib/transfer/sink.ts`: save picker (File System Access), else a same-origin service-worker download, else an in-memory Blob up to 500 MB ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)) |
 | Chat | Same WebRTC data channel, sent through the same `peer.write` queue as file chunks ([Chat.tsx](../Client/app/Chat.tsx)) |
 | Persistence | None. See [Database.md](./Database.md) |
@@ -45,13 +45,18 @@ flowchart LR
 
 ```
 Zippy/
-├── README.md                   Project README (still says "z1ppie" / Node 14; rewrite in ROADMAP 5.3)
+├── README.md                   Project front page: demo, diagram, benchmarks, setup (5.3)
+├── LICENSE                     MIT licence for Zippy's own code (5.3)
+├── THIRD_PARTY_NOTICES.md      Notices for copied shadcn and Aceternity code (5.3)
+├── docs/assets/demo.gif        Transfer GIF used in the README (5.3)
 ├── CLAUDE.md                   Guide for Claude Code / contributors working in this repo
 ├── .github/workflows/ci.yml    CI: client lint, type-check, build; server install + syntax check
 ├── .gitignore                  Root ignore file (.DS_Store, .idea/, .env*, node_modules/ …)
 ├── Client/                     Next.js 16 (App Router) frontend, deployed to Vercel
 │   ├── app/
-│   │   ├── layout.tsx          Root layout: ThemeProvider, Navbar, AppToaster
+│   │   ├── layout.tsx          Root layout: ThemeProvider, Navbar, AppToaster, Apple and app metadata (3.6)
+│   │   ├── manifest.ts         Web app manifest, served at /manifest.webmanifest (3.6)
+│   │   ├── apple-icon.png      180 px Apple touch icon (3.6)
 │   │   ├── page.tsx            Landing page "/"
 │   │   ├── share/page.tsx      "/share" route: wraps Share in <SocketProvider> + Suspense
 │   │   ├── SocketProvider.tsx  Socket context provider: socket.io client, userId, shared peer
@@ -74,7 +79,7 @@ Zippy/
 │   └── playwright.config.ts    Starts the server and a production client; projects: bench, e2e (ports: PW_CLIENT_PORT, PW_SERVER_PORT)
 ├── Server/                     Socket.io signaling server, deployed via Docker (Render.com)
 │   ├── src/server.ts           createServer(): Express, Socket.io and the handlers (~180 lines)
-│   ├── src/config.ts           CORS origins and ICE servers (STUN, TURN from env) (1.5)
+│   ├── src/config.ts           CORS origins and ICE servers (STUN, TURN from env; short-lived TURN credentials, 4.4) (1.5)
 │   ├── src/validate.ts         Hand-written guards for incoming payloads; constant-time secret compare (2.4)
 │   ├── src/index.ts            Reads PORT and listens
 │   ├── src/logger.ts           pino JSON logger, level from LOG_LEVEL (2.6 B)
@@ -112,7 +117,7 @@ RootLayout (ThemeProvider, Navbar, AppToaster: react-hot-toast outlet)
 
 ### Save sink
 
-`ShareCard` opens a sink from `openSink()` in `lib/transfer/sink.ts` when the receiver accepts an offer. The sink is chosen in this order: the File System Access save picker (`showSaveFilePicker`, Chromium), a same-origin service-worker download (`public/zippy-download-sw.js`, scope `/zippy-download/`), then an in-memory Blob for files up to 500 MB. Writes go to the sink in order. The receiver acks only after a write lands, and the sender waits when it is too far ahead. The main thread decodes each frame with `decodeFrame` in `lib/transfer/protocol.ts` and passes file bytes to the sink. Progress is counted from bytes written and published through the throttled store in `lib/transfer/progress.ts`, which the `TransferProgress` component reads. The store also gives a smoothed speed and ETA (3.5): `set(doneBytes, totalBytes)` takes bytes in, and each published snapshot is `{ percent, bytesPerSec, etaSec }`, computed once per publish, not per chunk. The service-worker path talks to its worker over a `MessageChannel`; see [Events.md](./Events.md#4-service-worker-messages-download-sink).
+`ShareCard` opens a sink from `openSink()` in `lib/transfer/sink.ts` when the receiver accepts an offer. The sink is chosen in this order: the File System Access save picker (`showSaveFilePicker`, Chromium), a same-origin service-worker download (`public/zippy-download-sw.js`, scope `/zippy-download/`), then an in-memory Blob for files up to 500 MB. Writes go to the sink in order. The receiver acks only after a write lands, and the sender waits when it is too far ahead. The main thread decodes each frame with `decodeFrame` in `lib/transfer/protocol.ts` and passes file bytes to the sink. Progress is counted from bytes written and published through the throttled store in `lib/transfer/progress.ts`, which the `TransferProgress` component reads. The store also gives a smoothed speed and ETA (3.5): `set(doneBytes, totalBytes)` takes bytes in, and each published snapshot is `{ percent, bytesPerSec, etaSec }`, computed once per publish, not per chunk. The service-worker path talks to its worker over a `MessageChannel`; see [Events.md](./Events.md#4-service-worker-messages-download-sink). Deleting a partial file after a cancel or abort is retried up to 4 times over about 1 s while the browser still holds its lock (B17), and the retry stops if a newer file with the same name is opened.
 
 ### Lazy effects and low motion (5.6)
 
@@ -121,6 +126,10 @@ The landing effects (`SparklesCore`, `BackgroundBeams`, `TypewriterEffectSmooth`
 ### Safety code (3.8)
 
 `ShareCard` calls `safetyCode()` in `lib/safetyCode.ts` from `onPeerConnected`. It reads the local and remote SDP through `sdps()` in `lib/transfer/peer.ts`, which reads simple-peer's private `_pc` (one typed cast, pinned version). The code is six words from the BIP-39 list (`lib/wordlist.ts`, loaded with `import()`), shown under "Connection Status" while connected, and cleared on close or a new connection. No socket event or data channel message is involved. The rules are in [ADR-023](./Technical_Decisions.md#adr-023-safety-code-from-dtls-fingerprints).
+
+### Install as an app (3.6)
+
+`app/manifest.ts` is the web app manifest (`start_url` `/share`, standalone, 192, 512 and maskable 512 icons from `public/`). `app/apple-icon.png` and the `appleWebApp` metadata in `layout.tsx` cover iOS Add to Home Screen. Name and description come from `lib/appInfo.ts`. There is no service worker: the only worker is the download worker at `/zippy-download/` ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)).
 
 ### Keep-alive during transfers (3.7)
 
@@ -134,7 +143,7 @@ The server has two HTTP routes (`GET /`, `GET /health`) and one Socket.io namesp
 
 1. **Registry:** maps each browser's token (`uniqueId`) to its current `socket.id` (`details` event), with the page's `secret` so a reconnect can reclaim it. It also issues the page's room code (`registered`, 3.4).
 2. **Relay:** forwards every WebRTC signal message, the offer or answer and then the ICE candidates, to the socket that owns the target code or token (`signal`, 3.4). Bad input or an unknown token gets an `error` back to the sender; the old names are relayed for one release.
-3. **ICE config:** answers `ice-servers` with the STUN list plus TURN from env, rate limited per socket ([`config.ts`](../Server/src/config.ts#L13-L21): `parseIceServers`; the handler is in [server.ts](../Server/src/server.ts#L76-L85)).
+3. **ICE config:** answers `ice-servers` with the STUN list plus TURN from env, rate limited per socket ([`config.ts`](../Server/src/config.ts#L30-L47): `parseTurnSecret`, `turnServer`, `parseIceServers`; the handler is in [server.ts](../Server/src/server.ts#L80-L91)).
 4. **Cleanup:** removes registry entries on `disconnect`.
 5. **Limits (2.5):** each socket has a token bucket for `details`, `signal`, `send-signal` and `accept-signal` (100 events, refilled at 20/s); a client address may hold 50 live sockets. Over a limit the event is dropped or the socket refused with `error` `RATE_LIMITED`; a socket that keeps sending past the limit is disconnected ([API.md §2](./API.md#rate-limits-25)). Failed code lookups are limited to 20 a minute per address (3.4).
 
@@ -215,10 +224,23 @@ The wire format is done ([1.1](./ROADMAP.md#11-send-raw-bytes-not-json)): frame 
 | Part | Host | Evidence in repo |
 |---|---|---|
 | Client | Vercel | Live at `https://zippy-iota.vercel.app`. Share links use the page's origin since [ROADMAP 3.3](./ROADMAP.md#33-qr-code-and-share-link-fixes) (`buildShareUrl` in [ShareLink.tsx](../Client/app/ShareLink.tsx#L26)); before that they used the live domain ([B15](./ROADMAP.md#bugs-found-in-code-review)) |
-| Server | Render.com free plan, Docker | Waking toast in [SocketProvider.tsx](../Client/app/SocketProvider.tsx#L28); landing page wake-up in [page.tsx](../Client/app/page.tsx#L66-L71); [Dockerfile](../Server/Dockerfile) exposes 8000 |
-| STUN/TURN | Server: `stun:stun.l.google.com:19302` plus TURN from env (`TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`), handed out by `ice-servers`. Client: no ICE config in the bundle; one `createPeer()` for both sides ([peer.ts](../Client/lib/transfer/peer.ts#L13-L14)) | [config.ts](../Server/src/config.ts#L1-L21) |
+| Server | Render.com free plan, Docker | Waking toast in [SocketProvider.tsx](../Client/app/SocketProvider.tsx#L42); landing page wake-up in [page.tsx](../Client/app/page.tsx#L66-L71); [Dockerfile](../Server/Dockerfile) exposes 8000 |
+| STUN/TURN | Server: `stun:stun.l.google.com:19302` plus TURN from env, handed out by `ice-servers`: short-lived credentials with `TURN_SECRET` (4.4), else static `TURN_USERNAME`/`TURN_CREDENTIAL` (1.5). Client: no ICE config in the bundle; one `createPeer()` for both sides ([peer.ts](../Client/lib/transfer/peer.ts#L14)) | [config.ts](../Server/src/config.ts#L1-L47) |
 
 Render's free plan sleeps idle services, so the first socket connection after idle can take several seconds. The landing page sends one request to wake the server while the visitor reads it, and `/share` shows "Waking up the server…" only if the socket hasn't connected within 2 s ([ROADMAP 5.7](./ROADMAP.md#57-wake-the-server-early)). Render checks `/health` (Health Check Path, set after the 2.7 merge) and sends `SIGTERM` to the old instance on each deploy; traffic moves only once the new instance answers.
+
+### Local stack (docker compose, 4.4)
+
+`docker compose up` from the repo root (settings in [.env.example](../.env.example)):
+
+```
+docker compose up
+ ├── client   Next.js (Client/Dockerfile)  :3000   NEXT_PUBLIC_SOCKET_SERVER_URL baked in at build time
+ ├── server   signaling (Server/Dockerfile) :8000   CORS_ORIGINS=http://localhost:3000, TURN_URLS and TURN_SECRET → coturn
+ └── coturn   coturn 4.19.2 (TURN/STUN)     :3478 udp+tcp, relay 49160-49200/udp (published on TURN_EXTERNAL_IP, default 127.0.0.1)
+```
+
+coturn uses `use-auth-secret` with the same `TURN_SECRET` as the server, so the credentials from `ice-servers` work. Its `--denied-peer-ip` rules refuse private and loopback peers, except coturn's own container address, so two relayed browsers meet there. Browsers reach relays through `TURN_EXTERNAL_IP`; set it to your LAN IP to relay for other devices. The client and server URLs stay on localhost, so a phone on the LAN still needs the app's URL changed. The relay check is [Client/e2e/turn.spec.ts](../Client/e2e/turn.spec.ts) (opt-in, `TURN_E2E=1`).
 
 ### Configuration
 
@@ -227,12 +249,14 @@ Render's free plan sleeps idle services, so the first socket connection after id
 | `NEXT_PUBLIC_SOCKET_SERVER_URL` | Client (build-time) | none (becomes the string `"undefined"`) | Socket.io server URL, a full `http://` or `https://` URL, e.g. `http://localhost:8000`. It feeds the CSP `connect-src` at build time, so a scheme-less value stops the build (2.8) |
 | `PORT` | Server | `8000` | HTTP/Socket.io listen port |
 | `TURN_URLS` | Server | none (STUN only) | Comma-separated `turn:`/`turns:` URLs handed out by `ice-servers`. Needs `TURN_USERNAME` and `TURN_CREDENTIAL` too |
-| `TURN_USERNAME`, `TURN_CREDENTIAL` | Server | none | Static TURN credentials (1.5). Visible to any allowed-origin page; short-lived credentials come with 4.4 |
-| `TRUST_PROXY` | Server | unset (socket address) | Set `1` on Render (2.5): the per-IP cap then uses the first `X-Forwarded-For` entry. That entry can be faked, so the cap is best effort |
+| `TURN_SECRET` | Server | none | Shared with coturn (`use-auth-secret`). Set: each `ice-servers` reply carries a short-lived TURN credential, and `TURN_USERNAME`/`TURN_CREDENTIAL` are ignored (4.4). Letters, digits and dashes only, because the compose coturn image evaluates its arguments. Never set it on Render with a provider's static credentials |
+| `TURN_CREDENTIAL_TTL_S` | Server | `86400` | Lifetime of those credentials in seconds; empty or invalid falls back to the default (4.4) |
+| `TURN_USERNAME`, `TURN_CREDENTIAL` | Server | none | Static TURN credentials (1.5), used when `TURN_SECRET` is unset. Visible to any allowed-origin page |
+| `TRUST_PROXY` | Server | unset (socket address) | Set `1` on Render, behind Cloudflare (2.5): the per-IP cap then uses `CF-Connecting-IP`, else the first `X-Forwarded-For` entry. Without Cloudflare in front a client can fake either, so the cap is best effort |
 | `NODE_ENV` | Server | none | Only passed to `dotenv`'s `silent` option |
 | `LOG_LEVEL` | Server | `info` | pino level, lowercase: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. An unknown value stops the server at startup (2.6 B) |
 
-CORS comes from `CORS_ORIGINS` (default `http://localhost:3000`). [index.ts](../Server/src/index.ts#L6) passes it to `parseCorsOrigins()` in [config.ts](../Server/src/config.ts#L5-L11), which trims entries, strips trailing `/` and lowercases them (B16). The list is applied in [server.ts](../Server/src/server.ts#L20-L51). Express refuses an unlisted `Origin` with 403. Socket.io refuses handshakes over polling and WebSocket unless `Origin` is listed. See [API.md §1](./API.md#cors).
+CORS comes from `CORS_ORIGINS` (default `http://localhost:3000`). [index.ts](../Server/src/index.ts#L6) passes it to `parseCorsOrigins()` in [config.ts](../Server/src/config.ts#L6-L12), which trims entries, strips trailing `/` and lowercases them (B16). The list is applied in [server.ts](../Server/src/server.ts#L20-L51). Express refuses an unlisted `Origin` with 403. Socket.io refuses handshakes over polling and WebSocket unless `Origin` is listed. See [API.md §1](./API.md#cors).
 
 ### Security headers
 
@@ -345,7 +369,10 @@ Memory on both sides stays bounded by the buffers (a few MiB), not the file size
 
 ```
 Zippy/
-├── README.md                     rewritten: demo, diagram, benchmarks, GIF, setup (5.3)
+├── README.md                     demo, diagram, benchmarks, GIF, setup (5.3, done)
+├── LICENSE                       MIT licence for Zippy's own code (5.3)
+├── THIRD_PARTY_NOTICES.md        notices for copied third-party code (5.3)
+├── docs/assets/demo.gif          transfer GIF for the README (5.3)
 ├── CLAUDE.md
 ├── .gitignore                    root ignore file (5.1)
 ├── .nvmrc                        Node 24 LTS (5.4 B, done)
@@ -361,7 +388,7 @@ Zippy/
 │   │   └── truncate.ts           was f.ts
 │   ├── lib/transfer/             peer.ts (1.0), protocol.ts frame codec + constants (1.1), progress.ts throttled store with speed and ETA (1.1, 3.5), sink.ts save sinks (1.3), hasher.ts and hashWorker.ts SHA-256 (1.4)
 │   ├── tests/ and e2e/           Vitest unit tests, Playwright E2E + benchmark harness (4.1, 4.2, 4.5)
-│   └── public/                   PWA manifest, icons (3.6), download service worker zippy-download-sw.js (1.3)
+│   └── public/                   icons-192, icon-512, icon-maskable-512 (3.6), download service worker zippy-download-sw.js (1.3)
 ├── Server/
 │   ├── src/                      TypeScript: index, config, signaling, validation, rate limit, logger (2.6)
 │   ├── test/                     Vitest + socket.io-client integration tests (4.1)
@@ -380,16 +407,7 @@ Zippy/
 | `CORS_ORIGINS` | Server | Comma-separated allowed origins (trimmed, trailing `/` stripped, lowercased), default `http://localhost:3000` | (exists) |
 | `LOG_LEVEL` | Server | pino level, default `info` (done in 2.6 B) | 2.6 B |
 | `TURN_URLS` | Server | Comma-separated `turn:`/`turns:` URLs (done in 1.5) | 1.5 |
-| `TURN_SECRET` | Server | coturn `static-auth-secret`, used to mint short-lived credentials | 4.4 (not built in 1.5) |
+| `TURN_SECRET` | Server | coturn `static-auth-secret`, used to mint short-lived credentials | 4.4 (done) |
 | `TURN_USERNAME`, `TURN_CREDENTIAL` | Server | Static credentials (done in 1.5) | 1.5 |
 
 No TURN secret lives in the client. `NEXT_PUBLIC_*` values are compiled into the public bundle.
-
-### 9.5 Local stack with docker compose (4.4)
-
-```
-docker compose up
- ├── client   Next.js            :3000
- ├── server   signaling (TS)     :8000   CORS_ORIGINS=http://localhost:3000, TURN_* → coturn
- └── coturn   TURN/STUN          :3478 udp/tcp + relay port range (published; no host networking on macOS)
-```
