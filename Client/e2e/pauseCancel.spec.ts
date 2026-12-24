@@ -54,18 +54,24 @@ async function startMidTransfer(a: SharePage, b: SharePage, file: TestFile, atLe
   expect(await percentOf(b.page, "Download progress")).toBeLessThan(95);
 }
 
-/** The receiver's percent stops growing (the bytes already in flight land first), then stays put for a full second. */
-async function expectFrozen(page: SharePage["page"]) {
-  let before = await percentOf(page, "Download progress");
-  for (let i = 0; i < 20; i++) {
-    await page.waitForTimeout(500);
-    const now = await percentOf(page, "Download progress");
-    if (now === before) break;
-    before = now;
-  }
-  await page.waitForTimeout(1000);
-  expect(await percentOf(page, "Download progress")).toBe(before);
-  return before;
+/** A quiet receiver may only be slow, so first wait until all that was sent has landed (download % equals upload %, twice in a row); then both stay put. */
+async function expectFrozen(a: SharePage, b: SharePage) {
+  const read = () => Promise.all([percentOf(a.page, "Upload progress"), percentOf(b.page, "Download progress")]);
+  let previous = -1;
+  await expect
+    .poll(
+      async () => {
+        const [sent, received] = await read();
+        const landed = sent === received && received === previous;
+        previous = sent === received ? received : -1;
+        return landed;
+      },
+      { timeout: 30_000, intervals: [500], message: "after the pause, the sender stops and the receiver catches up with it" },
+    )
+    .toBe(true);
+  await b.page.waitForTimeout(1000);
+  expect(await read()).toEqual([previous, previous]);
+  return previous;
 }
 
 const pauseRole = (s: SharePage) => s.page.getByRole("button", { name: "Pause transfer" });
@@ -85,7 +91,7 @@ for (const [side, mode, tag] of [["sender", "save", []], ["receiver", "save", []
     await expect(pauser.page.getByRole("status").filter({ hasText: "Paused by you" })).toBeVisible();
     await expect(other.page.getByText(`Paused by ${await pauser.token()}`)).toBeVisible();
     await expect(resumeRole(other)).toBeVisible();
-    const frozen = await expectFrozen(b.page);
+    const frozen = await expectFrozen(a, b);
     expect(frozen).toBeLessThan(100);
     await (side === "sender" ? resumeRole(other) : resumeRole(pauser)).click();
     await expect(pauseRole(other)).toBeVisible();
