@@ -223,7 +223,7 @@ Last updated: 2026-12-22.
 
 **Decision.**
 - **Node:** **24 LTS** in Docker (`node:24-alpine`, pinned major), CI (24) and `.nvmrc` (24). `engines` is `>=22` in both packages.
-- **Next.js 16.5.1** (Turbopack) with **React 19.3**, and matching `@types/react`, Radix, framer-motion and `next-themes`. ESLint 9 with the flat config in `Client/eslint.config.mjs`.
+- **Next.js 16.5.3** (Turbopack) with **React 19.3**, and matching `@types/react`, Radix, framer-motion and `next-themes`. ESLint 9 with the flat config in `Client/eslint.config.mjs`.
 - Codemods and the upgrade went in their own PR, with no feature changes mixed in.
 - **Security patches don't wait for the majors:** [ROADMAP 5.4](./ROADMAP.md#54-upgrade-dependencies) A (patch/minor) landed first; this ADR's majors are part B.
 
@@ -418,7 +418,7 @@ Last updated: 2026-12-22.
 - **Vitest** for unit tests in both packages (frame codec, chunking, hashing, speed/ETA, truncate) and for server integration tests with `socket.io-client` against a server on a random port.
 - **Playwright** for end-to-end tests: two browser contexts pair and transfer a generated file; the test compares SHA-256 of sent and received bytes. The benchmark harness ([ROADMAP 4.5](./ROADMAP.md#45-benchmarks)) reuses this setup.
 - **GitHub Actions** on every PR: lint → type-check → unit → build → E2E, on the Node version from [ADR-021](#adr-021-runtime-and-framework-versions), with npm caching.
-- **Guards** (`guards` job, Client only until 2.1): `knip` fails on unused files, exports and dependencies; `jscpd` fails on any clone of 5+ lines / 50+ tokens (threshold 0, `components/ui/` included); `lychee --offline --include-fragments` checks file links and heading anchors in `docs/`, `CLAUDE.md` and the READMEs.
+- **Guards** (`guards` job, Client only until 2.1): `knip` fails on unused files, exports and dependencies; `jscpd` fails on any clone of 6+ lines / 50+ tokens (threshold 0, `components/ui/` included); `lychee --offline --include-fragments` checks file links and heading anchors in `docs/`, `CLAUDE.md` and the READMEs.
 
 **Consequences.**
 - ➕ Regressions in the transfer engine are caught automatically; hashes make E2E assertions exact.

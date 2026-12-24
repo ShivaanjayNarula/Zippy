@@ -138,7 +138,7 @@ npm run bundle:report  # after build: first-load JS for / and /share vs bundle-b
 npm run bench          # transfer benchmark: builds + starts client and server, needs Google Chrome; see docs/Benchmarks.md
 npm run e2e            # E2E smoke, projects e2e and e2e-firefox: builds + starts client and server, needs Google Chrome and Playwright Firefox (`npx playwright install firefox` once); PW_CLIENT_PORT / PW_SERVER_PORT for spare ports
 npm run knip           # unused files, exports and dependencies (must exit 0)
-npm run dup            # copy-paste clones of 5+ lines (must exit 0)
+npm run dup            # copy-paste clones of 6+ lines (must exit 0)
 # Doc links and anchors (from repo root; needs Docker, or `brew install lychee`)
 docker run --rm -v "$PWD":/repo -w /repo lycheeverse/lychee:latest --offline --include-fragments --no-progress docs CLAUDE.md README.md Client/README.md Server/README.md
 
@@ -181,7 +181,7 @@ TURN_E2E=1 PW_CLIENT_PORT=3000 PW_SERVER_PORT=8000 npx playwright test --project
 - Toasts: `react-hot-toast` only, through the single `<AppToaster />` in the root layout. Another `<Toaster />` would show every toast twice.
 - `components/ui/` is copied shadcn/Aceternity code. Compose it rather than rewriting it, and delete anything that becomes unused.
 - Lockfiles: write them with CI's npm (11.19.x, `npx -y npm@11.19.1 install`); older npm (e.g. 11.5) leaves out optional platform entries (e.g. `lightningcss` bindings) and CI's `npm ci` then fails.
-- Dependencies: client `npm audit --omit=dev` reports only `ws` (via socket.io-client → engine.io-client; Node-only path, browsers use native WebSocket; no fix in range). Server: `nodemon` is a dev dependency since 2.1, so `npm audit --omit=dev` reports 0; the 2 moderate `minimatch` advisories (via `nodemon`, dev tree only) have no in-range fix. `images.unoptimized` stays on by choice. Don't add packages with known advisories.
+- Dependencies: client `npm audit --omit=dev` reports 0. Server: `nodemon` is a dev dependency since 2.1, so `npm audit --omit=dev` reports 0; the 2 moderate `minimatch` advisories (via `nodemon`, dev tree only) have no in-range fix. `images.unoptimized` stays on by choice. Don't add packages with known advisories.
 
 ## graphify
 

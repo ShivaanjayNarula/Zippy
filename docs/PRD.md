@@ -147,7 +147,7 @@ These replace or extend the requirements above as [ROADMAP.md](./ROADMAP.md) ite
 | Security | Explicit consent before connecting; DTLS-encrypted data channel | ✅ Met (WebRTC default) | ✅ Kept, plus per-file accept (1.3) |
 | Security | Server must not allow token impersonation | ✅ Bound to `socket.id`; a takeover needs the page's secret (2.4) | ✅ Done (2.4) |
 | Security | Abuse limits on signaling | ✅ Rate limits per socket and per IP (2.5); ✅ CORS allowlist from `CORS_ORIGINS` (2.3) | ✅ Done (2.5) |
-| Security | No known critical/high advisories in production dependencies | ✅ Client: only `ws` left (Node-only path, no fix in range). Server: 2 moderate via `nodemon` until 2.7. Dependabot on (5.4 A) |
+| Security | No known critical/high advisories in production dependencies | ✅ `npm audit --omit=dev` reports 0 in client and server. Dependabot on (5.4 A) |
 | Security | The user can check that nobody intercepted the connection; consent can't be clickjacked | ✅ Safety code (3.8, six words from the DTLS fingerprints; users must compare it, R8) and `frame-ancestors 'none'` (2.8) | ✅ Done (2.8, 3.8) |
 | Performance | UI stays responsive during large transfers | ⚠️ Partial: reassembly runs in a worker; frame decoding runs on the main thread (no per-chunk React state since 1.1) | ✅ No per-chunk JSON; hashing in a worker |
 | Performance | Throughput on a LAN | 4.9–6.7 MB/s between two local browsers (baseline v0.1). After 1.1 (binary frames): 16–18 MB/s ([Benchmarks.md](./Benchmarks.md#after-11)) | ≥ 3× the v0.1 baseline (≥ 20 MB/s at 100 MB), measured in 4.5 B |
