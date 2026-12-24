@@ -23,15 +23,15 @@ Payload types are in [API.md](./API.md).
 
 | Event | Direction | Emitted in | Handled in | Used by client? |
 |---|---|---|---|---|
-| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:400](../Client/app/ShareCard.tsx#L400) | ✅ |
-| `details` | C → S | [ShareCard.tsx:347](../Client/app/ShareCard.tsx#L347) | [server.ts:146](../Server/src/server.ts#L146) | ✅ |
-| `registered` (3.4) | S → C | [server.ts:176](../Server/src/server.ts#L176) | [ShareCard.tsx:352](../Client/app/ShareCard.tsx#L352) | ✅ 3.4 |
+| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:399](../Client/app/ShareCard.tsx#L399) | ✅ |
+| `details` | C → S | [ShareCard.tsx:346](../Client/app/ShareCard.tsx#L346) | [server.ts:146](../Server/src/server.ts#L146) | ✅ |
+| `registered` (3.4) | S → C | [server.ts:176](../Server/src/server.ts#L176) | [ShareCard.tsx:351](../Client/app/ShareCard.tsx#L351) | ✅ 3.4 |
 | `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:747](../Client/app/ShareCard.tsx#L747) | [server.ts:80](../Server/src/server.ts#L80) | ✅ |
 | `signal` | C → S | [ShareCard.tsx:773](../Client/app/ShareCard.tsx#L773) | [server.ts:179](../Server/src/server.ts#L179) | ✅ |
-| `signal` | S → C | [server.ts:181](../Server/src/server.ts#L181) | [ShareCard.tsx:356](../Client/app/ShareCard.tsx#L356) | ✅ |
-| `decline` | C → S | [ShareCard.tsx:367](../Client/app/ShareCard.tsx#L367) (`busy`), [ShareCard.tsx:437](../Client/app/ShareCard.tsx#L437) (`busy`, a waiting request when a call connects), [ShareCard.tsx:853](../Client/app/ShareCard.tsx#L853) (`declined`) | [server.ts:185](../Server/src/server.ts#L185) | ✅ 3.9 |
-| `declined` | S → C | [server.ts:187](../Server/src/server.ts#L187) | [ShareCard.tsx:387](../Client/app/ShareCard.tsx#L387) | ✅ 3.9 |
-| `error` | S → C | [server.ts:71](../Server/src/server.ts#L71), [server.ts:95](../Server/src/server.ts#L95) | [ShareCard.tsx:392](../Client/app/ShareCard.tsx#L392) | ✅ |
+| `signal` | S → C | [server.ts:181](../Server/src/server.ts#L181) | [ShareCard.tsx:355](../Client/app/ShareCard.tsx#L355) | ✅ |
+| `decline` | C → S | [ShareCard.tsx:366](../Client/app/ShareCard.tsx#L366) (`busy`), [ShareCard.tsx:436](../Client/app/ShareCard.tsx#L436) (`busy`, a waiting request when a call connects), [ShareCard.tsx:853](../Client/app/ShareCard.tsx#L853) (`declined`) | [server.ts:185](../Server/src/server.ts#L185) | ✅ 3.9 |
+| `declined` | S → C | [server.ts:187](../Server/src/server.ts#L187) | [ShareCard.tsx:386](../Client/app/ShareCard.tsx#L386) | ✅ 3.9 |
+| `error` | S → C | [server.ts:71](../Server/src/server.ts#L71), [server.ts:95](../Server/src/server.ts#L95) | [ShareCard.tsx:391](../Client/app/ShareCard.tsx#L391) | ✅ |
 | `send-signal` | C → S (old name) | not sent by the current client | [server.ts:191](../Server/src/server.ts#L191) | Relay only, one release |
 | `signaling` | S → C (old name) | [server.ts:193](../Server/src/server.ts#L193) | not listened to | Relay only, one release |
 | `accept-signal` | C → S (old name) | not sent by the current client | [server.ts:196](../Server/src/server.ts#L196) | Relay only, one release |
@@ -301,7 +301,7 @@ Pause, resume, cancel and resume after a dropped connection are done (3.2 A and 
 | `cancel` (either side, 3.2 A, done) | Stops the current file and the rest of the batch; the queued files are marked failed | Aborts the writable and removes the partial file; the batch card is cleared |
 | Peer `close` mid-transfer, a drop (3.2 B, done) | Keeps the `File`, the queue and the last acked offset; card "Connection lost with <partner>", toast "Connection to <partner> lost" | Keeps the open writable and bytes written; same card and toast |
 | Reconnect to the same peer (3.2 B, done) | Original caller only: "Reconnect to <partner>" calls the same token; re-sends `file-offer` with the same `fileId`, waits for `file-accept`, re-hashes 0..offset ("Resuming…"), then sends from `offset` | Callee: "Connection lost. Waiting for <partner> to reconnect."; auto-accepts only if token, `fileId`, `name` and `size` match, and replies `file-accept {fileId, offset: <bytes written>}` |
-| Cancel while disconnected (3.2 B, done) | Stops the queue at once; sends `cancel {fileId}` after the next connect to the same peer | Removes the partial file at once; the partner drops its suspended file on that `cancel` |
+| Cancel while disconnected (3.2 B, done) | Stops the queue at once, also after a declined or unanswered Reconnect or while it rings (B24); sends `cancel {fileId}` after the next connect to the same peer | Removes the partial file at once; tells the sender with `cancel` on the next connect, and answers a re-offer of that file with `cancel`; the partner drops its suspended file on that `cancel` |
 | Call someone else (3.2 B, done) | Drops the suspended transfer when the call starts, also after a declined or timed-out Reconnect (B23). After a server restart a suspended transfer can't resume: calling the new code drops it, and the file must be picked again | Drops it and removes the partial file |
 
 Resume works only while both tabs stay open. The sender's `File` and the receiver's open file live in page memory.
