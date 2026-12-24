@@ -115,6 +115,8 @@ const ShareCard = () => {
   const [resuming, setresuming] = useState(false);
   const lastSentId = useRef<string | null>(null);
   const verifiedId = useRef<string | null>(null);
+  // Outlives pendingCancel, which is gone once sent, so a re-offer arriving later is still refused (B24).
+  const cancelledId = useRef<string | null>(null);
   const pendingCancel = useRef<{ fileId: string; partner: string } | null>(null);
   const openConn = useRef<PeerConnection | undefined>(undefined);
   const queueToken = useRef(0);
@@ -280,10 +282,12 @@ const ShareCard = () => {
     const connection = peerRef.current;
     const outgoing = outgoingRef.current;
     const fileId = side === "up" ? outgoing?.fileId : downFileId();
-    if (!connection || !fileId) return;
-    if (byMe && !connection.peer.destroyed) connection.send({ type: "cancel", fileId });
+    if (!fileId || (!connection && !suspendedRef.current)) return;
+    // A peer still calling loses what is written to it, so only an open one gets `cancel` now (B24).
+    if (byMe && connection?.peer.connected) connection.send({ type: "cancel", fileId });
     else if (byMe) {
       pendingCancel.current = { fileId, partner: suspendedRef.current?.partner ?? partner };
+      cancelledId.current = fileId;
       setSuspended(null);
     }
     if (side === "up") {
@@ -482,7 +486,7 @@ const ShareCard = () => {
         connection.peer.destroy();
       }
     } else if (message.type === "file-offer") {
-      if (pendingCancel.current?.fileId === message.fileId) {
+      if (cancelledId.current === message.fileId) {
         connection.send({ type: "file-reject", fileId: message.fileId });
         return;
       }

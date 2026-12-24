@@ -201,34 +201,74 @@ test("an old request declined while disconnected puts the partner back, and the 
   await Promise.all([close(), c.close()]);
 });
 
+// When Cancel is clicked: with no call in progress, or around a call back to the partner (B24).
+const cancelMoments = [
+  { when: "while disconnected" },
+  { when: "after a declined call back", callBack: "declined first" },
+  { when: "while a call back rings, then declined", callBack: "declined after" },
+  { when: "while a call back rings, then accepted", callBack: "accepted" },
+];
+
 for (const side of ["sender", "receiver"] as const) {
-  test(`${side} cancels while disconnected: the other side drops the file after the reconnect`, async ({ browser, baseURL }) => {
-    const { a, b, aToken, bToken, close } = await droppedMidFile(browser, baseURL!);
-    const [canceller, other] = side === "sender" ? [a, b] : [b, a];
-    await canceller.page.getByRole("button", { name: "Cancel transfer" }).click();
-    await canceller.expectToast("You cancelled the transfer");
-    if (side === "sender") {
-      await a.connectTo(bToken);
-      await b.acceptIncoming();
-    } else {
-      await a.page.getByRole("button", { name: "Reconnect" }).click();
-      await b.acceptIncoming();
-    }
-    await Promise.all([a.waitUntilConnected(bToken), b.waitUntilConnected(aToken)]);
-    await expect.poll(() => savedFiles(b.page)).toEqual([expect.objectContaining({ aborted: true, removed: true, closed: false })]);
-    expect(await filesOnDisk(b.page)).toEqual([]);
-    await expect(other.page.getByRole("button", { name: "Cancel transfer" })).toHaveCount(0);
-    await expect(a.page.getByRole("button", { name: "Cancel transfer" })).toHaveCount(0);
-    await expect(a.page.getByRole("button", { name: "Send file" })).toBeEnabled();
-    await a.terminate();
-    await Promise.all([a.waitUntilDisconnected(), b.waitUntilDisconnected()]);
-    for (const side of [a, b]) {
-      await expect(side.page.getByText(/Connection lost/)).toHaveCount(0);
-      await expect(side.page.getByRole("button", { name: "Reconnect" })).toHaveCount(0);
-    }
-    await close();
-  });
+  for (const { when, callBack } of cancelMoments) {
+    test(`${side} cancels ${when}: the other side drops the file after the next connect`, async ({ browser, baseURL }) => {
+      const { a, b, aToken, bToken, close } = await droppedMidFile(browser, baseURL!);
+      const [canceller, other] = side === "sender" ? [a, b] : [b, a];
+      const decline = async () => {
+        await other.page.getByRole("button", { name: "Decline connection" }).click();
+        await canceller.expectToast(/ declined$/);
+      };
+      if (callBack) {
+        await canceller.connectTo(side === "sender" ? bToken : aToken);
+        await expect(other.page.getByRole("button", { name: "Decline connection" })).toBeVisible({ timeout: 30_000 });
+      }
+      if (callBack === "declined first") await decline();
+      await canceller.page.getByRole("button", { name: "Cancel transfer" }).click();
+      await canceller.expectToast("You cancelled the transfer");
+      await expect(canceller.page.getByText(/Connection lost/)).toHaveCount(0);
+      await expect(canceller.page.getByRole("button", { name: "Cancel transfer" })).toHaveCount(0);
+      if (callBack === "declined after") await decline();
+      if (callBack === "accepted") {
+        await other.acceptIncoming();
+      } else {
+        if (side === "sender") await a.connectTo(bToken);
+        else await a.page.getByRole("button", { name: "Reconnect" }).click();
+        await b.acceptIncoming();
+      }
+      await expectConnectedWithoutOffer(a, b, aToken, bToken);
+      await expect.poll(() => savedFiles(b.page)).toEqual([expect.objectContaining({ aborted: true, removed: true, closed: false })]);
+      expect(await filesOnDisk(b.page)).toEqual([]);
+      await expect(other.page.getByRole("button", { name: "Cancel transfer" })).toHaveCount(0);
+      await expect(a.page.getByRole("button", { name: "Send file" })).toBeEnabled();
+      await a.terminate();
+      await Promise.all([a.waitUntilDisconnected(), b.waitUntilDisconnected()]);
+      for (const side of [a, b]) {
+        await expect(side.page.getByText(/Connection lost/)).toHaveCount(0);
+        await expect(side.page.getByRole("button", { name: "Reconnect" })).toHaveCount(0);
+      }
+      await close();
+    });
+  }
 }
+
+test("the receiver cancels a batch while disconnected: it is not offered again, and a new file still arrives (B24)", async ({ browser, baseURL }) => {
+  const { a, b, close } = await peers(browser, baseURL!, "save", true);
+  await batchMidFile(a, b);
+  const { aToken, bToken } = await dropAndExpectLost(a, b);
+  await b.page.getByRole("button", { name: "Cancel transfer" }).click();
+  await reconnect(a, b, aToken, bToken);
+  await expectConnectedWithoutOffer(a, b, aToken, bToken);
+  await expect(b.page.getByRole("button", { name: "Accept all files" })).toHaveCount(0);
+  const next = await randomFile(1);
+  await a.chooseFile(next.path);
+  await a.startUpload();
+  await b.waitForOffer(next.name);
+  await b.acceptFile();
+  await b.waitUntilReceived(next.name);
+  expect(await sha256OfSavedFile(b.page, next.name)).toEqual({ sha256: next.sha256, bytes: next.bytes });
+  await clearSavedFiles(b.page);
+  await close();
+});
 
 test("the caller connects to someone else: the suspended transfer is dropped", async ({ browser, baseURL }) => {
   const { a, close } = await droppedMidFile(browser, baseURL!);
