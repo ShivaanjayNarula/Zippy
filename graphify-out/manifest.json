@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "Client/app/ShareCard.tsx": {
-    "mtime": 1798122485.954519,
-    "seen": 1798122869.534731,
-    "ast_hash": "718eac2c6408a4c6ef9018c811120db5",
+    "mtime": 1798125377.5461698,
+    "seen": 1798126206.883167,
+    "ast_hash": "7aeb7f7f8270addd090d55511cb8b6a2",
     "semantic_hash": ""
   },
   "Client/app/ShareLink.tsx": {
@@ -906,9 +906,9 @@
     "semantic_hash": ""
   },
   "Client/e2e/resume.spec.ts": {
-    "mtime": 1798123834.9055817,
-    "seen": 1798124605.191156,
-    "ast_hash": "2d8162326e1f94bf06baadd55452f1a1",
+    "mtime": 1798125377.5472322,
+    "seen": 1798126206.8832269,
+    "ast_hash": "2212178085217f09965e69f221d9f5e4",
     "semantic_hash": ""
   },
   "Client/tests/support/dropConnection.ts": {

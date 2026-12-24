@@ -1,7 +1,7 @@
 # Graph Report - Zippy  (2026-12-24)
 
 ## Corpus Check
-- 170 files · ~116,484 words
+- 170 files · ~116,489 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 13 file(s) not represented in the graph (top: (none) 9, .example 2, .ico 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 290,805 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `d01df386`
+- Built from commit: `28218c5b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -120,10 +120,10 @@
 ## Surprising Connections (you probably didn't know these)
 - `Zippy-Client README` --semantically_similar_to--> `Zippy README (P2P file sharing app)`  [INFERRED] [semantically similar]
   Client/README.md → README.md
-- `/graphify skill trigger` --semantically_similar_to--> `graphify usage rule`  [INFERRED] [semantically similar]
-  .claude/CLAUDE.md → CLAUDE.md
 - `Simplicity first` --semantically_similar_to--> `Engineering principles: no duplication, optimised by default`  [INFERRED] [semantically similar]
   .claude/skills/karpathy-guidelines/SKILL.md → CLAUDE.md
+- `/graphify skill trigger` --semantically_similar_to--> `graphify usage rule`  [INFERRED] [semantically similar]
+  .claude/CLAUDE.md → CLAUDE.md
 - `Zippy Backend Server README` --conceptually_related_to--> `Socket.io signaling server`  [INFERRED]
   Server/README.md → CLAUDE.md
 - `Zippy README (P2P file sharing app)` --semantically_similar_to--> `Zippy (browser-to-browser file sharing)`  [INFERRED] [semantically similar]
@@ -424,16 +424,16 @@ Nodes (14): Chat(), fileUploadBtn, FileUploadBtn(), useSocket(), ThemeButton(), 
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `@playwright/test` connect `@playwright/test` to `Client/package.json`, `Client Dev Tooling`, `batch.spec.ts`, `transfer.bench.ts`, `SharePage`, `resume.spec.ts`, `transfer.bench.ts`, `playwright.config.ts`?**
-  _High betweenness centrality (0.123) - this node is a cross-community bridge._
+  _High betweenness centrality (0.104) - this node is a cross-community bridge._
 - **What connects `UX flow: landing, share, pair, transfer`, `2.8 Security headers`, `B6 Download before file complete` to the rest of the system?**
   _69 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `compilerOptions` be split into smaller, more focused modules?**
   _Cohesion score 0.13333333333333333 - nodes in this community are weakly interconnected._
 - **Why does `react` connect `react` to `ShareLink.tsx`, `Client/package.json`, `ShareCard.tsx`, `dependencies`, `Navbar.tsx`, `layout.tsx`, `app/page.tsx`, `SocketProvider.tsx`?**
-  _High betweenness centrality (0.055) - this node is a cross-community bridge._
+  _High betweenness centrality (0.060) - this node is a cross-community bridge._
 - **Should `Client/package.json` be split into smaller, more focused modules?**
   _Cohesion score 0.1111111111111111 - nodes in this community are weakly interconnected._
 - **Why does `SharePage` connect `SharePage` to `@playwright/test`, `batch.spec.ts`, `transfer.bench.ts`, `resume.spec.ts`, `transfer.bench.ts`, `runOnce`?**
-  _High betweenness centrality (0.039) - this node is a cross-community bridge._
+  _High betweenness centrality (0.035) - this node is a cross-community bridge._
 - **Should `Server/package.json` be split into smaller, more focused modules?**
   _Cohesion score 0.06219512195121951 - nodes in this community are weakly interconnected._
