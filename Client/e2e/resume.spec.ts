@@ -296,6 +296,7 @@ test("the re-offer beats the receiver's connect after it cancelled a batch: the 
   await expect(b.page.getByRole("button", { name: "Accept all files" })).toHaveCount(0);
   expect(await a.batchStatuses()).toEqual(["sent · verified ✓", "failed", "failed"]);
   // An offer after our "connect" gets a second `cancel`, so a single one shows the offer really came first.
+  expect(await sentControl(a.page, "file-offer")).toHaveLength(3);
   expect(await sentControl(b.page, "cancel")).toHaveLength(1);
   expect(await sentControl(b.page, "file-reject")).toHaveLength(0);
   await clearSavedFiles(b.page);

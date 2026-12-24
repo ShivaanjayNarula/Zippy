@@ -277,7 +277,7 @@ const ShareCard = () => {
     const connection = peerRef.current;
     const outgoing = outgoingRef.current;
     const fileId = side === "up" ? outgoing?.fileId : downFileId();
-    if (!fileId || (!connection && !suspendedRef.current)) return;
+    if (!fileId) return;
     // A peer still calling loses what is written to it, so only an open one gets `cancel` now (B24).
     if (byMe && connection?.peer.connected) connection.send({ type: "cancel", fileId });
     else if (byMe) {
@@ -482,8 +482,8 @@ const ShareCard = () => {
       }
     } else if (message.type === "file-offer") {
       if (cancelledId.current === message.fileId) {
-        // Still pending: our own "connect" sends it. Not `file-reject`, which would let the sender's queue go on.
-        if (!pendingCancel.current) connection.send({ type: "cancel", fileId: message.fileId });
+        // Still pending for this partner: our own "connect" sends it. Not `file-reject`, which would let the sender's queue go on.
+        if (pendingCancel.current?.partner !== partner) connection.send({ type: "cancel", fileId: message.fileId });
         return;
       }
       const held = incomingRef.current;
