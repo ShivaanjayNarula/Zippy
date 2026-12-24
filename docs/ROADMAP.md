@@ -444,7 +444,7 @@ Open two browser contexts, pair them, transfer a real file, compare SHA-256 of s
 
 **Part B (step 9): guards** for the no-duplication rule and the docs:
 - `knip`: fails on unused files, exports and dependencies.
-- `jscpd`: fails on any copy-paste clone of 5+ lines / 50+ tokens in `app`, `lib`, `components` (including `components/ui/`), `tests`, `e2e` and `bench`.
+- `jscpd`: fails on any copy-paste clone of 6+ lines / 50+ tokens in `app`, `lib`, `components` (including `components/ui/`), `tests`, `e2e` and `bench`.
 - Offline Markdown link check (`lychee --offline --include-fragments`) over `docs/`, `CLAUDE.md` and the READMEs: catches broken file links and heading anchors after renames.
 
 The bundle-size report moved to [5.6](#56-bundle-and-render-performance).
@@ -519,7 +519,7 @@ Non-route components could also move to `components/` or `features/share/`. Upda
 `tooling` `client` `server` · Issue [#28](https://github.com/ShivaanjayNarula/Zippy/issues/28)
 
 - **✅ Done: Part A (step 5): security patches inside the current majors.** `npm audit --omit=dev` reports critical/high advisories in the client (`next@14.2.15`; `ws`, `socket.io-parser`, `postcss`, `nanoid` transitively) and in the internet-facing server (`express`, `body-parser`, `path-to-regexp`, `proxy-addr`, `engine.io`, `socket.io-parser`, `ws`). Done: `next` 14.2.35 (last 14.x), express 4.22.3, socket.io 4.8.4 in both packages, `npm audit fix` without `--force`, `images.unoptimized` in `next.config.mjs` until the Next major, and `.github/dependabot.yml` (weekly, grouped; npm majors are ignored and come through roadmap items such as part B). The server has no advisories left. The client keeps 6 that need a major upgrade or have no in-range fix, including Next.js's own, so part B moved to step 6.
-- **✅ Done: Part B (step 6): major upgrades.** Next.js 16.5.1 (Turbopack), React 19.3, ESLint 9 flat config (`eslint.config.mjs`), Node 24 LTS (`node:24-alpine` in Docker, CI 24, `.nvmrc` 24, `engines >=22`), `nanoid` ^6, socket.io 4.8.4, `react-loader-spinner` replaced by `LoadingDots`. `images.unoptimized` kept by choice. Left: `ws` (only client advisory, Node-only path, no fix in range).
+- **✅ Done: Part B (step 6): major upgrades.** Next.js 16.5.1 (Turbopack), React 19.3, ESLint 9 flat config (`eslint.config.mjs`), Node 24 LTS (`node:24-alpine` in Docker, CI 24, `.nvmrc` 24, `engines >=22`), `nanoid` ^6, socket.io 4.8.4, `react-loader-spinner` replaced by `LoadingDots`. `images.unoptimized` kept by choice. The `ws` advisory left then is since fixed (`ws` 8.23).
 - Node: the plan said Node 20+, but Node 20 reached end-of-life in April 2026. Decided: Node 24 LTS in Docker and CI, `engines >=22`, `.nvmrc`.
 - Next.js: decided to go straight to 16 (the plan said 14 → 15). This brings React 19, which affects `@types/react`, Radix, framer-motion and `next-themes` versions. The app reads search params with the client `useSearchParams` hook, so the async request-API change mainly affects server components (little impact here).
 - Done: `nanoid` declared explicitly (^6).
