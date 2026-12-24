@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "Client/app/ShareCard.tsx": {
-    "mtime": 1798107201.0053136,
-    "seen": 1798112630.3256161,
-    "ast_hash": "e5dc1edab5870bf3a082655f48b4ac77",
+    "mtime": 1798125377.5461698,
+    "seen": 1798126206.883167,
+    "ast_hash": "7aeb7f7f8270addd090d55511cb8b6a2",
     "semantic_hash": ""
   },
   "Client/app/ShareLink.tsx": {
@@ -306,8 +306,8 @@
     "semantic_hash": "568fe33228692e85543530ce376f695f"
   },
   "CLAUDE.md": {
-    "mtime": 1798112629.2513015,
-    "seen": 1798112630.325768,
+    "mtime": 1798116284.380676,
+    "seen": 1798118338.449984,
     "ast_hash": "bcb52fa9f4dc4d3794191dce457e1a69",
     "semantic_hash": ""
   },
@@ -372,8 +372,8 @@
     "semantic_hash": ""
   },
   "docs/ROADMAP.md": {
-    "mtime": 1798112629.2509716,
-    "seen": 1798112630.325797,
+    "mtime": 1798116284.3821294,
+    "seen": 1798118338.450013,
     "ast_hash": "bedbf8a8264e0bae8dadf9d054bef268",
     "semantic_hash": ""
   },
@@ -900,20 +900,20 @@
     "semantic_hash": ""
   },
   "Client/e2e/pauseCancel.spec.ts": {
-    "mtime": 1798111399.0837307,
-    "seen": 1798112630.325674,
+    "mtime": 1798116284.3812885,
+    "seen": 1798118338.449891,
     "ast_hash": "e81e8ec29654399ec4bd65b3d16043f1",
     "semantic_hash": ""
   },
   "Client/e2e/resume.spec.ts": {
-    "mtime": 1798070196.3987472,
-    "seen": 1798107050.519288,
-    "ast_hash": "ded0b5ac307c0b45e34ed32cb3302a10",
+    "mtime": 1798125377.5472322,
+    "seen": 1798126206.8832269,
+    "ast_hash": "2212178085217f09965e69f221d9f5e4",
     "semantic_hash": ""
   },
   "Client/tests/support/dropConnection.ts": {
-    "mtime": 1798059911.08983,
-    "seen": 1798061598.3173041,
+    "mtime": 1798122494.6636138,
+    "seen": 1798122869.534833,
     "ast_hash": "a5b25c8e5291b9d67cd982c79fca1728",
     "semantic_hash": ""
   },

@@ -115,6 +115,8 @@ const ShareCard = () => {
   const [resuming, setresuming] = useState(false);
   const lastSentId = useRef<string | null>(null);
   const verifiedId = useRef<string | null>(null);
+  // Outlives pendingCancel, which is gone once sent, so a re-offer arriving later is still refused (B24).
+  const cancelledId = useRef<string | null>(null);
   const pendingCancel = useRef<{ fileId: string; partner: string } | null>(null);
   const openConn = useRef<PeerConnection | undefined>(undefined);
   const queueToken = useRef(0);
@@ -207,11 +209,6 @@ const ShareCard = () => {
     setStatuses([]);
   };
 
-  const dropSuspended = () => {
-    pendingCancel.current = null;
-    wipeTransfer();
-  };
-
   const setPause = (side: Side, by: Pauser) => {
     if (side === "up") {
       setuploadPaused(by);
@@ -280,10 +277,12 @@ const ShareCard = () => {
     const connection = peerRef.current;
     const outgoing = outgoingRef.current;
     const fileId = side === "up" ? outgoing?.fileId : downFileId();
-    if (!connection || !fileId) return;
-    if (byMe && !connection.peer.destroyed) connection.send({ type: "cancel", fileId });
+    if (!fileId) return;
+    // A peer still calling loses what is written to it, so only an open one gets `cancel` now (B24).
+    if (byMe && connection?.peer.connected) connection.send({ type: "cancel", fileId });
     else if (byMe) {
       pendingCancel.current = { fileId, partner: suspendedRef.current?.partner ?? partner };
+      cancelledId.current = fileId;
       setSuspended(null);
     }
     if (side === "up") {
@@ -482,8 +481,9 @@ const ShareCard = () => {
         connection.peer.destroy();
       }
     } else if (message.type === "file-offer") {
-      if (pendingCancel.current?.fileId === message.fileId) {
-        connection.send({ type: "file-reject", fileId: message.fileId });
+      if (cancelledId.current === message.fileId) {
+        // Still pending for this partner: our own "connect" sends it. Not `file-reject`, which would let the sender's queue go on.
+        if (pendingCancel.current?.partner !== partner) connection.send({ type: "cancel", fileId: message.fileId });
         return;
       }
       const held = incomingRef.current;
@@ -757,7 +757,7 @@ const ShareCard = () => {
     // A given-up call leaves no previous peer, but may leave a transfer suspended with someone else.
     if (previous || suspendedRef.current) {
       if (suspendedRef.current?.partner !== partner) {
-        if (suspendedRef.current) dropSuspended();
+        if (suspendedRef.current) wipeTransfer();
         else {
           abortIncoming();
           clearBatch();
