@@ -378,6 +378,7 @@ const ShareCard = () => {
         const peer = peerRef.current?.peer;
         if (!peer || peer.destroyed) return;
         peer.signal(signal);
+        if (signal.type !== "answer") return;
         clearTimeout(callTimer.current);
         setterminateCall(true);
         setpartnerId(data.from);
