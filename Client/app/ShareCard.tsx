@@ -209,11 +209,6 @@ const ShareCard = () => {
     setStatuses([]);
   };
 
-  const dropSuspended = () => {
-    pendingCancel.current = null;
-    wipeTransfer();
-  };
-
   const setPause = (side: Side, by: Pauser) => {
     if (side === "up") {
       setuploadPaused(by);
@@ -487,7 +482,8 @@ const ShareCard = () => {
       }
     } else if (message.type === "file-offer") {
       if (cancelledId.current === message.fileId) {
-        connection.send({ type: "file-reject", fileId: message.fileId });
+        // Still pending: our own "connect" sends it. Not `file-reject`, which would let the sender's queue go on.
+        if (!pendingCancel.current) connection.send({ type: "cancel", fileId: message.fileId });
         return;
       }
       const held = incomingRef.current;
@@ -761,7 +757,7 @@ const ShareCard = () => {
     // A given-up call leaves no previous peer, but may leave a transfer suspended with someone else.
     if (previous || suspendedRef.current) {
       if (suspendedRef.current?.partner !== partner) {
-        if (suspendedRef.current) dropSuspended();
+        if (suspendedRef.current) wipeTransfer();
         else {
           abortIncoming();
           clearBatch();

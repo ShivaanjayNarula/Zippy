@@ -270,6 +270,55 @@ test("the receiver cancels a batch while disconnected: it is not offered again, 
   await close();
 });
 
+test("the re-offer beats the receiver's connect after it cancelled a batch: the sender's queue still stops (B24)", async ({ browser, baseURL }) => {
+  const { a, b, close } = await peers(browser, baseURL!, "save", true);
+  const [first, last] = await smallFiles(2);
+  await a.chooseFiles([first.path, (await randomFile(30)).path, last.path]);
+  await a.startBatchUpload();
+  await b.waitForBatchOffer(3);
+  await b.acceptAllFiles();
+  await expect(b.page.getByText(/^Receiving 2 of 3:/)).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => percent(b.page), { timeout: 20_000, intervals: [50] }).toBeGreaterThanOrEqual(3);
+  const { aToken, bToken } = await dropAndExpectLost(a, b);
+  await b.page.getByRole("button", { name: "Cancel transfer" }).click();
+  // simple-peer emits "connect" only after getStats answers, so this lets the sender's offer arrive first.
+  await b.page.evaluate(() => {
+    const getStats = RTCPeerConnection.prototype.getStats;
+    RTCPeerConnection.prototype.getStats = async function (this: RTCPeerConnection, ...args) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      return getStats.apply(this, args);
+    } as typeof getStats;
+  });
+  await reconnect(a, b, aToken, bToken);
+  await a.expectToast(`${bToken} cancelled the transfer`);
+  await expect(a.page.getByText(/declined the file/)).toHaveCount(0);
+  await expectConnectedWithoutOffer(a, b, aToken, bToken);
+  await expect(b.page.getByRole("button", { name: "Accept all files" })).toHaveCount(0);
+  expect(await a.batchStatuses()).toEqual(["sent · verified ✓", "failed", "failed"]);
+  // An offer after our "connect" gets a second `cancel`, so a single one shows the offer really came first.
+  expect(await sentControl(b.page, "cancel")).toHaveLength(1);
+  expect(await sentControl(b.page, "file-reject")).toHaveLength(0);
+  await clearSavedFiles(b.page);
+  await close();
+});
+
+test("the canceller suspends a transfer with someone else before the reconnect: the sender still hears of the cancel (B24)", async ({ browser, baseURL }) => {
+  const [{ a, b, aToken, bToken, close }, c] = await Promise.all([droppedMidFile(browser, baseURL!), page(browser, baseURL!, "save")]);
+  const cToken = await c.share.token();
+  await b.page.getByRole("button", { name: "Cancel transfer" }).click();
+  await b.connectTo(cToken);
+  await c.share.acceptIncoming();
+  await Promise.all([b.waitUntilConnected(cToken), c.share.waitUntilConnected(bToken)]);
+  await acceptedAndMidFile(c.share, b, await randomFile(30));
+  await dropConnection(b.page);
+  await expect(b.page.getByText(`Connection lost. Reconnect to ${cToken} to resume.`)).toBeVisible({ timeout: 30_000 });
+  // Answering A drops the transfer with C; the cancel owed to A must survive that.
+  await reconnect(a, b, aToken, bToken);
+  await expectConnectedWithoutOffer(a, b, aToken, bToken);
+  await expect(a.page.getByRole("button", { name: "Send file" })).toBeEnabled();
+  await Promise.all([close(), c.close()]);
+});
+
 test("the caller connects to someone else: the suspended transfer is dropped", async ({ browser, baseURL }) => {
   const { a, close } = await droppedMidFile(browser, baseURL!);
   const c = await page(browser, baseURL!, "save");
