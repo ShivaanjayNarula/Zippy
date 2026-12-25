@@ -36,7 +36,7 @@ flowchart LR
 |---|---|
 | Identity | The browser makes a `nanoid(10)` token ([SocketProvider.tsx](../Client/app/SocketProvider.tsx#L69-L74)); the server issues the room code `ZIP-XXXX` that users see (3.4) |
 | Discovery / signaling | Socket.io server, in-memory maps ([server.ts](../Server/src/server.ts#L55-L216)) |
-| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([ShareCard.tsx](../Client/app/ShareCard.tsx#L901) sender, [#L673](../Client/app/ShareCard.tsx#L673) receiver) |
+| File transfer | WebRTC data channel via `simple-peer`, binary frames from `lib/transfer/protocol.ts` ([sender.ts](../Client/lib/transfer/sender.ts#L37) sender, [#L661](../Client/app/ShareCard.tsx#L661) receiver) |
 | File saving | Streamed to disk through `lib/transfer/sink.ts`: save picker (File System Access), else a same-origin service-worker download, else an in-memory Blob up to 500 MB ([ADR-015](./Technical_Decisions.md#adr-015-stream-received-files-to-disk)) |
 | Chat | Same WebRTC data channel, sent through the same `peer.write` queue as file chunks ([Chat.tsx](../Client/app/Chat.tsx)) |
 | Persistence | None. See [Database.md](./Database.md) |
@@ -62,7 +62,7 @@ Zippy/
 │   │   ├── SocketProvider.tsx  Socket context provider: socket.io client, userId, shared peer
 │   │   ├── AppToaster.tsx      The single react-hot-toast outlet
 │   │   ├── Share.tsx           Share page layout: ShareCard + Chat + background effects
-│   │   ├── ShareCard.tsx       Core logic: signaling, file send/receive (peer setup is in lib/transfer/peer.ts)
+│   │   ├── ShareCard.tsx       Core logic: signaling, file offer/receive, queue and screen (peer setup in lib/transfer/peer.ts, sending in lib/transfer/sender.ts)
 │   │   ├── Chat.tsx            Text chat over the data channel
 │   │   ├── FileUpload.tsx / FileUploadButton.tsx / FileDownload.tsx   File upload row, file picker, file offer with Accept / Decline and download progress
 │   │   ├── ShareLink.tsx       Share dialog: link + QR code
@@ -72,6 +72,7 @@ Zippy/
 │   ├── lib/utils.ts            cn() class-name helper
 │   ├── lib/safetyCode.ts       safetyCode(): six words from SHA-256 of the two DTLS fingerprints (3.8); lib/wordlist.ts is the BIP-39 list, loaded after connect
 │   ├── lib/transfer/peer.ts    createPeer(): one simple-peer wrapper (ICE config from `ice-servers`, one data listener, subscribers); used by ShareCard and Chat (1.0)
+│   ├── lib/transfer/sender.ts  sendFile(): sends one file (offer, ack window, hashing, pause, cancel, reconnect wait); no React, the screen is passed in as callbacks (117)
 │   ├── tests/unit/             Vitest unit tests (ROADMAP 4.1 A), run with `npm test`; config in vitest.config.ts
 │   ├── tests/support/          Playwright helpers shared by the benchmark and E2E tests
 │   ├── bench/                  Transfer benchmark (ROADMAP 4.5), results in bench/results/
@@ -206,6 +207,7 @@ send file-end {fileId, sha256} ────────────────�
 ```
 
 What this design implies:
+- The send loop is `sendFile` in [lib/transfer/sender.ts](../Client/lib/transfer/sender.ts#L37) (117). `ShareCard` keeps the queue, the screen and the pause and cancel state.
 - The sender waits for `drain` when `write()` returns `false`, so queued writes stay bounded ([1.2](./ROADMAP.md#12-backpressure), done). A read error mid-send stops the loop with the toast "Could not read the file".
 - The receiver writes each chunk to the sink as it arrives ([1.3](./ROADMAP.md#13-stream-received-files-to-disk), done). Receiver memory no longer grows with the file. Measured numbers, and the Firefox caveat, are in [Benchmarks.md](./Benchmarks.md#after-13).
 - The sender also waits for acks: it pauses while more than 8 MiB is unacknowledged, so a slow disk slows the sender too.
@@ -386,7 +388,7 @@ Zippy/
 │   │   ├── FileUploadButton.tsx  was FUButton.tsx
 │   │   ├── FileDownload.tsx      was FD.tsx
 │   │   └── truncate.ts           was f.ts
-│   ├── lib/transfer/             peer.ts (1.0), protocol.ts frame codec + constants (1.1), progress.ts throttled store with speed and ETA (1.1, 3.5), sink.ts save sinks (1.3), hasher.ts and hashWorker.ts SHA-256 (1.4)
+│   ├── lib/transfer/             peer.ts (1.0), protocol.ts frame codec + constants (1.1), progress.ts throttled store with speed and ETA (1.1, 3.5), sink.ts save sinks (1.3), hasher.ts and hashWorker.ts SHA-256 (1.4), sender.ts sendFile (117)
 │   ├── tests/ and e2e/           Vitest unit tests, Playwright E2E + benchmark harness (4.1, 4.2, 4.5)
 │   └── public/                   icons-192, icon-512, icon-maskable-512 (3.6), download service worker zippy-download-sw.js (1.3)
 ├── Server/
@@ -396,7 +398,7 @@ Zippy/
 └── docs/
 ```
 
-`lib/transfer/peer.ts` (1.0), `protocol.ts` and `progress.ts` (1.1), and `sink.ts` (1.3) exist now. `shared/protocol.ts`, `Server/src/server.ts`, `index.ts` and `Server/test/` (2.1) exist now, `Server/src/config.ts` (1.5) and `Server/src/logger.ts` (2.6 B). Other module names under `lib/transfer/` and `Server/src/` are suggestions; the PRs that create them decide.
+`lib/transfer/peer.ts` (1.0), `protocol.ts` and `progress.ts` (1.1), `sink.ts` (1.3) and `sender.ts` (117) exist now. `shared/protocol.ts`, `Server/src/server.ts`, `index.ts` and `Server/test/` (2.1) exist now, `Server/src/config.ts` (1.5) and `Server/src/logger.ts` (2.6 B). Other module names under `lib/transfer/` and `Server/src/` are suggestions; the PRs that create them decide.
 
 ### 9.4 Configuration after the plan
 

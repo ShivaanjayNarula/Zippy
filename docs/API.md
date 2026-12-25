@@ -121,7 +121,7 @@ socket.timeout(5000).emitWithAck("ice-servers"): Promise<{
 - Rate limit: 10 calls per minute per socket (fixed window). From the 11th call the ack carries STUN only. No `error` event is sent.
 - Static TURN credentials (no `TURN_SECRET`) can be read by any allowed-origin page: rotate them at the provider if they are abused. Short-lived credentials (`TURN_SECRET`, 4.4) limit that to one TTL. coturn checks expiry only when an allocation is created, so a relay already running is not cut when its credential expires.
 - Client timeout 5 s. With no ack (old server, slow cold start), the client builds the peer with no ICE config, so simple-peer's default STUN applies.
-- Client call in [ShareCard.tsx](../Client/app/ShareCard.tsx#L746-L750), made before each new peer.
+- Client call in [ShareCard.tsx](../Client/app/ShareCard.tsx#L734-L738), made before each new peer.
 
 #### `decline`
 
@@ -188,7 +188,7 @@ socket.on("signal", (data: {
 }) => { ... });
 ```
 
-Client behaviour ([ShareCard.tsx#L355-L386](../Client/app/ShareCard.tsx#L355-L386)), routed by `from`:
+Client behaviour ([ShareCard.tsx#L343-L374](../Client/app/ShareCard.tsx#L343-L374)), routed by `from`:
 - An offer (`data.type === "offer"`) is answered at once with `decline {reason: "busy"}` and changes nothing else when the user is connected, is calling someone, or already shows a prompt from another caller ([3.9](./ROADMAP.md#39-decline-and-busy)). Otherwise it shows the prompt "Click here to connect to …" (with a Decline button, which sends `decline {reason: "declined"}`), stores it as pending and sets the partner token to `from`. A repeat offer from the same caller replaces an unclaimed prompt, and any offer replaces an unclaimed prompt older than 30 s.
 - Other messages from the pending caller are queued and fed to the peer after Accept. A candidate never re-opens the prompt.
 - Every message from the partner the user called goes to the caller's peer. Only an `answer` stops the call timer, shows Terminate and sets the partner to `from`; candidates alone do not (B25). An `answer` from that partner also drops their own waiting request, so calling back someone whose call timed out connects (B23).
@@ -203,7 +203,7 @@ socket.on("declined", (data: {
 }) => { ... });
 ```
 
-Sent only to the caller's socket when the callee sends `decline` ([3.9](./ROADMAP.md#39-decline-and-busy)). Client behaviour ([ShareCard.tsx#L387-L391](../Client/app/ShareCard.tsx#L387-L391)): ignored unless `from` is the partner being called. Otherwise the caller shows the toast "<id> declined" or "<id> is busy", stops the call timer and spinner, clears "Connecting to…", and gives up the call at once.
+Sent only to the caller's socket when the callee sends `decline` ([3.9](./ROADMAP.md#39-decline-and-busy)). Client behaviour ([ShareCard.tsx#L375-L379](../Client/app/ShareCard.tsx#L375-L379)): ignored unless `from` is the partner being called. Otherwise the caller shows the toast "<id> declined" or "<id> is busy", stops the call timer and spinner, clears "Connecting to…", and gives up the call at once.
 
 #### `error`
 
@@ -215,7 +215,7 @@ socket.on("error", (data: {
 }) => { ... });
 ```
 
-Sent only to the socket that caused it. Client behaviour ([ShareCard.tsx#L392-L399](../Client/app/ShareCard.tsx#L392-L399)): one toast per code (toast id = code), so repeats don't stack. A `PEER_NOT_FOUND`, `CODE_EXPIRED` or `RATE_LIMITED` for `signal` ends the caller's call at once. `RATE_LIMITED` with `event: "connection"` has its own message.
+Sent only to the socket that caused it. Client behaviour ([ShareCard.tsx#L380-L387](../Client/app/ShareCard.tsx#L380-L387)): one toast per code (toast id = code), so repeats don't stack. A `PEER_NOT_FOUND`, `CODE_EXPIRED` or `RATE_LIMITED` for `signal` ends the caller's call at once. `RATE_LIMITED` with `event: "connection"` has its own message.
 
 #### `signaling` and `callAccepted` (deprecated)
 

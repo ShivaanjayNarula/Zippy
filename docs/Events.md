@@ -23,15 +23,15 @@ Payload types are in [API.md](./API.md).
 
 | Event | Direction | Emitted in | Handled in | Used by client? |
 |---|---|---|---|---|
-| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:400](../Client/app/ShareCard.tsx#L400) | ✅ |
-| `details` | C → S | [ShareCard.tsx:346](../Client/app/ShareCard.tsx#L346) | [server.ts:146](../Server/src/server.ts#L146) | ✅ |
-| `registered` (3.4) | S → C | [server.ts:176](../Server/src/server.ts#L176) | [ShareCard.tsx:351](../Client/app/ShareCard.tsx#L351) | ✅ 3.4 |
-| `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:748](../Client/app/ShareCard.tsx#L748) | [server.ts:80](../Server/src/server.ts#L80) | ✅ |
-| `signal` | C → S | [ShareCard.tsx:774](../Client/app/ShareCard.tsx#L774) | [server.ts:179](../Server/src/server.ts#L179) | ✅ |
-| `signal` | S → C | [server.ts:181](../Server/src/server.ts#L181) | [ShareCard.tsx:355](../Client/app/ShareCard.tsx#L355) | ✅ |
-| `decline` | C → S | [ShareCard.tsx:366](../Client/app/ShareCard.tsx#L366) (`busy`), [ShareCard.tsx:437](../Client/app/ShareCard.tsx#L437) (`busy`, a waiting request when a call connects), [ShareCard.tsx:854](../Client/app/ShareCard.tsx#L854) (`declined`) | [server.ts:185](../Server/src/server.ts#L185) | ✅ 3.9 |
-| `declined` | S → C | [server.ts:187](../Server/src/server.ts#L187) | [ShareCard.tsx:387](../Client/app/ShareCard.tsx#L387) | ✅ 3.9 |
-| `error` | S → C | [server.ts:71](../Server/src/server.ts#L71), [server.ts:95](../Server/src/server.ts#L95) | [ShareCard.tsx:392](../Client/app/ShareCard.tsx#L392) | ✅ |
+| `connect` | built-in, client | socket.io-client | [ShareCard.tsx:388](../Client/app/ShareCard.tsx#L388) | ✅ |
+| `details` | C → S | [ShareCard.tsx:334](../Client/app/ShareCard.tsx#L334) | [server.ts:146](../Server/src/server.ts#L146) | ✅ |
+| `registered` (3.4) | S → C | [server.ts:176](../Server/src/server.ts#L176) | [ShareCard.tsx:339](../Client/app/ShareCard.tsx#L339) | ✅ 3.4 |
+| `ice-servers` | C → S (ack S → C) | [ShareCard.tsx:736](../Client/app/ShareCard.tsx#L736) | [server.ts:80](../Server/src/server.ts#L80) | ✅ |
+| `signal` | C → S | [ShareCard.tsx:762](../Client/app/ShareCard.tsx#L762) | [server.ts:179](../Server/src/server.ts#L179) | ✅ |
+| `signal` | S → C | [server.ts:181](../Server/src/server.ts#L181) | [ShareCard.tsx:343](../Client/app/ShareCard.tsx#L343) | ✅ |
+| `decline` | C → S | [ShareCard.tsx:354](../Client/app/ShareCard.tsx#L354) (`busy`), [ShareCard.tsx:425](../Client/app/ShareCard.tsx#L425) (`busy`, a waiting request when a call connects), [ShareCard.tsx:842](../Client/app/ShareCard.tsx#L842) (`declined`) | [server.ts:185](../Server/src/server.ts#L185) | ✅ 3.9 |
+| `declined` | S → C | [server.ts:187](../Server/src/server.ts#L187) | [ShareCard.tsx:375](../Client/app/ShareCard.tsx#L375) | ✅ 3.9 |
+| `error` | S → C | [server.ts:71](../Server/src/server.ts#L71), [server.ts:95](../Server/src/server.ts#L95) | [ShareCard.tsx:380](../Client/app/ShareCard.tsx#L380) | ✅ |
 | `send-signal` | C → S (old name) | not sent by the current client | [server.ts:191](../Server/src/server.ts#L191) | Relay only, one release |
 | `signaling` | S → C (old name) | [server.ts:193](../Server/src/server.ts#L193) | not listened to | Relay only, one release |
 | `accept-signal` | C → S (old name) | not sent by the current client | [server.ts:196](../Server/src/server.ts#L196) | Relay only, one release |
@@ -102,7 +102,7 @@ Both peers are created by `createPeer()` in `lib/transfer/peer.ts` with `trickle
 
 | Event | Caller (`callUser()`, `startPeer(true)`) | Callee (`acceptUser()`, `startPeer(false)`) |
 |---|---|---|
-| `signal` | Emit `signal` `{to, data}` with the offer, then with each candidate ([ShareCard.tsx#L774](../Client/app/ShareCard.tsx#L774)) | Emit `signal` `{to, data}` with the answer, then with each candidate ([ShareCard.tsx#L774](../Client/app/ShareCard.tsx#L774)); Accept shows Terminate at once ([ShareCard.tsx#L842](../Client/app/ShareCard.tsx#L842)) |
+| `signal` | Emit `signal` `{to, data}` with the offer, then with each candidate ([ShareCard.tsx#L762](../Client/app/ShareCard.tsx#L762)) | Emit `signal` `{to, data}` with the answer, then with each candidate ([ShareCard.tsx#L762](../Client/app/ShareCard.tsx#L762)); Accept shows Terminate at once ([ShareCard.tsx#L830](../Client/app/ShareCard.tsx#L830)) |
 | `data` | `createPeer` decodes each binary frame once (`decodeFrame`) and fans it out to subscribers: `ShareCard` handles `hello` and file frames, `Chat` takes `chat` | Same |
 | `close` | Intended end (3.2 B: a `cancel` within 2 s before the close, or Terminate): reset partner, connection, upload state and transfer; toast "<id> disconnected"; `setpeerState(undefined)`. A close during a transfer that is not an intended end is a drop: keep the transfer, toast "Connection to <id> lost", show "Connection lost with <id>". A close before the connection opened (Terminate or a failed connection) also ends the call (B21): the call timer, `calledId`, "Connecting to…" and the Connect spinner are cleared, so the next caller gets the prompt, not "busy" | Same. A `close` from a replaced peer is ignored. The leaver resets at once on Terminate or leaving `/share`, not on `close`; frames, signals and the close of the old peer are then ignored |
 | `error` | `console.log(err)` | Same |

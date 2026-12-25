@@ -88,11 +88,12 @@ Client/   Next.js 16 App Router, React 19, TS strict, Tailwind, shadcn/ui (new-y
   app/AppToaster.tsx   The only toast outlet (react-hot-toast)
   app/share/page.tsx   /share route: <Suspense><SocketProvider><Share/></SocketProvider></Suspense>
   app/SocketProvider.tsx  Socket context: socket.io client, nanoid(10) token, shared peer
-  app/ShareCard.tsx    Core logic: signaling, file offer/accept, send/receive, sinks, drop and resume (~1270 lines)
+  app/ShareCard.tsx    Core logic: signaling, file offer/accept, receive, sinks, drop and resume, queue and screen (~1150 lines)
   app/BatchDownload.tsx Receiver batch card: Accept all / Decline, then progress and the summary (3.1 A)
   app/FileUpload.tsx, FileUploadButton.tsx, FileDownload.tsx, truncate.ts
   app/Chat.tsx         Chat over the same data channel
   lib/transfer/protocol.ts Binary frame codec (0x01 control JSON, 0x02 data), FRAME_SIZE, ACK_BYTES, MAX_UNACKED_BYTES, decodeFrame (never throws)
+  lib/transfer/sender.ts `sendFile()` (117): sends one file (offer, ack window, hash, pause, cancel, reconnect wait); no React, the screen is passed in as callbacks
   lib/transfer/sink.ts Receive sinks: save picker, then own service worker, then memory up to 500 MB (1.3); deleting a cancelled file is retried while it is locked (B17)
   lib/transfer/folder.ts Folder walk on drop and picker (3.1 B): `filesFromDrop` (entries read before the first await, `readEntries` looped), `pickedFromList` (`webkitRelativePath`); returns `{ file, relativePath }` with the folder part only
   lib/transfer/batch.ts Batch rules (3.1 A): `batchOfferAction` (auto-accept only inside the accepted batch's count and bytes), `runQueue` (one file in flight, declined first file or lost connection ends the batch)
