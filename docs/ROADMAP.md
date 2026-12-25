@@ -513,7 +513,7 @@ Non-route components could also move to `components/` or `features/share/`. Upda
 ### 5.3 Rewrite the README
 `docs` · Issue [#27](https://github.com/ShivaanjayNarula/Zippy/issues/27)
 
-**Status: ✅ Done.** The root README said "z1ppie", listed Node v14 and repeated the Client and Server READMEs. It now has the live demo link (canonical domain, [PRD R3](./PRD.md#10-risks-and-open-questions)), an architecture diagram (sender → signaling server → receiver, TURN as fallback), the benchmark table from 4.5, a GIF of a transfer, and setup instructions (local and docker compose). `Client/README.md` is now a short pointer, and `Server/README.md` keeps only how to run, configure and deploy the server. The code is MIT-licensed (`LICENSE`); copied third-party code is credited in `THIRD_PARTY_NOTICES.md`.
+**Status: ✅ Done.** The root README said "z1ppie", listed Node v14 and repeated the Client and Server READMEs. It now has the live demo link (canonical domain, [PRD R3](./PRD.md#10-risks-and-open-questions)), an architecture diagram (sender → signaling server → receiver, TURN as fallback), the benchmark table from 4.5, a GIF of a transfer, and setup instructions (local and docker compose). `Client/README.md` covers the client's layout, setup and commands, and `Server/README.md` how to run, configure and deploy the server. All three share one format (table of contents, overview, how it works, file structure, setup, usage). The code is MIT-licensed (`LICENSE`); copied third-party code is credited in `THIRD_PARTY_NOTICES.md`.
 
 ### 5.4 Upgrade dependencies
 `tooling` `client` `server` · Issue [#28](https://github.com/ShivaanjayNarula/Zippy/issues/28)
