@@ -398,7 +398,7 @@ The signaling server relays the SDP, so a malicious or compromised server could 
 ### 3.9 Decline and busy
 `feature` `client` `server` · Issue [#51](https://github.com/ShivaanjayNarula/Zippy/issues/51)
 
-**Status: ✅ Done.** `decline` and `declined` in `shared/protocol.ts`, relayed by `server.ts` (offline target dropped silently). The callee's busy check is in `onSignal` ([ShareCard.tsx#L355-L386](../Client/app/ShareCard.tsx#L355-L386)); the Decline button sits under Connect. Protocol: [API.md §2](./API.md#2-socketio-api). Two people who call each other at the same moment both get "busy". Tests: server integration and `Client/e2e/decline.spec.ts`.
+**Status: ✅ Done.** `decline` and `declined` in `shared/protocol.ts`, relayed by `server.ts` (offline target dropped silently). The callee's busy check is in `onSignal` ([ShareCard.tsx#L343-L374](../Client/app/ShareCard.tsx#L343-L374)); the Decline button sits under Connect. Protocol: [API.md §2](./API.md#2-socketio-api). Two people who call each other at the same moment both get "busy". Tests: server integration and `Client/e2e/decline.spec.ts`.
 
 Today a callee can only ignore a request, and a second caller's request replaces the first one's offer, even while connected. Accepting it replaces the live peer: since 1.0 the old connection is closed rather than left open, so the first call drops (this item fixes it).
 

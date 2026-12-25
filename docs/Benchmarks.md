@@ -12,6 +12,7 @@ How fast Zippy moves a file between two browsers, and how much memory that takes
 | [After Phase 1](#after-phase-1) | `main` at `172a4cd`, after [1.3–1.4](./ROADMAP.md#-phase-1-fix-the-transfer-engine) | ✅ Recorded 2026-12-17 |
 | [After 1.5](#after-15) | ICE from the server (STUN, TURN from env) and trickle; new **Connect** column (`0f1058d` base) | ✅ Recorded 2026-12-18 |
 | [Bundle size (5.6)](#bundle-size-56) | Lazy landing effects and star backgrounds, lazy QR, static title under low motion; first-load JS and render counts (`741ce45` base) | ✅ Recorded 2026-12-20 |
+| [After 117](#after-117) | Sender engine moved from `ShareCard.tsx` to `lib/transfer/sender.ts`, no behaviour change (`bf21ea6` base, `abfd3eb`) | ✅ Recorded 2026-12-25 |
 
 ---
 
@@ -309,3 +310,22 @@ The script prints a table (also written to the CI job summary) and exits non-zer
 | `TransferProgress` | 418 | 322 |
 
 `ShareCard` re-renders only on state changes around the transfer, not per chunk. Progress updates stay in the small `TransferProgress` component.
+
+## After 117
+
+The sender moved out of `ShareCard.tsx` into `lib/transfer/sender.ts` ([#117](https://github.com/ShivaanjayNarula/Zippy/issues/117), refactor only). Old (`bf21ea6`, the `main` before 117) and new code ran in turns on the same Mac (Apple M2, macOS, Chrome 159, both browsers on one machine, no other tests running) on 2026-12-25: 2 rounds, 20 runs per size and version, all completed.
+
+| File | Version | Time median (min-max) s | Sender extra MiB median / max | Receiver extra MiB median / max |
+|---|---|---|---|---|
+| 10 MB | old | 1.27 (1.23-3.22) | 62 / 69 | 56 / 68 |
+| 10 MB | new | 1.25 (1.24-1.88) | 53 / 69 | 52 / 61 |
+| 100 MB | old | 10.34 (10.05-11.77) | 96 / 149 | 90 / 147 |
+| 100 MB | new | 10.28 (9.98-11.66) | 68 / 123 | 62 / 143 |
+
+1 GB, one run each: old 99.0 s, new 99.8 s (10.3 MB/s both).
+
+### What the after-117 numbers show
+
+- **Transfer speed is unchanged.** Medians differ by 0.02 s at 10 MB and 0.06 s at 100 MB, inside the run-to-run spread.
+- **Memory is noisy and not a regression.** Sender and receiver medians are lower in the new runs, and the ranges overlap.
+- **Slow outliers** (for example the old 10 MB run at 3.22 s) show up in both versions.
